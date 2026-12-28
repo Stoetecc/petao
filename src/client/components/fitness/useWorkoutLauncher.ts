@@ -202,6 +202,7 @@ export function useWorkoutLauncher(exercises?: ReadonlyArray<FitnessExerciseDTO>
       startedAt: workout.startedAt,
       manualDurationInput: workout.durationMinutes > 0 ? String(workout.durationMinutes) : '',
       notes: workout.notes ?? '',
+      perceivedDifficulty: workout.perceivedDifficulty ?? null,
       preWorkout: workout.preWorkout,
       blocks: [],
       climbingRoutes: workout.climbingRoutes.map((r) => ({

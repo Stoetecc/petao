@@ -113,9 +113,10 @@ export function exportFullJson(sqlite: Database.Database, settings: SettingsServ
 export function exportCsv(
   sqlite: Database.Database,
   settings: SettingsService,
-  scope: ExportCsvScope
+  scope: ExportCsvScope,
+  timeZone?: string
 ): { filenameDate: string; csv: string } {
-  const filenameDate = getTodayIsoMadrid();
+  const filenameDate = getTodayIsoMadrid(new Date(), timeZone);
   const cfg = settings.getInternal();
 
   if (scope === 'workouts') {

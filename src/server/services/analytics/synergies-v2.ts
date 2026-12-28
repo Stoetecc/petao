@@ -238,19 +238,22 @@ export function computePartialCorrelations(params: {
   windowDays?: number;
   timeZone?: string;
   sleepGoalMinutes?: number;
+  precomputedDayMap?: Map<string, DayFeatureVector>;
 }): CoachPartialCorrelationDTO[] {
   const windowDays = params.windowDays ?? 90;
   const startIso = shiftDateIso(params.rangeEnd, -(windowDays - 1));
-  const byDate = buildDayFeatureMap({
-    dailyLogs: params.dailyLogs,
-    workouts: params.workouts,
-    dailyCheckins: params.dailyCheckins,
-    musicByDate: params.musicByDate,
-    startIso,
-    endIso: params.rangeEnd,
-    timeZone: params.timeZone,
-    sleepGoalMinutes: params.sleepGoalMinutes,
-  });
+  const byDate =
+    params.precomputedDayMap ??
+    buildDayFeatureMap({
+      dailyLogs: params.dailyLogs,
+      workouts: params.workouts,
+      dailyCheckins: params.dailyCheckins,
+      musicByDate: params.musicByDate,
+      startIso,
+      endIso: params.rangeEnd,
+      timeZone: params.timeZone,
+      sleepGoalMinutes: params.sleepGoalMinutes,
+    });
 
   const sortedDates = [...byDate.keys()].sort();
   if (sortedDates.length < 14) return [];
@@ -397,19 +400,22 @@ export function computeInteractionMatrices2x2(params: {
   rangeEnd: string;
   windowDays?: number;
   timeZone?: string;
+  precomputedDayMap?: Map<string, DayFeatureVector>;
 }): CoachInteractionMatrix2x2DTO[] {
   const windowDays = params.windowDays ?? 90;
   const startIso = shiftDateIso(params.rangeEnd, -(windowDays - 1));
-  const byDate = buildDayFeatureMap({
-    dailyLogs: params.dailyLogs,
-    workouts: params.workouts,
-    dailyCheckins: params.dailyCheckins,
-    musicByDate: params.musicByDate,
-    startIso,
-    endIso: params.rangeEnd,
-    timeZone: params.timeZone,
-    sleepGoalMinutes: params.goals.sleepMinutes,
-  });
+  const byDate =
+    params.precomputedDayMap ??
+    buildDayFeatureMap({
+      dailyLogs: params.dailyLogs,
+      workouts: params.workouts,
+      dailyCheckins: params.dailyCheckins,
+      musicByDate: params.musicByDate,
+      startIso,
+      endIso: params.rangeEnd,
+      timeZone: params.timeZone,
+      sleepGoalMinutes: params.goals.sleepMinutes,
+    });
 
   const allDays = [...byDate.values()].sort((a, b) => a.dateIso.localeCompare(b.dateIso));
   if (allDays.length < 14) return [];
@@ -681,7 +687,7 @@ export function computeMuscleVolumeCurves(params: {
     let status: CoachMuscleVolumeCurveDTO['status'] = 'sin_datos';
 
     const withProg = entries.filter((e) => e.progPct !== null).sort((a, b) => a.total - b.total);
-    if (entries.length >= 4 && withProg.length >= 3) {
+    if (entries.length >= 6 && withProg.length >= 6) {
       const third = Math.max(1, Math.floor(withProg.length / 3));
       const lowBand = withProg.slice(0, third);
       const midBand = withProg.slice(third, Math.max(third + 1, withProg.length - third));

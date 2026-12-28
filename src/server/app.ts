@@ -111,7 +111,7 @@ export function createPetaoApp(options: CreateAppOptions = {}): PetaoContext {
     options.fetchImpl
   );
   fitness.setHealthOverviewProvider((year) => googleHealth.getHealthOverview(year));
-  const ntfy = new NtfyService(settings, options.fetchImpl);
+  const ntfy = new NtfyService(settings, options.fetchImpl, config.timeZone);
   googleHealth.setNtfy(ntfy);
   const trazaMusic = new TrazaMusicService(
     dbCtx.sqlite,

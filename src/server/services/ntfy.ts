@@ -119,7 +119,8 @@ function normalizeHttpUrl(raw: string): string {
 export class NtfyService {
   constructor(
     private readonly settings: SettingsService,
-    private readonly fetchImpl: typeof fetch = fetch
+    private readonly fetchImpl: typeof fetch = fetch,
+    private readonly timeZone?: string
   ) {}
 
   async send(params: NtfySendParams): Promise<NtfySendResult> {
@@ -230,7 +231,7 @@ export class NtfyService {
     const kind = overrides?.kind ?? 'coach';
     if (kind === 'perimeter_eve' || kind === 'perimeter_day') {
       const cfg = this.settings.getInternal();
-      const todayIso = getTodayIsoMadrid();
+      const todayIso = getTodayIsoMadrid(new Date(), this.timeZone);
       const targetDateIso = kind === 'perimeter_eve' ? shiftDateIso(todayIso, 1) : todayIso;
       return this.sendPerimeterReminderNotification({
         phase: kind === 'perimeter_eve' ? 'eve' : 'day',

@@ -155,6 +155,8 @@ export class GoogleHealthApiClient {
     return { grantedScopes };
   }
 
+  private tokenRefreshInFlight: Promise<string> | null = null;
+
   async getValidAccessToken(forceRefresh = false): Promise<string> {
     const cfg = this.settings.getInternal();
     const now = nowUnix();
@@ -172,46 +174,61 @@ export class GoogleHealthApiClient {
       throw new Error('Faltan Client ID o Client Secret de Google Health en Ajustes.');
     }
 
-    const body = new URLSearchParams({
-      client_id: cfg.googleHealthClientId,
-      client_secret: cfg.googleHealthClientSecret,
-      refresh_token: cfg.googleHealthRefreshToken,
-      grant_type: 'refresh_token',
-    });
-
-    const res = await this.fetchImpl(GOOGLE_TOKEN_ENDPOINT, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: body.toString(),
-      signal: AbortSignal.timeout(25_000),
-    });
-
-    const json = (await res.json().catch(() => ({}))) as {
-      access_token?: string;
-      refresh_token?: string;
-      expires_in?: number;
-      scope?: string;
-      error?: string;
-      error_description?: string;
-    };
-
-    if (!res.ok || !json.access_token) {
-      throw new Error(
-        json.error_description ||
-          json.error ||
-          `No se pudo renovar el token de Google Health (HTTP ${res.status})`
-      );
+    if (this.tokenRefreshInFlight) {
+      return this.tokenRefreshInFlight;
     }
 
-    const expiresAt = nowUnix() + Math.max(60, Number(json.expires_in ?? 3600));
-    this.settings.saveGoogleHealthTokens({
-      accessToken: json.access_token,
-      refreshToken: json.refresh_token || cfg.googleHealthRefreshToken,
-      expiresAt,
-      grantedScopes: json.scope,
-    });
+    const refreshTask = (async () => {
+      const body = new URLSearchParams({
+        client_id: cfg.googleHealthClientId,
+        client_secret: cfg.googleHealthClientSecret,
+        refresh_token: cfg.googleHealthRefreshToken,
+        grant_type: 'refresh_token',
+      });
 
-    return json.access_token;
+      const res = await this.fetchImpl(GOOGLE_TOKEN_ENDPOINT, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: body.toString(),
+        signal: AbortSignal.timeout(25_000),
+      });
+
+      const json = (await res.json().catch(() => ({}))) as {
+        access_token?: string;
+        refresh_token?: string;
+        expires_in?: number;
+        scope?: string;
+        error?: string;
+        error_description?: string;
+      };
+
+      if (!res.ok || !json.access_token) {
+        throw new Error(
+          json.error_description ||
+            json.error ||
+            `No se pudo renovar el token de Google Health (HTTP ${res.status})`
+        );
+      }
+
+      const expiresAt = nowUnix() + Math.max(60, Number(json.expires_in ?? 3600));
+      this.settings.saveGoogleHealthTokens({
+        accessToken: json.access_token,
+        refreshToken: json.refresh_token || cfg.googleHealthRefreshToken,
+        expiresAt,
+        grantedScopes: json.scope,
+      });
+
+      return json.access_token;
+    })();
+
+    this.tokenRefreshInFlight = refreshTask;
+    try {
+      return await refreshTask;
+    } finally {
+      if (this.tokenRefreshInFlight === refreshTask) {
+        this.tokenRefreshInFlight = null;
+      }
+    }
   }
 
   isPartialPermissionOrMissingError(err: unknown): boolean {

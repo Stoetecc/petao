@@ -6,6 +6,7 @@ interface StrengthWorkoutConfirmModalsProps {
   pendingUncheckedSave: number;
   onCancelDeleteBlock: () => void;
   onConfirmDeleteBlock: () => void;
+  onCancelUncheckedSave: () => void;
   onConfirmSaveWithDirty: (includeDirty: boolean) => void;
 }
 
@@ -14,6 +15,7 @@ export function StrengthWorkoutConfirmModals({
   pendingUncheckedSave,
   onCancelDeleteBlock,
   onConfirmDeleteBlock,
+  onCancelUncheckedSave,
   onConfirmSaveWithDirty,
 }: StrengthWorkoutConfirmModalsProps) {
   const { t } = useI18n();
@@ -53,7 +55,7 @@ export function StrengthWorkoutConfirmModals({
 
       <ModalDialog
         open={pendingUncheckedSave > 0}
-        onClose={() => onConfirmSaveWithDirty(false)}
+        onClose={onCancelUncheckedSave}
         ariaLabel={t('workout.strength.uncheckedModalAria')}
       >
         <div className="p-5 space-y-4">
@@ -68,6 +70,13 @@ export function StrengthWorkoutConfirmModals({
               : t('workout.strength.uncheckedBodyMany', { n: pendingUncheckedSave })}
           </p>
           <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2">
+            <button
+              type="button"
+              onClick={onCancelUncheckedSave}
+              className="px-3.5 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700/80 text-xs font-medium text-zinc-300 cursor-pointer"
+            >
+              {t('workout.cancel')}
+            </button>
             <button
               type="button"
               onClick={() => onConfirmSaveWithDirty(false)}

@@ -37,8 +37,12 @@ export function useScreenWakeLock(active: boolean) {
   const [enabled, setEnabled] = useState<boolean>(readInitialEnabled);
   const [locked, setLocked] = useState(false);
   const sentinelRef = useRef<WakeLockSentinelLike | null>(null);
+  const requestSeqRef = useRef(0);
+  const wantLockedRef = useRef(false);
 
   const releaseLock = useCallback(async () => {
+    wantLockedRef.current = false;
+    requestSeqRef.current += 1;
     const sentinel = sentinelRef.current;
     sentinelRef.current = null;
     if (sentinel && !sentinel.released) {
@@ -55,9 +59,25 @@ export function useScreenWakeLock(active: boolean) {
     if (!supported || !active || !enabled) return;
     if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
     if (sentinelRef.current && !sentinelRef.current.released) return;
+    wantLockedRef.current = true;
+    const seq = ++requestSeqRef.current;
     try {
       const sentinel = await (navigator as NavigatorWithWakeLock).wakeLock!.request('screen');
+      if (!wantLockedRef.current || requestSeqRef.current !== seq) {
+        if (!sentinel.released) {
+          try {
+            await sentinel.release();
+          } catch {
+            // Ignorar si ya fue liberado
+          }
+        }
+        return;
+      }
+      const prev = sentinelRef.current;
       sentinelRef.current = sentinel;
+      if (prev && prev !== sentinel && !prev.released) {
+        void prev.release().catch(() => {});
+      }
       setLocked(true);
       sentinel.addEventListener?.('release', () => {
         if (sentinelRef.current === sentinel) {
@@ -66,7 +86,9 @@ export function useScreenWakeLock(active: boolean) {
         }
       });
     } catch {
-      setLocked(false);
+      if (requestSeqRef.current === seq) {
+        setLocked(false);
+      }
     }
   }, [supported, active, enabled]);
 

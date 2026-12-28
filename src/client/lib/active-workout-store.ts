@@ -18,6 +18,14 @@ import { ApiError, apiFetch, isOfflineOrTransientNetworkError } from './api.js';
 import { makeUid, makeWorkoutRequestId } from './fitness-constants.js';
 
 export const ACTIVE_DRAFT_KEY = 'petao:active-workout-draft:v1';
+export const ACTIVE_SYNC_META_KEY = 'petao:active-workout-sync-meta:v1';
+
+interface PersistedLiveSyncMeta {
+  lastKnownRevision: number;
+  pendingPushDirty: boolean;
+  pendingForceReplace: boolean;
+  pendingClearAtMs: number | null;
+}
 
 const VALID_DIFFICULTIES = new Set<string>(['easy', 'just_right', 'hard', 'max_effort']);
 
@@ -254,6 +262,85 @@ const listeners = new Set<DraftListener>();
 let initialized = false;
 let currentDraft: ActiveWorkoutDraft | null = null;
 
+function loadSyncMeta(): PersistedLiveSyncMeta {
+  const storage = getStorage();
+  if (!storage) {
+    return {
+      lastKnownRevision: 0,
+      pendingPushDirty: false,
+      pendingForceReplace: false,
+      pendingClearAtMs: null,
+    };
+  }
+  try {
+    const raw = storage.getItem(ACTIVE_SYNC_META_KEY);
+    if (!raw) {
+      return {
+        lastKnownRevision: 0,
+        pendingPushDirty: false,
+        pendingForceReplace: false,
+        pendingClearAtMs: null,
+      };
+    }
+    const parsed = JSON.parse(raw) as Partial<PersistedLiveSyncMeta>;
+    return {
+      lastKnownRevision:
+        typeof parsed.lastKnownRevision === 'number' && Number.isFinite(parsed.lastKnownRevision)
+          ? Math.max(0, Math.floor(parsed.lastKnownRevision))
+          : 0,
+      pendingPushDirty: Boolean(parsed.pendingPushDirty),
+      pendingForceReplace: Boolean(parsed.pendingForceReplace),
+      pendingClearAtMs:
+        typeof parsed.pendingClearAtMs === 'number' && Number.isFinite(parsed.pendingClearAtMs)
+          ? parsed.pendingClearAtMs
+          : null,
+    };
+  } catch {
+    return {
+      lastKnownRevision: 0,
+      pendingPushDirty: false,
+      pendingForceReplace: false,
+      pendingClearAtMs: null,
+    };
+  }
+}
+
+function saveSyncMeta(): void {
+  const storage = getStorage();
+  if (!storage) return;
+  try {
+    const meta: PersistedLiveSyncMeta = {
+      lastKnownRevision,
+      pendingPushDirty,
+      pendingForceReplace,
+      pendingClearAtMs,
+    };
+    storage.setItem(ACTIVE_SYNC_META_KEY, JSON.stringify(meta));
+  } catch {
+    // Ignorar errores de cuota o modo privado
+  }
+}
+
+function computeDraftMaxTimestampMs(draft: ActiveWorkoutDraft): number {
+  let maxTs = Math.max(draft.metaUpdatedAtMs ?? 0, draft.startedAt * 1000);
+  for (const b of draft.blocks) {
+    if (typeof b.updatedAtMs === 'number' && b.updatedAtMs > maxTs) maxTs = b.updatedAtMs;
+    for (const s of b.sets) {
+      if (typeof s.updatedAtMs === 'number' && s.updatedAtMs > maxTs) maxTs = s.updatedAtMs;
+      if (typeof s.completedAt === 'number' && s.completedAt * 1000 > maxTs) {
+        maxTs = s.completedAt * 1000;
+      }
+    }
+  }
+  for (const r of draft.climbingRoutes ?? []) {
+    if (typeof r.updatedAtMs === 'number' && r.updatedAtMs > maxTs) maxTs = r.updatedAtMs;
+    if (typeof r.completedAt === 'number' && r.completedAt * 1000 > maxTs) {
+      maxTs = r.completedAt * 1000;
+    }
+  }
+  return maxTs;
+}
+
 // Live sync state (PWA <-> /api/v1/live-workout <-> Wear OS)
 let liveSyncEnabled = false;
 let lastKnownRevision = 0;
@@ -263,11 +350,17 @@ let pushInFlight = false;
 let pullInFlight = false;
 let pendingForceReplace = false;
 let pendingPushDirty = false;
+let pendingClearAtMs: number | null = null;
 
 function ensureInitialized(): void {
   if (initialized) return;
   initialized = true;
   currentDraft = loadDraft();
+  const meta = loadSyncMeta();
+  lastKnownRevision = meta.lastKnownRevision;
+  pendingPushDirty = meta.pendingPushDirty;
+  pendingForceReplace = meta.pendingForceReplace;
+  pendingClearAtMs = meta.pendingClearAtMs;
 }
 
 function notifyListeners(): void {
@@ -412,6 +505,7 @@ async function flushLiveSyncPush(): Promise<void> {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
   if (currentDraft?.editingWorkoutId != null) {
     pendingPushDirty = false;
+    saveSyncMeta();
     return;
   }
 
@@ -434,6 +528,10 @@ async function flushLiveSyncPush(): Promise<void> {
       timeoutMs: 6000,
     });
     lastKnownRevision = Math.max(lastKnownRevision, res.revision);
+    if (snapshot === null && !pendingPushDirty) {
+      pendingClearAtMs = null;
+    }
+    saveSyncMeta();
     if (!pendingPushDirty && res.draft && currentDraft?.editingWorkoutId == null) {
       if (
         !currentDraft ||
@@ -465,6 +563,7 @@ async function flushLiveSyncPush(): Promise<void> {
       pendingForceReplace = pendingForceReplace || forceReplace;
       retryAfterError = true;
     }
+    saveSyncMeta();
   } finally {
     pushInFlight = false;
     if (!retryAfterError && pendingPushDirty && liveSyncEnabled) {
@@ -474,9 +573,10 @@ async function flushLiveSyncPush(): Promise<void> {
 }
 
 function scheduleLiveSyncPush(immediate: boolean, forceReplace: boolean): void {
-  if (!liveSyncEnabled || typeof window === 'undefined') return;
   pendingPushDirty = true;
   if (forceReplace) pendingForceReplace = true;
+  saveSyncMeta();
+  if (!liveSyncEnabled || typeof window === 'undefined') return;
 
   if (pushTimerId !== null) {
     window.clearTimeout(pushTimerId);
@@ -513,6 +613,7 @@ export async function pullLiveWorkoutState(): Promise<void> {
     );
     if (res.unchanged) return;
     lastKnownRevision = Math.max(lastKnownRevision, res.revision);
+    saveSyncMeta();
 
     // Si el usuario editó o arrancó un push mientras llegaba el pull, no pisar trabajo local
     if (pushInFlight || pendingPushDirty || localMutationEpoch !== startEpoch) {
@@ -531,18 +632,49 @@ export async function pullLiveWorkoutState(): Promise<void> {
 
     if (res.draft === null) {
       if (currentDraft !== null && currentDraft.editingWorkoutId == null && res.revision > 0) {
-        const localTsMs = Math.max(
-          currentDraft.metaUpdatedAtMs ?? 0,
-          currentDraft.startedAt * 1000
-        );
+        const localTsMs = computeDraftMaxTimestampMs(currentDraft);
         const serverTsMs = (res.updatedAt ?? 0) * 1000;
         if (prevKnownRevision === 0 && localTsMs > serverTsMs) {
           scheduleLiveSyncPush(true, true);
           return;
         }
         currentDraft = null;
+        pendingClearAtMs = null;
+        saveSyncMeta();
         saveDraft(null);
         notifyListeners();
+      }
+      return;
+    }
+
+    // Evitar resucitar un borrador antiguo del servidor si el usuario ya cerró/encoló la sesión offline
+    if (currentDraft === null && pendingClearAtMs !== null) {
+      const serverTsMs = (res.updatedAt ?? 0) * 1000;
+      if (serverTsMs <= pendingClearAtMs) {
+        scheduleLiveSyncPush(true, true);
+        return;
+      }
+      pendingClearAtMs = null;
+      saveSyncMeta();
+    }
+
+    // Si ambos borradores corresponden a la misma sesión (p. ej. tras recargar PWA después de trabajar offline),
+    // fusionar siempre en lugar de sobrescribir destructivamente las series/rutas locales.
+    if (
+      currentDraft !== null &&
+      currentDraft.editingWorkoutId == null &&
+      currentDraft.clientRequestId &&
+      currentDraft.clientRequestId === res.draft.clientRequestId
+    ) {
+      const merged = mergeLiveWorkoutDrafts(res.draft, currentDraft);
+      const mergedJson = JSON.stringify(merged);
+      if (mergedJson !== JSON.stringify(currentDraft)) {
+        currentDraft = merged;
+        saveDraft(merged);
+        notifyListeners();
+      }
+      if (mergedJson !== JSON.stringify(res.draft)) {
+        scheduleLiveSyncPush(false, false);
       }
       return;
     }
@@ -633,6 +765,10 @@ export function setActiveWorkoutDraft(
     const shouldSyncClear = prev?.editingWorkoutId == null;
     currentDraft = null;
     saveDraft(null);
+    if (shouldSyncClear) {
+      pendingClearAtMs = Date.now();
+      saveSyncMeta();
+    }
     notifyListeners();
     if (shouldSyncClear) {
       scheduleLiveSyncPush(true, true);
@@ -641,9 +777,11 @@ export function setActiveWorkoutDraft(
   }
 
   localMutationEpoch += 1;
+  pendingClearAtMs = null;
   const stamped = stampDraftChanges(prev, next, Date.now());
   currentDraft = stamped.draft;
   saveDraft(stamped.draft);
+  saveSyncMeta();
   notifyListeners();
 
   if (stamped.draft.editingWorkoutId == null) {

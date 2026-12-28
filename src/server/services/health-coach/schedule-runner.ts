@@ -283,11 +283,12 @@ export function getTargetDueState(
     return 'skip';
   }
 
+const ACTIVE_COACH_STRATEGY = 'investigator-v2';
+
 export function hasPendingDueTargets(
   deps: CoachScheduleDeps,now = new Date()): boolean {
-    const cfg = deps.settings.getInternal();
     const targets = getDueTargets(deps, now);
-    return targets.some((t) => getTargetDueState(deps, t, cfg.coachStrategy, now) !== 'skip');
+    return targets.some((t) => getTargetDueState(deps, t, ACTIVE_COACH_STRATEGY, now) !== 'skip');
   }
 
 export async function checkWakeupAndRun(
@@ -323,7 +324,7 @@ export async function checkWakeupAndRun(
     }
 
     const targets = getDueTargets(deps, now);
-    const dueStates = targets.map((t) => getTargetDueState(deps, t, cfg.coachStrategy, now));
+    const dueStates = targets.map((t) => getTargetDueState(deps, t, ACTIVE_COACH_STRATEGY, now));
     const hasPending = dueStates.some((s) => s === 'pending');
     const hasWakeupUpdate = dueStates.some((s) => s === 'wakeup_update');
 
@@ -387,44 +388,48 @@ export async function checkEveningAndRun(
       return { triggered: false, reason: 'too_early', processed: 0 };
     }
 
-    const target = { period: 'day' as const, rangeStart: todayIso, edition: 'final' as const };
-    const existing = deps.sqlite
-      .prepare(
-        `SELECT id, status, attempts, edition
-         FROM coach_runs
-         WHERE period = 'day' AND range_start = ? AND scope = 'overview' AND strategy = ? AND is_primary = 1
-         LIMIT 1`
-      )
-      .get(todayIso, cfg.coachStrategy) as
-      | { id: number; status: string; attempts: number; edition: string }
-      | undefined;
-
-    if (existing) {
-      if (existing.status === 'running') {
-        return { triggered: false, reason: 'busy', processed: 0 };
-      }
-      const existingEdition = normalizeCoachEdition(existing.edition);
-      if (
-        existingEdition === 'final' &&
-        (existing.status === 'done' ||
-          existing.status === 'error' ||
-          existing.attempts >= MAX_PENDING_ATTEMPTS)
-      ) {
-        return { triggered: false, reason: 'already_done', processed: 0 };
-      }
-      if (
-        (existingEdition === 'morning' || existingEdition === 'evening') &&
-        existing.attempts >= MAX_PENDING_ATTEMPTS
-      ) {
-        return { triggered: false, reason: 'already_done', processed: 0 };
-      }
-    }
-
-    if (!hasDataForTarget(deps, target, todayIso)) {
-      return { triggered: false, reason: 'no_data', processed: 0 };
-    }
-
     return deps.withRunningDueLock(async () => {
+      if (!deps.sqlite.open) {
+        return { triggered: false, reason: 'disabled', processed: 0 };
+      }
+
+      const target = { period: 'day' as const, rangeStart: todayIso, edition: 'final' as const };
+      const existing = deps.sqlite
+        .prepare(
+          `SELECT id, status, attempts, edition
+           FROM coach_runs
+           WHERE period = 'day' AND range_start = ? AND scope = 'overview' AND strategy = ? AND is_primary = 1
+           LIMIT 1`
+        )
+        .get(todayIso, ACTIVE_COACH_STRATEGY) as
+        | { id: number; status: string; attempts: number; edition: string }
+        | undefined;
+
+      if (existing) {
+        if (existing.status === 'running') {
+          return { triggered: false, reason: 'busy', processed: 0 };
+        }
+        const existingEdition = normalizeCoachEdition(existing.edition);
+        if (
+          existingEdition === 'final' &&
+          (existing.status === 'done' ||
+            existing.status === 'error' ||
+            existing.attempts >= MAX_PENDING_ATTEMPTS)
+        ) {
+          return { triggered: false, reason: 'already_done', processed: 0 };
+        }
+        if (
+          (existingEdition === 'morning' || existingEdition === 'evening') &&
+          existing.attempts >= MAX_PENDING_ATTEMPTS
+        ) {
+          return { triggered: false, reason: 'already_done', processed: 0 };
+        }
+      }
+
+      if (!hasDataForTarget(deps, target, todayIso)) {
+        return { triggered: false, reason: 'no_data', processed: 0 };
+      }
+
       const run = await deps.generate('day', todayIso, { edition: 'final' });
       if (!deps.sqlite.open) {
         return { triggered: false, reason: 'disabled', processed: 0 };
@@ -463,7 +468,7 @@ export async function runDue(
 
       for (const target of targets) {
         if (!deps.sqlite.open) break;
-        const dueState = getTargetDueState(deps, target, cfg.coachStrategy, now);
+        const dueState = getTargetDueState(deps, target, ACTIVE_COACH_STRATEGY, now);
         if (dueState === 'skip') continue;
 
         const isWakeupUpdate = dueState === 'wakeup_update';

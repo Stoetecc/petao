@@ -480,11 +480,31 @@ function notifyListeners(): void {
   }
 }
 
+let idbMirrorInFlight = false;
+let idbPendingSnapshot: ReadonlyArray<QueuedWorkoutItem> | null = null;
+
+function scheduleMirrorQueueToIndexedDb(items: ReadonlyArray<QueuedWorkoutItem>): void {
+  idbPendingSnapshot = [...items];
+  if (idbMirrorInFlight) return;
+  idbMirrorInFlight = true;
+  void (async () => {
+    try {
+      while (idbPendingSnapshot !== null) {
+        const snapshot = idbPendingSnapshot;
+        idbPendingSnapshot = null;
+        await mirrorQueueToIndexedDb(snapshot);
+      }
+    } finally {
+      idbMirrorInFlight = false;
+    }
+  })();
+}
+
 function commitQueue(next: QueuedWorkoutItem[]): void {
   mutatedLocally = true;
   currentQueue = next;
   saveQueueToLocalStorage(next);
-  void mirrorQueueToIndexedDb(next);
+  scheduleMirrorQueueToIndexedDb(next);
   notifyListeners();
 }
 

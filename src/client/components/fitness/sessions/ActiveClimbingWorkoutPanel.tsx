@@ -116,59 +116,64 @@ export function ActiveClimbingWorkoutPanel({
 
   return (
     <section className="rounded-2xl bg-zinc-900/90 border border-amber-500/40 px-3 pb-4 pt-0 sm:p-5 sm:pt-0 space-y-3.5 shadow-lg shadow-amber-950/10">
-      {/* Sticky climbing status & quick save bar */}
-      <div className="sticky top-0 z-20 -mx-3 px-3 py-2.5 sm:-mx-5 sm:px-5 sm:py-3 rounded-t-2xl bg-zinc-950/95 backdrop-blur-md border-b border-amber-500/30 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
-          <span className="inline-flex items-center gap-1.5 text-xs font-mono px-2 py-1 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/30 tabular-nums shrink-0">
-            <Mountain className="w-3.5 h-3.5 text-amber-400" />
-            {draft.editingWorkoutId ? (
-              t('workout.climbing.editingRoutes')
-            ) : (
-              <ElapsedWorkoutClock startedAt={draft.startedAt} />
+      {/* Sticky climbing status, rest timer & quick save bar */}
+      <div className="sticky top-12 md:top-0 z-20 -mx-3 px-3 py-2 sm:-mx-5 sm:px-5 sm:py-2.5 rounded-t-2xl bg-zinc-950/95 backdrop-blur-md border-b border-amber-500/30 space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="inline-flex items-center gap-1.5 text-xs font-mono px-2 py-1 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/30 tabular-nums shrink-0">
+              <Mountain className="w-3.5 h-3.5 text-amber-400" />
+              {draft.editingWorkoutId ? (
+                t('workout.climbing.editingRoutes')
+              ) : (
+                <ElapsedWorkoutClock
+                  startedAt={draft.startedAt}
+                  frozenDurationMinutes={draft.frozenDurationMinutes}
+                />
+              )}
+            </span>
+            {cadenceEnabled && cadence.anchorCompletedAt !== null && (
+              <InterSetCadenceTimer
+                anchorCompletedAt={cadence.anchorCompletedAt}
+                itemLabel={t('workout.routeOne')}
+                accent="amber"
+              />
             )}
-          </span>
-          {cadenceEnabled && cadence.anchorCompletedAt !== null && (
-            <InterSetCadenceTimer
-              anchorCompletedAt={cadence.anchorCompletedAt}
-              itemLabel={t('workout.routeOne')}
-              accent="amber"
-            />
-          )}
-          <div className="min-w-0 text-[11px] text-zinc-400 tabular-nums truncate">
-            <span className="font-semibold text-zinc-200">
-              {liveClimbingStats.completedRoutes}/{liveClimbingStats.totalRoutes}
-            </span>{' '}
-            {t('workout.routesLabel')}
-            {liveClimbingStats.bestLabel && (
-              <span className="text-amber-300 font-medium">
-                {t('workout.climbing.maxPrefix', { grade: liveClimbingStats.bestLabel })}
-              </span>
-            )}
+            <div className="min-w-0 text-[11px] text-zinc-400 tabular-nums truncate">
+              <span className="font-semibold text-zinc-200">
+                {liveClimbingStats.completedRoutes}/{liveClimbingStats.totalRoutes}
+              </span>{' '}
+              {t('workout.routesLabel')}
+              {liveClimbingStats.bestLabel && (
+                <span className="text-amber-300 font-medium">
+                  {t('workout.climbing.maxPrefix', { grade: liveClimbingStats.bestLabel })}
+                </span>
+              )}
+            </div>
           </div>
+
+          <button
+            type="button"
+            disabled={isSaving || !isDateValid || (draft.climbingRoutes?.length ?? 0) === 0}
+            onClick={() => {
+              if (!isDateValid) return;
+              onSave(draft);
+            }}
+            className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 active:bg-amber-300 disabled:opacity-40 text-zinc-950 font-semibold text-xs shrink-0 touch-manipulation select-none cursor-pointer"
+          >
+            <Check className="w-3.5 h-3.5" />
+            <span>{isSaving ? t('workout.saving') : isOnline ? t('workout.save') : t('workout.saveOffline')}</span>
+          </button>
         </div>
 
-        <button
-          type="button"
-          disabled={isSaving || !isDateValid || (draft.climbingRoutes?.length ?? 0) === 0}
-          onClick={() => {
-            if (!isDateValid) return;
-            onSave(draft);
-          }}
-          className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 active:bg-amber-300 disabled:opacity-40 text-zinc-950 font-semibold text-xs shrink-0 touch-manipulation select-none cursor-pointer"
-        >
-          <Check className="w-3.5 h-3.5" />
-          <span>{isSaving ? t('workout.saving') : isOnline ? t('workout.save') : t('workout.saveOffline')}</span>
-        </button>
+        <LiveRestTimerBar
+          active={draft.editingWorkoutId == null}
+          anchorCompletedAt={cadence.anchorCompletedAt}
+          restAlertSec={draft.restAlertSec ?? 0}
+          onChangeRestAlertSec={(nextSec) =>
+            onChangeDraft({ ...draft, restAlertSec: nextSec, metaUpdatedAtMs: Date.now() })
+          }
+        />
       </div>
-
-      <LiveRestTimerBar
-        active={draft.editingWorkoutId == null}
-        anchorCompletedAt={cadence.anchorCompletedAt}
-        restAlertSec={draft.restAlertSec ?? 0}
-        onChangeRestAlertSec={(nextSec) =>
-          onChangeDraft({ ...draft, restAlertSec: nextSec, metaUpdatedAtMs: Date.now() })
-        }
-      />
 
       {/* Editable session name, date & duration */}
       <div className="grid grid-cols-1 sm:grid-cols-[1fr_148px_110px] gap-2 pt-0.5">

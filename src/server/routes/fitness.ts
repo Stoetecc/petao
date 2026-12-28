@@ -186,6 +186,7 @@ export function createFitnessRoutes(
     if (!fitness.deleteRoutine(id)) {
       return c.json({ error: 'Rutina no encontrada' }, 404);
     }
+    settings?.invalidateCache();
     return c.json({ ok: true });
   });
 

@@ -326,28 +326,32 @@ export function updateRoutine(
 }
 
 export function deleteRoutine(ctx: FitnessDbContext, id: number): boolean {
-  const res = ctx.db.delete(fitnessRoutines).where(eq(fitnessRoutines.id, id)).run();
-  if (res.changes > 0) {
-    try {
-      const row = ctx.sqlite
-        .prepare("SELECT value FROM app_settings WHERE key = 'fitness.routine_sequence' LIMIT 1")
-        .get() as { value: string } | undefined;
-      if (row?.value) {
-        const parsed = JSON.parse(row.value) as unknown;
-        if (Array.isArray(parsed)) {
-          const filtered = parsed.filter((x) => x !== id);
-          if (filtered.length !== parsed.length) {
-            ctx.sqlite
-              .prepare("UPDATE app_settings SET value = ? WHERE key = 'fitness.routine_sequence'")
-              .run(JSON.stringify(filtered));
+  return ctx.sqlite.transaction(() => {
+    const res = ctx.db.delete(fitnessRoutines).where(eq(fitnessRoutines.id, id)).run();
+    if (res.changes > 0) {
+      try {
+        const row = ctx.sqlite
+          .prepare("SELECT value FROM app_settings WHERE key = 'fitness.routine_sequence' LIMIT 1")
+          .get() as { value: string } | undefined;
+        if (row?.value) {
+          const parsed = JSON.parse(row.value) as unknown;
+          if (Array.isArray(parsed)) {
+            const filtered = parsed.filter((x) => x !== id);
+            if (filtered.length !== parsed.length) {
+              ctx.sqlite
+                .prepare(
+                  "UPDATE app_settings SET value = ?, updated_at = ? WHERE key = 'fitness.routine_sequence'"
+                )
+                .run(JSON.stringify(filtered), nowUnix());
+            }
           }
         }
+      } catch {
+        // ignore optional sequence cleanup errors
       }
-    } catch {
-      // ignore optional sequence cleanup errors
     }
-  }
-  return res.changes > 0;
+    return res.changes > 0;
+  })();
 }
 
 export interface ApplyRoutinePatchInput {

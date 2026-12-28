@@ -99,9 +99,13 @@ export function createAuthRoutes(
       return c.json({ error: 'La cuenta ya ha sido configurada' }, 400);
     }
     const { password, locale } = c.req.valid('json');
-    const token = await authService.setupInitialPassword(password, c.req.header('user-agent'), locale);
-    setSessionCookie(c, token);
-    return c.json({ ok: true, username: config.username });
+    try {
+      const token = await authService.setupInitialPassword(password, c.req.header('user-agent'), locale);
+      setSessionCookie(c, token);
+      return c.json({ ok: true, username: config.username });
+    } catch {
+      return c.json({ error: 'La cuenta ya ha sido configurada' }, 400);
+    }
   });
 
   app.post('/login', zJsonValidator(loginSchema), async (c) => {
@@ -118,14 +122,16 @@ export function createAuthRoutes(
       return c.json({ error: 'Demasiados intentos fallidos. Inténtalo de nuevo más tarde.' }, 429);
     }
 
+    // Reservar el intento ANTES de scrypt para impedir ráfagas concurrentes (TOCTOU)
+    if (!existingEntry || now >= existingEntry.resetAt) {
+      loginAttempts.set(clientIp, { count: 1, resetAt: now + LOGIN_RATE_LIMIT_WINDOW_MS });
+    } else {
+      existingEntry.count += 1;
+    }
+
     const { password } = c.req.valid('json');
     const token = await authService.login(password, c.req.header('user-agent'));
     if (!token) {
-      if (!existingEntry || now >= existingEntry.resetAt) {
-        loginAttempts.set(clientIp, { count: 1, resetAt: now + LOGIN_RATE_LIMIT_WINDOW_MS });
-      } else {
-        existingEntry.count += 1;
-      }
       return c.json({ error: 'Contraseña incorrecta' }, 401);
     }
 

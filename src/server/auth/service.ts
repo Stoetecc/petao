@@ -54,6 +54,8 @@ export class AuthService {
     private readonly config: AppConfig
   ) {}
 
+  private setupInProgress = false;
+
   seedInitialPasswordIfConfigured(): void {
     const existing = this.settings.getRaw(SETTING_KEYS.PASSWORD_HASH);
     if (!existing && this.config.initialPassword) {
@@ -79,14 +81,23 @@ export class AuthService {
     userAgent?: string,
     initialLocale?: AppLocale
   ): Promise<string> {
-    if (!this.isSetupRequired()) {
+    if (this.setupInProgress || !this.isSetupRequired()) {
       throw new Error('La contraseña inicial ya está configurada');
     }
-    this.settings.setRaw(SETTING_KEYS.PASSWORD_HASH, await hashPasswordAsync(password));
-    if (initialLocale) {
-      this.settings.setRaw(SETTING_KEYS.LOCALE, initialLocale);
+    this.setupInProgress = true;
+    try {
+      const hash = await hashPasswordAsync(password);
+      if (!this.isSetupRequired()) {
+        throw new Error('La contraseña inicial ya está configurada');
+      }
+      this.settings.setRaw(SETTING_KEYS.PASSWORD_HASH, hash);
+      if (initialLocale) {
+        this.settings.setRaw(SETTING_KEYS.LOCALE, initialLocale);
+      }
+      return this.createSession(userAgent);
+    } finally {
+      this.setupInProgress = false;
     }
-    return this.createSession(userAgent);
   }
 
   async login(password: string, userAgent?: string): Promise<string | null> {

@@ -48,6 +48,7 @@ import {
 } from '../analytics/index.js';
 import { EpisodeMemoryService } from './memory.js';
 import { LlmClient } from '../llm-client.js';
+import { sharedLlmQueue, type LlmPriority } from './llm-queue.js';
 import {
   createChatThread,
   deleteChatThread,
@@ -172,16 +173,17 @@ export class HealthCoachService {
       .run(nowUnix());
   }
 
-  private runSerialized<T>(fn: () => Promise<T>): Promise<T> {
+  private runSerialized<T>(
+    fn: () => Promise<T>,
+    opts: { priority?: LlmPriority; signal?: AbortSignal } = {}
+  ): Promise<T> {
     this.activeGenerations += 1;
-    const next = this.generationTail.then(fn, fn);
-    this.generationTail = next.then(
-      () => undefined,
-      () => undefined
-    );
-    return next.finally(() => {
-      this.activeGenerations = Math.max(0, this.activeGenerations - 1);
-    });
+    const priority = opts.priority ?? 'background';
+    return sharedLlmQueue
+      .enqueue(fn, { priority, signal: opts.signal })
+      .finally(() => {
+        this.activeGenerations = Math.max(0, this.activeGenerations - 1);
+      });
   }
 
   private resolveLlmBaseUrl(server?: 'primary' | 'alt', urlOverride?: string): string {
@@ -406,7 +408,7 @@ export class HealthCoachService {
         userGoal: opts.userGoal,
         locale: opts.locale ?? cfg.locale,
       });
-    });
+    }, { priority: 'interactive' });
   }
 
   getPreWorkoutBriefing(
@@ -478,7 +480,7 @@ export class HealthCoachService {
         timeZone: this.timeZone,
         locale: opts.locale ?? cfg.locale,
       });
-    });
+    }, { priority: 'interactive' });
   }
 
   getPostWorkoutDebrief(workoutId: number, locale?: AppLocale): CoachPostWorkoutDebriefDTO | null {
@@ -538,7 +540,7 @@ export class HealthCoachService {
         timeZone: this.timeZone,
         locale: opts.locale ?? cfg.locale,
       });
-    });
+    }, { priority: 'interactive' });
   }
 
   buildInput(period: CoachPeriod, rawRangeStart?: string): { input: CoachInput; inputHash: string } {
@@ -588,7 +590,11 @@ export class HealthCoachService {
       locale?: AppLocale;
     } = {}
   ): Promise<CoachRunDetailDTO> {
-    return this.runSerialized(() => executeCoachGenerate(this.executorDeps, period, rawRangeStart, opts));
+    const priority: LlmPriority = opts.force ? 'interactive' : 'background';
+    return this.runSerialized(
+      () => executeCoachGenerate(this.executorDeps, period, rawRangeStart, opts),
+      { priority }
+    );
   }
 
   hasWakeupSleepForDate(dateIso = getTodayIsoMadrid(new Date(), this.timeZone)): boolean {
@@ -968,7 +974,7 @@ export class HealthCoachService {
         hasBiometrics: dailyLogs.length > 0,
         locale: locale ?? cfg.locale,
       });
-    });
+    }, { priority: 'interactive', signal });
   }
 }
 

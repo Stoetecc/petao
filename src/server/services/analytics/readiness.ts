@@ -72,8 +72,8 @@ export function computeUnifiedReadinessBreakdown(params: {
   if (hrvClamped !== null && rhrInverted !== null) {
     // Promedio ponderado único (evita doble penalización de dos señales colineales)
     combinedAxis = 0.55 * hrvClamped + 0.45 * rhrInverted;
-    hrvDeltaPts = round1(combinedAxis * 10 * 0.55);
-    rhrDeltaPts = round1(combinedAxis * 10 * 0.45);
+    hrvDeltaPts = round1(hrvClamped * 10 * 0.55);
+    rhrDeltaPts = round1(rhrInverted * 10 * 0.45);
   } else if (hrvClamped !== null) {
     combinedAxis = hrvClamped;
     hrvDeltaPts = round1(combinedAxis * 10);
@@ -123,6 +123,7 @@ export function computeUnifiedReadiness(params: {
     hrvZ !== null ||
     rhrZ !== null ||
     sleepDebt7dMin !== null ||
+    (respiratoryZ != null && respiratoryZ >= 1.8) ||
     (skinTempDeltaC != null && (skinTempDeltaC >= 0.5 || skinTempDeltaC <= -0.8)) ||
     (spo2AvgPct != null && spo2AvgPct < 94);
 

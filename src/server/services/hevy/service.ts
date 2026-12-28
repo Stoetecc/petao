@@ -342,9 +342,8 @@ export class HevyService {
       '/v1/workouts/count'
     );
 
-    await this.fetchAndCacheAllTemplates(apiKey);
-
     if (isUsingSavedKey || !savedKey) {
+      await this.fetchAndCacheAllTemplates(apiKey);
       this.sqlite.transaction(() => {
         if (!savedKey && apiKey) {
           this.settings.setRaw(SETTING_KEYS.HEVY_API_KEY, apiKey);
@@ -980,6 +979,27 @@ export class HevyService {
   }): HevyWorkoutSyncInfoDTO {
     const ts = nowUnix();
     const unmapped = params.unmappedExercises ?? [];
+    if (!this.sqlite.open) {
+      return {
+        status: params.status,
+        hevyWorkoutId: params.hevyWorkoutId,
+        syncedAt: params.syncedAt ?? null,
+        lastError: params.lastError ?? null,
+        unmappedExercises: unmapped,
+      };
+    }
+    const workoutExists = this.sqlite
+      .prepare('SELECT 1 FROM fitness_workouts WHERE id = ? LIMIT 1')
+      .get(params.workoutId);
+    if (!workoutExists) {
+      return {
+        status: params.status,
+        hevyWorkoutId: params.hevyWorkoutId,
+        syncedAt: params.syncedAt ?? null,
+        lastError: params.lastError ?? null,
+        unmappedExercises: unmapped,
+      };
+    }
     this.sqlite
       .prepare(
         `INSERT INTO hevy_workout_syncs (

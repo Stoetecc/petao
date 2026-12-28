@@ -177,7 +177,7 @@ export function DailyCheckinCard({
   const yesterdayIso = shiftDateIsoClient(todayIso, -1);
 
   const inList = useMemo(
-    () => listQ.data?.items.find((i) => i.dateIso === activeDateIso) ?? null,
+    () => listQ.data?.items?.find((i) => i.dateIso === activeDateIso) ?? null,
     [listQ.data?.items, activeDateIso]
   );
 

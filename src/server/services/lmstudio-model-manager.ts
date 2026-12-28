@@ -53,8 +53,30 @@ function createCombinedSignal(parentSignal: AbortSignal | undefined, timeoutMs: 
   };
 }
 
+function awaitWithAbortSignal<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return promise;
+  if (signal.aborted) return Promise.reject(createAbortError());
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(createAbortError());
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      (val) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(val);
+      },
+      (err) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(err);
+      }
+    );
+  });
+}
+
 export class LmStudioModelManager {
-  private readonly verifiedCache = new Map<string, { ts: number; contextLength: number }>();
+  private readonly verifiedCache = new Map<
+    string,
+    { ts: number; contextLength: number; maxContextLength?: number }
+  >();
   private readonly inFlight = new Map<string, Promise<number | null>>();
 
   constructor(
@@ -216,18 +238,22 @@ export class LmStudioModelManager {
 
     const cached = this.verifiedCache.get(key);
     if (cached && Date.now() - cached.ts < VERIFIED_CACHE_TTL_MS) {
-      if (isEmbed || cached.contextLength >= minContext) {
+      const effectiveMinCtx =
+        typeof cached.maxContextLength === 'number' && cached.maxContextLength > 0
+          ? Math.min(minContext, cached.maxContextLength)
+          : minContext;
+      if (isEmbed || cached.contextLength >= effectiveMinCtx) {
         return cached.contextLength;
       }
     }
 
     const existing = this.inFlight.get(key);
     if (existing) {
-      return existing;
+      return awaitWithAbortSignal(existing, opts.signal);
     }
 
     const task = (async (): Promise<number | null> => {
-      const inspectSig = createCombinedSignal(opts.signal, INSPECT_TIMEOUT_MS);
+      const inspectSig = createCombinedSignal(undefined, INSPECT_TIMEOUT_MS);
       let body: { models?: LmStudioModelEntry[] } | null = null;
       try {
         const res = await this.fetchImpl(`${origin}/api/v1/models`, {
@@ -239,9 +265,6 @@ export class LmStudioModelManager {
         }
         body = (await res.json().catch(() => null)) as { models?: LmStudioModelEntry[] } | null;
       } catch {
-        if (opts.signal?.aborted) {
-          throw createAbortError();
-        }
         return null;
       } finally {
         inspectSig.cleanup();
@@ -270,7 +293,7 @@ export class LmStudioModelManager {
           this.verifiedCache.set(key, { ts: Date.now(), contextLength: 0 });
           return 0;
         }
-        return this.postLoadModel(origin, model, { isEmbedding: true, signal: opts.signal });
+        return this.postLoadModel(origin, model, { isEmbedding: true });
       }
 
       const maxModelCtx =
@@ -285,19 +308,27 @@ export class LmStudioModelManager {
           .map((inst) => inst.config?.context_length)
           .filter((n): n is number => typeof n === 'number' && n > 0);
         if (loadedCtxs.length === 0) {
-          this.verifiedCache.set(key, { ts: Date.now(), contextLength: loadCtx });
+          this.verifiedCache.set(key, {
+            ts: Date.now(),
+            contextLength: loadCtx,
+            maxContextLength: maxModelCtx,
+          });
           return loadCtx;
         }
         const bestLoaded = Math.max(...loadedCtxs);
         if (bestLoaded >= requiredCtx) {
-          this.verifiedCache.set(key, { ts: Date.now(), contextLength: bestLoaded });
+          this.verifiedCache.set(key, {
+            ts: Date.now(),
+            contextLength: bestLoaded,
+            maxContextLength: maxModelCtx,
+          });
           return bestLoaded;
         }
 
         // Only unload undersized instances of this exact requested model
         for (const inst of instances) {
           if (!inst.id) continue;
-          const unloadSig = createCombinedSignal(opts.signal, UNLOAD_TIMEOUT_MS);
+          const unloadSig = createCombinedSignal(undefined, UNLOAD_TIMEOUT_MS);
           try {
             await this.fetchImpl(`${origin}/api/v1/models/unload`, {
               method: 'POST',
@@ -313,18 +344,26 @@ export class LmStudioModelManager {
         }
       }
 
-      return this.postLoadModel(origin, model, {
+      const loaded = await this.postLoadModel(origin, model, {
         contextLength: loadCtx,
         isEmbedding: false,
-        signal: opts.signal,
       });
+      if (loaded !== null) {
+        this.verifiedCache.set(key, {
+          ts: Date.now(),
+          contextLength: loaded,
+          maxContextLength: maxModelCtx,
+        });
+      }
+      return loaded;
     })();
 
     this.inFlight.set(key, task);
-    try {
-      return await task;
-    } finally {
-      this.inFlight.delete(key);
-    }
+    void task.finally(() => {
+      if (this.inFlight.get(key) === task) {
+        this.inFlight.delete(key);
+      }
+    });
+    return awaitWithAbortSignal(task, opts.signal);
   }
 }

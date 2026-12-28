@@ -31,6 +31,7 @@ import { shiftDateIso } from '../../utils/time.js';
 import { buildCardioPeriodSummary } from './cardio.js';
 import { buildClimbingPeriodSummary } from './climbing.js';
 import {
+  buildDayFeatureMap,
   computeConditionedComparisons,
   computeMultiLagCorrelations,
   computeTrainingAcwr,
@@ -499,7 +500,10 @@ export function buildCoachPresetsAnalytics(params: {
       d != null &&
       (d.hrvMs != null ||
         d.restingHrBpm != null ||
-        (d.sleepMinutes != null && d.sleepMinutes > 0));
+        (d.sleepMinutes != null && d.sleepMinutes > 0) ||
+        d.spo2AvgPct != null ||
+        d.respiratoryRateBrpm != null ||
+        d.skinTempDeviationC != null);
     const dayReadiness = hasDayBiometrics
       ? computeReadinessFromScores({
           hrvZ: hrvZDay,
@@ -507,6 +511,7 @@ export function buildCoachPresetsAnalytics(params: {
           sleepDebt7dMin: debt7d,
           respiratoryZ: respZDay,
           skinTempDeltaC: skinTempDay,
+          spo2AvgPct: d?.spo2AvgPct ?? null,
         }).score
       : null;
 
@@ -569,6 +574,18 @@ export function buildCoachPresetsAnalytics(params: {
     });
   }
 
+  // Reutilizar un único DayFeatureMap (90d) entre correlaciones, comparaciones, parciales y matrices 2x2
+  const dayMap90d = buildDayFeatureMap({
+    dailyLogs: sortedLogs,
+    workouts: allWorkouts,
+    dailyCheckins: sortedCheckins,
+    musicByDate: params.musicByDate,
+    startIso: shiftDateIso(maxDataDate, -89),
+    endIso: maxDataDate,
+    timeZone: params.timeZone,
+    sleepGoalMinutes: params.goals.sleepMinutes,
+  });
+
   // Conditioned comparisons & multi-lag correlations (90d window)
   const correlations = computeMultiLagCorrelations({
     dailyLogs: sortedLogs,
@@ -579,6 +596,7 @@ export function buildCoachPresetsAnalytics(params: {
     windowDays: 90,
     timeZone: params.timeZone,
     sleepGoalMinutes: params.goals.sleepMinutes,
+    precomputedDayMap: dayMap90d,
   });
   const conditioned = computeConditionedComparisons({
     dailyLogs: sortedLogs,
@@ -590,6 +608,7 @@ export function buildCoachPresetsAnalytics(params: {
     rangeEnd: maxDataDate,
     windowDays: 90,
     timeZone: params.timeZone,
+    precomputedDayMap: dayMap90d,
   });
 
   // Assimilation status
@@ -983,6 +1002,7 @@ export function buildCoachPresetsAnalytics(params: {
     windowDays: 90,
     timeZone: params.timeZone,
     sleepGoalMinutes: params.goals.sleepMinutes,
+    precomputedDayMap: dayMap90d,
   });
   const interactionMatrices = computeInteractionMatrices2x2({
     dailyLogs: sortedLogs,
@@ -993,6 +1013,7 @@ export function buildCoachPresetsAnalytics(params: {
     rangeEnd: maxDataDate,
     windowDays: 90,
     timeZone: params.timeZone,
+    precomputedDayMap: dayMap90d,
   });
   const muscleVolumeCurves = computeMuscleVolumeCurves({
     workouts: allWorkouts,

@@ -432,18 +432,18 @@ export function buildDayFeatureMap(params: {
         sleep7Vals.push(row.sleepMinutes);
       }
     }
-    const chronic28Active: number[] = [];
-    for (let offset = -27; offset <= 0; offset += 1) {
+    const chronic21Active: number[] = [];
+    for (let offset = -27; offset <= -7; offset += 1) {
       const row = allDailyByDate.get(shiftDateIso(dateIso, offset));
       if (row?.activeMinutes != null && Number.isFinite(row.activeMinutes)) {
-        chronic28Active.push(row.activeMinutes);
+        chronic21Active.push(row.activeMinutes);
       }
     }
     const acute7Avg = acute7Active.length >= 3 ? round1(mean(acute7Active)!) : null;
-    const chronic28Avg = chronic28Active.length >= 7 ? round1(mean(chronic28Active)!) : null;
+    const chronic21Avg = chronic21Active.length >= 7 ? round1(mean(chronic21Active)!) : null;
     const acwr =
-      acute7Avg !== null && chronic28Avg !== null && chronic28Avg > 0
-        ? round2(acute7Avg / chronic28Avg)
+      acute7Avg !== null && chronic21Avg !== null && chronic21Avg > 0
+        ? round2(acute7Avg / chronic21Avg)
         : null;
     const sleepDebt7dMinutes =
       sleep7Vals.length >= 3
@@ -840,19 +840,22 @@ export function computeMultiLagCorrelations(params: {
   windowDays?: number;
   timeZone?: string;
   sleepGoalMinutes?: number;
+  precomputedDayMap?: Map<string, DayFeatureVector>;
 }): CoachCorrelationDTO[] {
   const windowDays = params.windowDays ?? 90;
   const startIso = shiftDateIso(params.rangeEnd, -(windowDays - 1));
-  const byDate = buildDayFeatureMap({
-    dailyLogs: params.dailyLogs,
-    workouts: params.workouts,
-    dailyCheckins: params.dailyCheckins,
-    musicByDate: params.musicByDate,
-    startIso,
-    endIso: params.rangeEnd,
-    timeZone: params.timeZone,
-    sleepGoalMinutes: params.sleepGoalMinutes,
-  });
+  const byDate =
+    params.precomputedDayMap ??
+    buildDayFeatureMap({
+      dailyLogs: params.dailyLogs,
+      workouts: params.workouts,
+      dailyCheckins: params.dailyCheckins,
+      musicByDate: params.musicByDate,
+      startIso,
+      endIso: params.rangeEnd,
+      timeZone: params.timeZone,
+      sleepGoalMinutes: params.sleepGoalMinutes,
+    });
 
   const sortedDates = [...byDate.keys()].sort();
   if (sortedDates.length < 14) return [];
@@ -920,7 +923,7 @@ export function computeMultiLagCorrelations(params: {
       if (coverage < 0.6) continue;
 
       const rho = spearmanRho(xs, ys);
-      if (rho === null || Math.abs(rho) < 0.3) continue;
+      if (rho === null) continue;
 
       if (
         !best ||
@@ -978,12 +981,9 @@ export function computeMultiLagCorrelations(params: {
   const filtered: CoachCorrelationDTO[] = [];
   for (let i = 0; i < candidates.length; i += 1) {
     const c = candidates[i]!;
+    if (Math.abs(c.dto.rho) < 0.3) continue;
     const qValue = fdr.adjustedPValues[i] ?? null;
-    const passesRigor =
-      candidates.length < 4
-        ? c.pValue <= 0.05
-        : (qValue !== null && qValue <= 0.15) ||
-          (c.pValue <= 0.05 && Math.abs(c.dto.rho) >= 0.45);
+    const passesRigor = qValue !== null && qValue <= 0.15 && c.pValue <= 0.05;
     if (!passesRigor) continue;
     filtered.push({
       ...c.dto,
@@ -1060,19 +1060,22 @@ export function computeConditionedComparisons(params: {
   rangeEnd: string;
   windowDays?: number;
   timeZone?: string;
+  precomputedDayMap?: Map<string, DayFeatureVector>;
 }): CoachConditionedComparisonDTO[] {
   const windowDays = params.windowDays ?? 90;
   const startIso = shiftDateIso(params.rangeEnd, -(windowDays - 1));
-  const byDate = buildDayFeatureMap({
-    dailyLogs: params.dailyLogs,
-    workouts: params.workouts,
-    dailyCheckins: params.dailyCheckins,
-    musicByDate: params.musicByDate,
-    startIso,
-    endIso: params.rangeEnd,
-    timeZone: params.timeZone,
-    sleepGoalMinutes: params.goals.sleepMinutes,
-  });
+  const byDate =
+    params.precomputedDayMap ??
+    buildDayFeatureMap({
+      dailyLogs: params.dailyLogs,
+      workouts: params.workouts,
+      dailyCheckins: params.dailyCheckins,
+      musicByDate: params.musicByDate,
+      startIso,
+      endIso: params.rangeEnd,
+      timeZone: params.timeZone,
+      sleepGoalMinutes: params.goals.sleepMinutes,
+    });
 
   const allDays = [...byDate.values()].sort((a, b) => a.dateIso.localeCompare(b.dateIso));
   if (allDays.length < 14) return [];

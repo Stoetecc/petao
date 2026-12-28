@@ -328,7 +328,11 @@ export function buildPostPeriodWakeup(params: {
     .filter((r) => r.dateIso <= params.nextDayIso)
     .sort((a, b) => a.dateIso.localeCompare(b.dateIso));
   const w7 = filterRange(logsUpToNext, shiftDateIso(params.nextDayIso, -6), params.nextDayIso);
-  const w30 = filterRange(logsUpToNext, shiftDateIso(params.nextDayIso, -29), params.nextDayIso);
+  const w30 = filterRange(
+    logsUpToNext,
+    shiftDateIso(params.nextDayIso, -30),
+    shiftDateIso(params.nextDayIso, -1)
+  );
 
   const sleep7dVals = extractNumbers(w7, (r) =>
     r.sleepMinutes != null && r.sleepMinutes > 0 ? r.sleepMinutes : null
@@ -401,6 +405,7 @@ export function buildPostPeriodWakeup(params: {
       sleepDebt7dMin,
       respiratoryZ: respZ,
       skinTempDeltaC,
+      spo2AvgPct: nextRow.spo2AvgPct ?? null,
     }),
   };
 }

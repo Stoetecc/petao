@@ -190,53 +190,66 @@ export function ActiveStrengthWorkoutPanel({
 
   return (
     <section className="rounded-2xl bg-zinc-900/90 border border-emerald-500/40 px-3 pb-4 pt-0 sm:p-5 sm:pt-0 space-y-3.5 shadow-lg shadow-emerald-950/10">
-      {/* Sticky live workout status & quick save bar */}
-      <div className="sticky top-0 z-20 -mx-3 px-3 py-2.5 sm:-mx-5 sm:px-5 sm:py-3 rounded-t-2xl bg-zinc-950/95 backdrop-blur-md border-b border-emerald-500/30 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
-          <span className="inline-flex items-center gap-1.5 text-xs font-mono px-2 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 tabular-nums shrink-0">
-            <Clock className="w-3.5 h-3.5 animate-pulse text-emerald-400" />
-            <ElapsedWorkoutClock startedAt={draft.startedAt} />
-          </span>
-          {cadenceEnabled && cadence.anchorCompletedAt !== null && (
-            <InterSetCadenceTimer
-              anchorCompletedAt={cadence.anchorCompletedAt}
-              itemLabel={t('workout.setOne')}
-              accent="emerald"
-            />
-          )}
-          <div className="min-w-0 text-[11px] text-zinc-400 tabular-nums truncate">
-            <span className="font-semibold text-zinc-200">
-              {liveWorkoutStats.completedSetsCount}/{liveWorkoutStats.totalSetsCount}
-            </span>{' '}
-            {t('workout.setsLabel')}
-            {liveWorkoutStats.liveVolumeKg > 0 && (
-              <span className="text-zinc-400">
-                {' '}
-                · {formatVolume(liveWorkoutStats.liveVolumeKg)}
-              </span>
+      {/* Sticky live workout status, rest timer & quick save bar */}
+      <div className="sticky top-12 md:top-0 z-20 -mx-3 px-3 py-2 sm:-mx-5 sm:px-5 sm:py-2.5 rounded-t-2xl bg-zinc-950/95 backdrop-blur-md border-b border-emerald-500/30 space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="inline-flex items-center gap-1.5 text-xs font-mono px-2 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 tabular-nums shrink-0">
+              <Clock className={`w-3.5 h-3.5 text-emerald-400 ${draft.editingWorkoutId ? '' : 'animate-pulse'}`} />
+              {draft.editingWorkoutId ? (
+                <span>
+                  {draft.manualDurationInput
+                    ? `${draft.manualDurationInput} min`
+                    : t('workout.strength.editingBanner')}
+                </span>
+              ) : (
+                <ElapsedWorkoutClock
+                  startedAt={draft.startedAt}
+                  frozenDurationMinutes={draft.frozenDurationMinutes}
+                />
+              )}
+            </span>
+            {cadenceEnabled && cadence.anchorCompletedAt !== null && (
+              <InterSetCadenceTimer
+                anchorCompletedAt={cadence.anchorCompletedAt}
+                itemLabel={t('workout.setOne')}
+                accent="emerald"
+              />
             )}
+            <div className="min-w-0 text-[11px] text-zinc-400 tabular-nums truncate">
+              <span className="font-semibold text-zinc-200">
+                {liveWorkoutStats.completedSetsCount}/{liveWorkoutStats.totalSetsCount}
+              </span>{' '}
+              {t('workout.setsLabel')}
+              {liveWorkoutStats.liveVolumeKg > 0 && (
+                <span className="text-zinc-400">
+                  {' '}
+                  · {formatVolume(liveWorkoutStats.liveVolumeKg)}
+                </span>
+              )}
+            </div>
           </div>
+
+          <button
+            type="button"
+            disabled={isSaving || !isDateValid || draft.blocks.length === 0}
+            onClick={handleRequestSave}
+            className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:bg-emerald-300 disabled:opacity-40 text-zinc-950 font-semibold text-xs shrink-0 touch-manipulation select-none cursor-pointer"
+          >
+            <Check className="w-3.5 h-3.5" />
+            <span>{isSaving ? t('workout.saving') : isOnline ? t('workout.save') : t('workout.saveOffline')}</span>
+          </button>
         </div>
 
-        <button
-          type="button"
-          disabled={isSaving || !isDateValid || draft.blocks.length === 0}
-          onClick={handleRequestSave}
-          className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:bg-emerald-300 disabled:opacity-40 text-zinc-950 font-semibold text-xs shrink-0 touch-manipulation select-none cursor-pointer"
-        >
-          <Check className="w-3.5 h-3.5" />
-          <span>{isSaving ? t('workout.saving') : isOnline ? t('workout.save') : t('workout.saveOffline')}</span>
-        </button>
+        <LiveRestTimerBar
+          active={draft.editingWorkoutId == null}
+          anchorCompletedAt={cadence.anchorCompletedAt}
+          restAlertSec={draft.restAlertSec ?? 0}
+          onChangeRestAlertSec={(nextSec) =>
+            onChangeDraft({ ...draft, restAlertSec: nextSec, metaUpdatedAtMs: Date.now() })
+          }
+        />
       </div>
-
-      <LiveRestTimerBar
-        active={draft.editingWorkoutId == null}
-        anchorCompletedAt={cadence.anchorCompletedAt}
-        restAlertSec={draft.restAlertSec ?? 0}
-        onChangeRestAlertSec={(nextSec) =>
-          onChangeDraft({ ...draft, restAlertSec: nextSec, metaUpdatedAtMs: Date.now() })
-        }
-      />
 
       {/* Editable session name & date */}
       {draft.editingWorkoutId != null && (
@@ -430,6 +443,7 @@ export function ActiveStrengthWorkoutPanel({
           }
           setPendingDeleteBlockIdx(null);
         }}
+        onCancelUncheckedSave={() => setPendingUncheckedSave(0)}
         onConfirmSaveWithDirty={handleConfirmSaveWithDirty}
       />
     </section>

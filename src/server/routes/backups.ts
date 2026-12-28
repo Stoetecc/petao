@@ -51,7 +51,7 @@ export function createBackupRoutes(
           400
         );
       }
-      const { filenameDate, csv } = exportCsv(sqlite, settings, scope);
+      const { filenameDate, csv } = exportCsv(sqlite, settings, scope, timeZone);
       c.header('Content-Type', 'text/csv; charset=utf-8');
       c.header('Content-Disposition', `attachment; filename="petao-${scope}-${filenameDate}.csv"`);
       c.header('Cache-Control', 'no-store');

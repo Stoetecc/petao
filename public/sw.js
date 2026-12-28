@@ -109,7 +109,14 @@ async function notifyWindowClients(payload) {
   }
 }
 
+let apiCacheGeneration = 0;
+
+function bumpApiCacheGeneration() {
+  apiCacheGeneration += 1;
+}
+
 async function invalidateApiDataCache(onlySettings = false) {
+  bumpApiCacheGeneration();
   revalidationCooldownUntil.clear();
   const cache = await caches.open(API_CACHE);
   const keys = await cache.keys();
@@ -171,6 +178,7 @@ self.addEventListener('message', (event) => {
   const data = event.data;
   if (!data || typeof data !== 'object') return;
   if (data.type === 'CLEAR_API_CACHE') {
+    bumpApiCacheGeneration();
     revalidationCooldownUntil.clear();
     event.waitUntil(caches.delete(API_CACHE));
   } else if (data.type === 'INVALIDATE_API_DATA_CACHE') {
@@ -195,6 +203,7 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(request).then(async (response) => {
         if (response.status === 401 && url.pathname !== '/api/auth/login' && url.pathname !== '/api/auth/setup') {
+          bumpApiCacheGeneration();
           revalidationCooldownUntil.clear();
           await caches.delete(API_CACHE);
           await notifyWindowClients({ type: 'PETAO_AUTH_EXPIRED' });
@@ -202,6 +211,7 @@ self.addEventListener('fetch', (event) => {
         }
         if (response.ok) {
           if (url.pathname === '/api/auth/logout') {
+            bumpApiCacheGeneration();
             revalidationCooldownUntil.clear();
             await caches.delete(API_CACHE);
           } else if (
@@ -268,18 +278,23 @@ self.addEventListener('fetch', (event) => {
         return inFlightRevalidations.get(cacheKey);
       }
 
+      const startGeneration = apiCacheGeneration;
       const work = (async () => {
         const response = await fetch(request);
         if (response.status === 401) {
+          bumpApiCacheGeneration();
           revalidationCooldownUntil.clear();
           await caches.delete(API_CACHE);
           await notifyWindowClients({ type: 'PETAO_AUTH_EXPIRED' });
           return response;
         }
-        if (isJsonResponse(response)) {
+        if (isJsonResponse(response) && startGeneration === apiCacheGeneration) {
           const cacheCopy = response.clone();
           const newText = await response.clone().text().catch(() => null);
           const oldText = oldTextPromise ? await oldTextPromise : null;
+          if (startGeneration !== apiCacheGeneration) {
+            return response;
+          }
           const cache = await caches.open(API_CACHE);
           await cache.put(request, cacheCopy);
           if (isBackground) {

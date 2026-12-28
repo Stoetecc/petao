@@ -14,8 +14,12 @@ export interface RateLimitResult {
 export function getClientIpKey(c: Context): string {
   const xff = c.req.header('x-forwarded-for');
   if (xff) {
-    const first = xff.split(',')[0]?.trim();
-    if (first) return first.slice(0, 64);
+    const parts = xff
+      .split(',')
+      .map((part) => part.trim())
+      .filter(Boolean);
+    const last = parts[parts.length - 1];
+    if (last) return last.slice(0, 64);
   }
   const realIp = c.req.header('x-real-ip')?.trim();
   if (realIp) return realIp.slice(0, 64);

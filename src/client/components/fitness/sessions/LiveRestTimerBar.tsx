@@ -69,7 +69,7 @@ export function LiveRestTimerBar({
   if (!active) return null;
 
   return (
-    <div className="flex items-center justify-between gap-2 rounded-xl bg-zinc-900/80 border border-zinc-800/90 px-3 py-2 text-xs">
+    <div className="flex items-center justify-between gap-2 rounded-xl bg-zinc-900/80 border border-zinc-800/90 px-3 py-1.5 text-xs">
       <div className="flex items-center gap-2 min-w-0 tabular-nums">
         <Timer
           className={`w-3.5 h-3.5 shrink-0 ${

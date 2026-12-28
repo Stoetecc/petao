@@ -204,14 +204,38 @@ export function buildPreWorkoutBriefing(params: {
   const skinTempDeviationC = latestLogIsFresh ? (latestLog?.skinTempDeviationC ?? null) : null;
   const spo2AvgPct = latestLogIsFresh ? (latestLog?.spo2AvgPct ?? null) : null;
 
-  const hrvZ = latestLogIsFresh ? (analytics.readiness.components.hrvZ ?? null) : null;
-  const restingHrZ = latestLogIsFresh ? (analytics.readiness.components.rhrZ ?? null) : null;
+  const biometricsAnchorIso = latestLogIsFresh ? latestLog.dateIso : todayIso;
+  const biometricsAnalytics =
+    latestLogIsFresh && latestLog.dateIso !== todayIso
+      ? buildCoachPresetsAnalytics({
+          period: 'day',
+          rangeStart: latestLog.dateIso,
+          window: '30d',
+          dailyLogs: boundedDailyLogs,
+          bodyMetrics: boundedBodyMetrics,
+          workouts: boundedWorkouts,
+          dailyCheckins: boundedCheckins,
+          tagLabels: dataset.tagLabels,
+          goals: dataset.goals,
+          profile: dataset.profile,
+          timeZone,
+          todayIso: latestLog.dateIso,
+        })
+      : analytics;
+
+  const hrvZ = latestLogIsFresh ? (biometricsAnalytics.readiness.components.hrvZ ?? null) : null;
+  const restingHrZ = latestLogIsFresh ? (biometricsAnalytics.readiness.components.rhrZ ?? null) : null;
   const respiratoryRateZ = latestLogIsFresh
-    ? (analytics.presets.sleepAutonomic.kpis.respiratoryRateZ ?? null)
+    ? (biometricsAnalytics.presets.sleepAutonomic.kpis.respiratoryRateZ ?? null)
     : null;
   const spo2Base30d = latestLogIsFresh
     ? sortedLogs
-        .filter((r) => r.dateIso >= shiftDateIso(todayIso, -29) && r.dateIso <= todayIso && r.spo2AvgPct != null)
+        .filter(
+          (r) =>
+            r.dateIso >= shiftDateIso(biometricsAnchorIso, -30) &&
+            r.dateIso <= shiftDateIso(biometricsAnchorIso, -1) &&
+            r.spo2AvgPct != null
+        )
         .map((r) => r.spo2AvgPct!)
     : [];
   const spo2Z =

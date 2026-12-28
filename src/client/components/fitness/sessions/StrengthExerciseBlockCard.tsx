@@ -788,7 +788,7 @@ export const StrengthExerciseBlockCard = memo(function StrengthExerciseBlockCard
                               type="text"
                               inputMode="decimal"
                               value={s.weightInput}
-                              onChange={(e) => updateRow({ weightInput: e.target.value })}
+                              onChange={(e) => updateRow({ weightInput: e.target.value }, true)}
                               placeholder={prevSet ? formatKg(prevSet.weightKg) : '0'}
                               aria-label={`${loadUnit ?? 'Valor'} serie ${sIdx + 1}`}
                               className={`h-10 w-full rounded-lg bg-zinc-950 border border-zinc-700/80 pl-2 text-center text-base font-semibold text-zinc-100 tabular-nums focus:outline-none focus:border-emerald-500/60 ${

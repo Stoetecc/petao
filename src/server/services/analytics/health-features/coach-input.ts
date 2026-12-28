@@ -129,7 +129,9 @@ export function buildCoachInput(params: {
     : filterRange(sortedLogs, shiftDateIso(effectiveRangeEnd, -27), effectiveRangeEnd);
   const window30dRows = isEntirePeriodFuture
     ? []
-    : filterRange(sortedLogs, shiftDateIso(effectiveRangeEnd, -29), effectiveRangeEnd);
+    : period === 'day'
+      ? filterRange(sortedLogs, shiftDateIso(effectiveRangeEnd, -30), shiftDateIso(effectiveRangeEnd, -1))
+      : filterRange(sortedLogs, shiftDateIso(effectiveRangeEnd, -29), effectiveRangeEnd);
   const window90dRows = isEntirePeriodFuture
     ? []
     : filterRange(sortedLogs, shiftDateIso(effectiveRangeEnd, -89), effectiveRangeEnd);
@@ -320,7 +322,10 @@ export function buildCoachInput(params: {
     (r) =>
       r.hrvMs != null ||
       r.restingHrBpm != null ||
-      (r.sleepMinutes != null && r.sleepMinutes > 0)
+      (r.sleepMinutes != null && r.sleepMinutes > 0) ||
+      r.spo2AvgPct != null ||
+      r.respiratoryRateBrpm != null ||
+      r.skinTempDeviationC != null
   );
   const readiness =
     !isEntirePeriodFuture && hasPeriodBiometrics
@@ -330,6 +335,7 @@ export function buildCoachInput(params: {
           sleepDebt7dMin,
           respiratoryZ: respStats.zScore30d,
           skinTempDeltaC: skinTempStats.current,
+          spo2AvgPct: spo2Stats.current,
         })
       : {
           score: null,
