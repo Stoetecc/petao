@@ -47,7 +47,11 @@ Guía de referencia en lenguaje natural sobre **cómo interpretan tus datos los 
   - [9.4. Qué ve y qué NO ve la IA en cada flujo y herramienta](#94-qué-ve-y-qué-no-ve-la-ia-en-cada-flujo-y-herramienta)
   - [9.5. Chat, verificador, memoria y fallos sin LLM](#95-chat-verificador-memoria-y-fallos-sin-llm)
 - [10. Comportamientos transversales (hora, Hevy, Traza, Wrapped, ntfy)](#10-comportamientos-transversales-hora-hevy-traza-wrapped-ntfy)
-- [11. Tabla resumen: casos borde, sorpresas y puntos ciegos](#11-tabla-resumen-casos-borde-sorpresas-y-puntos-ciegos)
+  - [10.1. Emparejamiento y duplicados con Google Health](#101-emparejamiento-y-duplicados-con-google-health)
+  - [10.2. Modo offline y sincronización con Wear OS](#102-modo-offline-y-sincronización-con-wear-os)
+- [11. Más ejemplos resueltos paso a paso](#11-más-ejemplos-resueltos-paso-a-paso)
+- [12. Glosario rápido en lenguaje llano](#12-glosario-rápido-en-lenguaje-llano)
+- [13. Tabla resumen: casos borde, sorpresas y puntos ciegos](#13-tabla-resumen-casos-borde-sorpresas-y-puntos-ciegos)
 
 ---
 
@@ -75,6 +79,8 @@ Guía de referencia en lenguaje natural sobre **cómo interpretan tus datos los 
 | ¿Por qué el Coach IA no me habla siempre del sueño si duermo mal? | Tiene memoria editorial (~50% de cadencia): si no es un repunte agudo, alterna días de tregua para no repetir el mismo sermón todos los días. | [9.2](#92-memoria-editorial-por-qué-no-repite-siempre-lo-mismo) |
 | ¿Ve el Coach IA si una serie era `F` o `D` al inspeccionar un ejercicio? | **No.** La herramienta `inspect_exercise_deep` solo envía peso, reps, RIR y PR; deduce el fallo si pusiste `RIR 0`. | [9.4](#94-qué-ve-y-qué-no-ve-la-ia-en-cada-flujo-y-herramienta) |
 | ¿Sube Petao mis notas o entrenos públicos a **Hevy**? | **No.** Siempre sube borradores privados, sin notas personales (solo la *obsesión musical* de 7 días si usas Traza) y sin sobrescribir entrenos ya subidos. | [10](#10-comportamientos-transversales-hora-hevy-traza-wrapped-ntfy) |
+| ¿Por qué se fusionaron (o duplicaron) un entreno manual y uno de Google Health? | Solo se enlazan fuerza y escalada si hay ≤ 2 h de separación (o mismo día como último recurso); si el destino ya tenía telemetría, no la sobrescribe. | [10.1](#101-emparejamiento-y-duplicados-con-google-health) |
+| ¿Qué pasa si pierdo conexión en el gimnasio o edito en móvil y reloj a la vez? | Al guardar sin red pasa a una cola offline persistente. Entre móvil y reloj se fusiona por serie individual ganando la última edición; lo borrado no resucita. | [10.2](#102-modo-offline-y-sincronización-con-wear-os) |
 
 ---
 
@@ -473,9 +479,67 @@ Para no convertirse en un loro, el Coach lee hasta tus **6 informes anteriores**
 - **Petao Wrapped y Ficha RPG:** la vista previa se cachea **`6 h`**. Del **1 al 15 de enero** muestra el banner anual y entre el 1 y el 7 de enero congela el resumen definitivo (con push `ntfy`). La ficha RPG acota sus 6 atributos entre **`15` y `99`** y asigna rareza según sesiones totales (`<30` común, `>=30` raro, `>=80` épico, `>=150` legendario).
 - **Recordatorio de perímetros (`ntfy`):** avisa el día **anterior** (víspera) y el **mismo día** según tu cadencia configurada; si ya te pasaste de fecha, no reenvía en bucle.
 
+### 10.1. Emparejamiento y duplicados con Google Health
+
+- **Qué se puede enlazar:** únicamente entrenos de **fuerza** y **escalada indoor** (siempre del mismo tipo entre sí).
+- **Requisitos de la sesión del reloj:** debe durar al menos **`3 min`** o traer calorías (`calories_kcal`).
+- **Prioridad 1 — Ventana de 2 horas:** si el hueco entre el fin de una sesión y el inicio de la otra es **`<= 2 horas`** (o se solapan), se emparejan priorizando sesiones de `>= 5 min`, mayor solape, menor hueco y mayor duración.
+- **Prioridad 2 — Mismo día (fallback):** si no encajó en las 2 horas, busca una sesión del mismo `date_iso` (eligiendo la más cercana en hora de inicio).
+- **Telemetría GPS/FC:** al fusionar, la telemetría solo se traslada si la sesión destino aún no tiene datos propios (nunca sobrescribe).
+
+### 10.2. Modo offline y sincronización con Wear OS
+
+- **Cola offline al guardar:** si terminas un entreno sin cobertura o falla la red, Petao guarda la petición en IndexedDB (con respaldo de identificador único `clientRequestId` para no duplicar la sesión al reintentar) y la reenvía al recuperar conexión.
+- **Fusión entre móvil y reloj (Wear OS):**
+  - Solo se fusionan borradores que compartan el mismo `clientRequestId` y tipo de sesión (`strength` o `indoor_climbing`).
+  - Los conflictos se resuelven **serie a serie / ruta a ruta**: gana la que tenga el `updatedAtMs` más reciente.
+  - Los ítems que borras se guardan en una lista de los últimos **`200`** borrados para que **no «resuciten»** desde el otro dispositivo.
+  - La hora de inicio de la sesión siempre conserva la más temprana de ambos.
+
 ---
 
-## 11. Tabla resumen: casos borde, sorpresas y puntos ciegos
+## 11. Más ejemplos resueltos paso a paso
+
+### 11.1. «Escalo hoy y quiero hacer espalda mañana: ¿qué me frena?»
+- Al terminar escalada hoy, antebrazos, espalda, bíceps y core reciben una penalización fija de **`-18%` de frescura** durante las próximas **48 horas**, además de la fatiga propia de la sesión.
+- Mañana, si alguno de esos músculos cae por debajo del **`45%`** de frescura, el Pre-Workout marcará **`deload`** para ese ejercicio (`-10%` de carga o `-15%` de reps, RIR 3) aunque tu HRV y tu sueño estén perfectos.
+- En el modo libre por frescura (`free_freshness`), la app restará **`35` pts** por cada músculo fatigado a tu rutina de tirón y probablemente te sugerirá antes una rutina de empuje o pierna.
+
+### 11.2. «Tengo una molestia leve (1/3) vs moderada (2/3) vs alta (3/3)»
+- **Leve (`1/3`):** se guarda en tu check-in e historial, pero **no** cambia el color del semáforo, **no** frena el `push` y **no** confirma un retroceso de fuerza.
+- **Moderada (`2/3`):** si afecta a la rutina elegida, pone el semáforo en **ámbar** (evita `push`, te pide consolidar con RIR 2–3). Si además caíste `>= 5%` en la última sesión de un ejercicio de esa zona, convierte un *bajón puntual* en **`retroceso (molestia)`**.
+- **Alta (`3/3`):** si afecta a la rutina elegida, pone el semáforo en **rojo** y fuerza **`deload`**. Si afecta a otra zona distinta, deja el semáforo en **ámbar**. En el optimizador de rutinas bloquea cualquier propuesta de añadir volumen a esa zona.
+
+### 11.3. «Cómo nace, se confirma y se cae una regla del Playbook»
+1. **Descubrimiento:** el *Scientist* detecta un patrón en los últimos **120 días** (por ejemplo, una etiqueta del check-in con `>= 5` apariciones que parece asociarse a peor HRV al día siguiente).
+2. **Validación 70/30:** comprueba si el efecto ocurre en el **primer 70%** de tus datos **y también** se repite en el **30% más reciente**. Solo si ambos coinciden en dirección y el efecto es real pasa a **`confirmed`** y puedes promoverla al Playbook (`active`).
+3. **Vigilancia continua:** cada ciclo compara tus últimos **45 días** contra el histórico de 120:
+   - Si el efecto se debilita → pasa a **`observing`**.
+   - Si desaparece o se invierte → pasa a **`drifted`**.
+   - Si tú la archivas a mano → **nunca** se reactiva sola.
+
+---
+
+## 12. Glosario rápido en lenguaje llano
+
+| Término | Qué significa para ti en la práctica |
+|---|---|
+| **e1RM (bruto)** | Estimación de cuánto levantarías a 1 repetición según el peso y las reps de tu mejor serie del día. |
+| **e1RM ajustado por RIR** | Lo mismo, pero sumando las reps que te dejaste en recámara (hasta 4) para ver tu fuerza real aunque no llegases al fallo. |
+| **RIR** | Repeticiones en recámara: cuántas más podrías haber hecho con buena técnica (`0` = al fallo). |
+| **ACWR** | Relación entre lo que entrenaste los últimos 7 días y tu media semanal de las 3 semanas anteriores (`0.8–1.3` = zona normal). |
+| **`z-score` (`z`)** | Cuánto se desvía un dato de hoy (HRV, FC reposo, respiración) respecto a tu normalidad habitual (`|z| >= 1.5` es ya una desviación clara). |
+| **Readiness** | Puntuación 0–100 de cómo de recuperado estás hoy (parte de 70 y ajusta por HRV, FC reposo, deuda de sueño y biosensores). |
+| **MEV / MRV** | Mínimo de series semanales para progresar (MEV) y máximo antes de no recuperar bien (MRV). |
+| **EMA (peso)** | Media suavizada de tu peso que da más importancia a los pesajes recientes y filtra los picos de agua/sal. |
+| **Deriva cardíaca** | Cuánto te sube el pulso en la segunda mitad de una sesión cardio para mantener el mismo ritmo (`> 8%` = fatiga aeróbica o calor). |
+| **Flash** | Ruta de escalada completada al **primer intento**. |
+| **Brote verde** | Señal positiva cuando, tras venir arrastrando deuda de sueño u horarios irregulares, logras una buena noche de recuperación. |
+| **Playbook** | Lista de patrones personales tuyos ya validados en tus propios datos (el Coach solo inyecta los `active` relevantes en tu Pre-Workout). |
+
+---
+
+## 13. Tabla resumen: casos borde, sorpresas y puntos ciegos
 
 | Caso borde / sorpresa | Qué hace realmente Petao | Qué te conviene hacer |
 |---|---|---|

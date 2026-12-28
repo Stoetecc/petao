@@ -16,6 +16,7 @@ Guía operativa, arquitectura y convenciones de código para asistentes de IA y 
   - **Contratos compartidos (`src/shared/`)**: DTOs, esquemas Zod, taxonomía muscular, fórmulas antropométricas y estado de sesión en vivo.
   - **Reloj (`wear/`)**: Kotlin + Jetpack Compose for Wear OS + Tiles + Ongoing Activity (`app.petao.wear`).
 - **Mapa del sistema (arquitectura e impacto de cambios)**: consultar siempre [`docs/CONTEXT.md`](docs/CONTEXT.md) antes de modificar dominios, esquema SQLite, jobs o integraciones externas. Mantenerlo actualizado cuando se añadan módulos, rutas o tablas.
+- **Documentación de comportamiento interno**: cuando un cambio altere umbrales, fórmulas, reglas de decisión, filtros o qué datos ve el Coach IA en sus herramientas/prompts, actualizar en la misma PR las secciones afectadas de [`docs/COMO_FUNCIONA_PETAO.md`](docs/COMO_FUNCIONA_PETAO.md) (manteniendo lenguaje natural y ejemplos claros para el usuario).
 
 ---
 
