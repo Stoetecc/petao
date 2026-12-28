@@ -1,4 +1,8 @@
-import { BEDTIME_SENSITIVE_TAG_SLUGS, DEFAULT_TAG_BY_SLUG } from '../../../shared/checkins.js';
+import {
+  AFTERNOON_PRE_WORKOUT_CUTOFF_HOUR,
+  BEDTIME_SENSITIVE_TAG_SLUGS,
+  DEFAULT_TAG_BY_SLUG,
+} from '../../../shared/checkins.js';
 import type {
   CoachConditionedComparisonDTO,
   CoachCorrelationDTO,
@@ -145,6 +149,35 @@ function hasWorkoutActivity(w: WorkoutLogRow, effectiveSetsCount?: number): bool
   const effCount =
     effectiveSetsCount ?? w.sets.filter((s) => s.isCompleted && s.setType !== 'warmup').length;
   return effCount > 0 || (w.climbingRoutes?.length ?? 0) > 0 || w.durationMinutes > 0;
+}
+
+export function hasAfternoonPreWorkoutForDay(params: {
+  checkin?: DailyCheckinRow | null;
+  workouts: readonly WorkoutLogRow[];
+  timeZone?: string;
+}): boolean {
+  const { checkin, workouts, timeZone } = params;
+  const legacyHasPreWorkout = workouts.some((w) => w.preWorkout);
+  const hasPreWorkout = checkin ? checkin.tags.includes('pre_workout') : legacyHasPreWorkout;
+  if (!hasPreWorkout) return false;
+
+  const hasLegacyAfternoon = workouts.some(
+    (w) =>
+      w.preWorkout && getHourInTz(w.startedAt, timeZone) >= AFTERNOON_PRE_WORKOUT_CUTOFF_HOUR
+  );
+  if (!checkin) return hasLegacyAfternoon;
+  if (hasLegacyAfternoon) return true;
+
+  return workouts.some((w) => {
+    const kind =
+      w.activityKind ??
+      classifyWorkoutActivity(w.source ?? 'manual', w.exerciseType ?? null, w.name);
+    if (kind === 'walking') return false;
+    return (
+      hasWorkoutActivity(w) &&
+      getHourInTz(w.startedAt, timeZone) >= AFTERNOON_PRE_WORKOUT_CUTOFF_HOUR
+    );
+  });
 }
 
 export interface WorkoutLoadInput {
@@ -336,6 +369,7 @@ export function buildDayFeatureMap(params: {
     let legacyHasAfternoonPreWorkout = false;
     const rirs: number[] = [];
     const loadHours: number[] = [];
+    const activeWorkoutHours: number[] = [];
     const sessionRepDrops: number[] = [];
     const sessionRirDrops: number[] = [];
     const cardiacEffs: number[] = [];
@@ -372,13 +406,16 @@ export function buildDayFeatureMap(params: {
         hasLoadWorkout = true;
         loadHours.push(getHourInTz(w.startedAt, timeZone));
       }
+      if (kind !== 'walking' && isActiveWorkout) {
+        activeWorkoutHours.push(getHourInTz(w.startedAt, timeZone));
+      }
       if (load > 0 && w.avgHrBpm != null && w.avgHrBpm > 0) {
         cardiacEffs.push(load / w.avgHrBpm);
       }
       if (w.preWorkout) {
         legacyHasPreWorkout = true;
         const startHour = getHourInTz(w.startedAt, timeZone);
-        if (startHour >= 16) {
+        if (startHour >= AFTERNOON_PRE_WORKOUT_CUTOFF_HOUR) {
           legacyHasAfternoonPreWorkout = true;
         }
       }
@@ -388,7 +425,8 @@ export function buildDayFeatureMap(params: {
     const hasPreWorkout = c ? c.tags.includes('pre_workout') : legacyHasPreWorkout;
     const hasAfternoonPreWorkout = hasPreWorkout
       ? c
-        ? loadHours.some((h) => h >= 16) || legacyHasAfternoonPreWorkout
+        ? activeWorkoutHours.some((h) => h >= AFTERNOON_PRE_WORKOUT_CUTOFF_HOUR) ||
+          legacyHasAfternoonPreWorkout
         : legacyHasAfternoonPreWorkout
       : false;
 

@@ -127,7 +127,7 @@ const PARTIAL_SPECS: PartialCorrelationSpec[] = [
     workoutDaysOnly: true,
     getA: (d) =>
       d.hasLoadWorkout && d.hasCheckin
-        ? AFTERNOON_STIMULANT_TAG_SLUGS.some((s) => d.tagSet.has(s))
+        ? d.hasAfternoonPreWorkout || AFTERNOON_STIMULANT_TAG_SLUGS.some((s) => d.tagSet.has(s))
           ? 1
           : 0
         : null,
@@ -150,7 +150,7 @@ const PARTIAL_SPECS: PartialCorrelationSpec[] = [
     workoutDaysOnly: true,
     getA: (d) =>
       d.hasLoadWorkout && d.hasCheckin
-        ? AFTERNOON_STIMULANT_TAG_SLUGS.some((s) => d.tagSet.has(s))
+        ? d.hasAfternoonPreWorkout || AFTERNOON_STIMULANT_TAG_SLUGS.some((s) => d.tagSet.has(s))
           ? 1
           : 0
         : null,

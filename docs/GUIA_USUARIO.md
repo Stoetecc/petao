@@ -2,6 +2,8 @@
 
 Manual completo de referencia de **Petao**: qué hace cada botón, interruptor, estado cíclico, modal y sistema interno de la aplicación. Todas las capturas están generadas con una instancia demo local (sin datos personales reales).
 
+> **¿Quieres entender cómo calculan tus datos los algoritmos y el Coach IA?** Consulta [`COMO_FUNCIONA_PETAO.md`](./COMO_FUNCIONA_PETAO.md) (explicado en lenguaje natural, con ejemplos y casos borde).
+
 ---
 
 ## Índice

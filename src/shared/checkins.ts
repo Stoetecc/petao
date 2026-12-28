@@ -317,6 +317,8 @@ export const AFTERNOON_STIMULANT_TAG_SLUGS = [
   'te_tarde',
 ] as const;
 
+export const AFTERNOON_PRE_WORKOUT_CUTOFF_HOUR = 16;
+
 export const POSITIVE_RECOVERY_TAG_SLUGS = [
   'magnesio',
   'movilidad',

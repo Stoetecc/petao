@@ -2,6 +2,8 @@
 
 Índice de orientación rápida (L1) para trabajar en **Petao** sin recorrer todo el árbol. El código es siempre la fuente de verdad; este mapa apunta a dónde mirar y qué se ve afectado al cambiar cada pieza.
 
+> **Comportamiento interno en lenguaje natural**: para consultar reglas exactas, umbrales, casos borde y qué ve el Coach IA sin recorrer el código, ver [`docs/COMO_FUNCIONA_PETAO.md`](COMO_FUNCIONA_PETAO.md).
+
 ---
 
 ## 1. Puntos de entrada y composición

@@ -1017,4 +1017,233 @@ describe('Micro check-in diario, tags extensibles y registro de molestias (#64)'
     expect(teaPartial!.controlMetric).toBe('workoutStartHour');
     expect(teaPartial!.partialRho).toBeLessThan(-0.25);
   });
+
+  it('pre_workout en entreno >= 16:00 cuenta como estimulante de tarde en confusores y sinergias parciales (pero no si es de mañana o solo caminata)', () => {
+    const endIso = '2026-12-28';
+    const goals = { sleepMinutes: 450, stepsWeekly: 56000, weightKg: null };
+    const dailyLogs: HealthDailyRow[] = [];
+    const checkins: DailyCheckinRow[] = [];
+    const workouts: WorkoutLogRow[] = [];
+
+    for (let i = 29; i >= 0; i -= 1) {
+      const dateIso = shiftDateIso(endIso, -i);
+      const hasPre = i % 2 === 1;
+      const prevHasPre = (i + 1) % 2 === 1 && i < 29;
+      dailyLogs.push({
+        dateIso,
+        steps: 9000,
+        distanceMeters: 6500,
+        activeCaloriesKcal: 420,
+        totalCaloriesKcal: 2300,
+        activeMinutes: 45,
+        sleepMinutes: prevHasPre ? 380 : 465,
+        sleepDeepMinutes: prevHasPre ? 58 : 95,
+        sleepRemMinutes: 90,
+        sleepLightMinutes: 250,
+        sleepAwakeMinutes: 15,
+        sleepStartAt: null,
+        sleepEndAt: null,
+        sleepSessions: 1,
+        restingHrBpm: 54,
+        hrvMs: 56,
+        respiratoryRateBrpm: 14,
+        skinTempDeviationC: 0,
+        spo2AvgPct: 97,
+      });
+
+      checkins.push({
+        dateIso,
+        energyScore: 3,
+        stressScore: 2,
+        tags: hasPre ? ['pre_workout'] : [],
+        discomforts: {},
+        notes: null,
+      });
+
+      const [y, m, d] = dateIso.split('-').map(Number);
+      // 17:00-19:00 UTC en diciembre -> 18:00-20:00 Europe/Madrid (>= 16:00)
+      workouts.push({
+        id: 200 - i,
+        dateIso,
+        startedAt: Math.floor(Date.UTC(y!, m! - 1, d!, 17, 0, 0) / 1000) + (i % 3) * 3600,
+        durationMinutes: 50,
+        name: 'Fuerza',
+        routineName: null,
+        preWorkout: false,
+        notes: null,
+        source: 'manual',
+        linkedSource: null,
+        caloriesKcal: null,
+        avgHrBpm: 130,
+        activeZoneMinutes: null,
+        sets: [
+          {
+            exerciseId: 1,
+            exerciseName: 'Press banca',
+            muscleGroup: 'chest',
+            equipment: 'barbell',
+            loadMode: 'weight',
+            loadUnit: null,
+            loadLabel: null,
+            setNumber: 1,
+            setType: 'normal',
+            weightKg: 80,
+            reps: 8,
+            rir: 2,
+            isCompleted: true,
+            isPr: false,
+          },
+        ],
+      });
+    }
+
+    // 1. Sinergia parcial de estimulantes de tarde incluye pre_workout de tarde sin marcar cafeina_tarde
+    const partials = computePartialCorrelations({
+      dailyLogs,
+      workouts,
+      dailyCheckins: checkins,
+      rangeEnd: endIso,
+      windowDays: 30,
+      timeZone: 'Europe/Madrid',
+      sleepGoalMinutes: goals.sleepMinutes,
+    });
+    const stimSleep = partials.find((p) => p.id === 'afternoon_stimulant_to_sleep_ctrl_hour');
+    expect(stimSleep).toBeDefined();
+    expect(stimSleep!.partialRho).toBeLessThan(-0.25);
+
+    // 2. Confusor en fatiga autonómica: pre_workout + entreno de tarde ayer -> aparece "Pre-entreno tarde (ayer)"
+    const dropLogs = dailyLogs.map((d, idx) =>
+      idx === dailyLogs.length - 1 ? { ...d, hrvMs: 30, restingHrBpm: 68 } : d
+    );
+    const yesterdayIso = shiftDateIso(endIso, -1);
+    const afternoonAnalytics = buildCoachPresetsAnalytics({
+      period: 'day',
+      rangeStart: endIso,
+      dailyLogs: dropLogs,
+      bodyMetrics: [],
+      workouts,
+      dailyCheckins: [
+        {
+          dateIso: yesterdayIso,
+          energyScore: 3,
+          stressScore: 2,
+          tags: ['pre_workout'],
+          discomforts: {},
+          notes: null,
+        },
+      ],
+      goals,
+      tagLabels: { pre_workout: 'Pre-entreno' },
+      timeZone: 'Europe/Madrid',
+    });
+    const afternoonDrop = afternoonAnalytics.signals.find((s) => s.kind === 'autonomic_drop');
+    expect(afternoonDrop).toBeDefined();
+    expect(afternoonDrop!.summary).toContain('Pre-entreno tarde (ayer)');
+
+    // 3. Si el entreno de ayer con pre_workout fue por la mañana (10:00 Madrid), NO aparece como confusor
+    const [yy, ym, yd] = yesterdayIso.split('-').map(Number);
+    const morningWorkouts = workouts.map((w) =>
+      w.dateIso === yesterdayIso
+        ? { ...w, startedAt: Math.floor(Date.UTC(yy!, ym! - 1, yd!, 9, 0, 0) / 1000) }
+        : w
+    );
+    const morningAnalytics = buildCoachPresetsAnalytics({
+      period: 'day',
+      rangeStart: endIso,
+      dailyLogs: dropLogs,
+      bodyMetrics: [],
+      workouts: morningWorkouts,
+      dailyCheckins: [
+        {
+          dateIso: yesterdayIso,
+          energyScore: 3,
+          stressScore: 2,
+          tags: ['pre_workout'],
+          discomforts: {},
+          notes: null,
+        },
+      ],
+      goals,
+      tagLabels: { pre_workout: 'Pre-entreno' },
+      timeZone: 'Europe/Madrid',
+    });
+    const morningDrop = morningAnalytics.signals.find((s) => s.kind === 'autonomic_drop');
+    expect(morningDrop).toBeDefined();
+    expect(morningDrop!.summary).not.toContain('Pre-entreno tarde');
+
+    // 4. Cardio de tarde con pre_workout SÍ activa hasAfternoonPreWorkout; caminata de tarde NO
+    const cardioDay = buildDayFeatureMap({
+      dailyLogs: [],
+      workouts: [
+        {
+          id: 901,
+          dateIso: yesterdayIso,
+          startedAt: Math.floor(Date.UTC(yy!, ym! - 1, yd!, 17, 0, 0) / 1000),
+          durationMinutes: 40,
+          name: 'Running',
+          routineName: null,
+          preWorkout: false,
+          notes: null,
+          source: 'health_connect',
+          activityKind: 'other',
+          linkedSource: null,
+          caloriesKcal: 350,
+          avgHrBpm: 150,
+          activeZoneMinutes: null,
+          sets: [],
+        },
+      ],
+      dailyCheckins: [
+        {
+          dateIso: yesterdayIso,
+          energyScore: 3,
+          stressScore: 2,
+          tags: ['pre_workout'],
+          discomforts: {},
+          notes: null,
+        },
+      ],
+      startIso: yesterdayIso,
+      endIso: yesterdayIso,
+      timeZone: 'Europe/Madrid',
+    }).get(yesterdayIso);
+    expect(cardioDay?.hasAfternoonPreWorkout).toBe(true);
+
+    const walkingDay = buildDayFeatureMap({
+      dailyLogs: [],
+      workouts: [
+        {
+          id: 902,
+          dateIso: yesterdayIso,
+          startedAt: Math.floor(Date.UTC(yy!, ym! - 1, yd!, 17, 0, 0) / 1000),
+          durationMinutes: 40,
+          name: 'Paseo',
+          routineName: null,
+          preWorkout: false,
+          notes: null,
+          source: 'health_connect',
+          activityKind: 'walking',
+          linkedSource: null,
+          caloriesKcal: 150,
+          avgHrBpm: 95,
+          activeZoneMinutes: null,
+          sets: [],
+        },
+      ],
+      dailyCheckins: [
+        {
+          dateIso: yesterdayIso,
+          energyScore: 3,
+          stressScore: 2,
+          tags: ['pre_workout'],
+          discomforts: {},
+          notes: null,
+        },
+      ],
+      startIso: yesterdayIso,
+      endIso: yesterdayIso,
+      timeZone: 'Europe/Madrid',
+    }).get(yesterdayIso);
+    expect(walkingDay?.hasAfternoonPreWorkout).toBe(false);
+  });
 });

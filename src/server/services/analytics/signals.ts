@@ -11,9 +11,9 @@ import type {
   DiscomfortZoneId,
 } from '../../../shared/types.js';
 import { shiftDateIso } from '../../utils/time.js';
-import type { DailyCheckinRow } from './correlations.js';
+import { hasAfternoonPreWorkoutForDay, type DailyCheckinRow } from './correlations.js';
 import { findDiscomfortConvergence } from './exercise-trends.js';
-import { mean, round1, type CoachInput } from './health-features.js';
+import { mean, round1, type CoachInput, type WorkoutLogRow } from './health-features.js';
 
 function parseClockHHMM(clock: string | null | undefined): number | null {
   if (!clock) return null;
@@ -74,24 +74,46 @@ function resolveConfidence(
 function buildConfounderNote(
   checkinByDate: Map<string, DailyCheckinRow>,
   anchorIso: string | undefined,
-  tagLabels?: Record<string, string>
+  tagLabels?: Record<string, string>,
+  workouts?: readonly WorkoutLogRow[],
+  timeZone?: string
 ): string {
-  if (!anchorIso || checkinByDate.size === 0) return '';
+  if (!anchorIso || (checkinByDate.size === 0 && (!workouts || workouts.length === 0))) return '';
   const hits: string[] = [];
   const seen = new Set<string>();
   const dates: Array<{ iso: string; suffix: string }> = [
     { iso: anchorIso, suffix: 'hoy' },
     { iso: shiftDateIso(anchorIso, -1), suffix: 'ayer' },
   ];
+  const workoutsByDate = new Map<string, WorkoutLogRow[]>();
+  if (workouts && workouts.length > 0) {
+    const targetDates = new Set(dates.map((d) => d.iso));
+    for (const w of workouts) {
+      if (!targetDates.has(w.dateIso)) continue;
+      const arr = workoutsByDate.get(w.dateIso);
+      if (arr) arr.push(w);
+      else workoutsByDate.set(w.dateIso, [w]);
+    }
+  }
   for (const { iso, suffix } of dates) {
     const c = checkinByDate.get(iso);
-    if (!c) continue;
-    for (const slug of c.tags) {
-      if (!(CONFOUNDER_TAG_SLUGS as readonly string[]).includes(slug)) continue;
-      if (seen.has(`${slug}:${suffix}`)) continue;
-      seen.add(`${slug}:${suffix}`);
-      const label = tagLabels?.[slug] ?? DEFAULT_TAG_BY_SLUG[slug]?.label ?? slug;
-      hits.push(`${label} (${suffix})`);
+    if (c) {
+      for (const slug of c.tags) {
+        if (!(CONFOUNDER_TAG_SLUGS as readonly string[]).includes(slug)) continue;
+        if (seen.has(`${slug}:${suffix}`)) continue;
+        seen.add(`${slug}:${suffix}`);
+        const label = tagLabels?.[slug] ?? DEFAULT_TAG_BY_SLUG[slug]?.label ?? slug;
+        hits.push(`${label} (${suffix})`);
+      }
+    }
+    const dayWorkouts = workoutsByDate.get(iso) ?? [];
+    if (
+      dayWorkouts.length > 0 &&
+      hasAfternoonPreWorkoutForDay({ checkin: c ?? null, workouts: dayWorkouts, timeZone }) &&
+      !seen.has(`afternoon_pre_workout:${suffix}`)
+    ) {
+      seen.add(`afternoon_pre_workout:${suffix}`);
+      hits.push(`Pre-entreno tarde (${suffix})`);
     }
   }
   return hits.length > 0 ? ` · Contexto registrado: ${hits.join(', ')}` : '';
@@ -105,6 +127,8 @@ export function detectCoachSignals(params: {
   bodyEnergy: CoachAnalyticsResponseDTO['presets']['bodyEnergy'];
   conditioned: CoachConditionedComparisonDTO[];
   dailyCheckins?: DailyCheckinRow[];
+  workouts?: WorkoutLogRow[];
+  timeZone?: string;
   rangeEnd?: string;
   tagLabels?: Record<string, string>;
   weeklyWorkoutGoal?: number;
@@ -114,7 +138,13 @@ export function detectCoachSignals(params: {
   const signals: CoachSignalDTO[] = [];
   const checkinByDate = new Map((params.dailyCheckins ?? []).map((c) => [c.dateIso, c]));
   const anchorIso = params.rangeEnd ?? input.rangeEnd;
-  const confounderNote = buildConfounderNote(checkinByDate, anchorIso, params.tagLabels);
+  const confounderNote = buildConfounderNote(
+    checkinByDate,
+    anchorIso,
+    params.tagLabels,
+    params.workouts,
+    params.timeZone
+  );
 
   // 1. Autonomic drop / peak (|z| >= 1.5 in HRV or RHR)
   const hrvZ = assimilation.hrvBaseline30d.zScore;

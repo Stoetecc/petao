@@ -988,6 +988,8 @@ export function buildCoachPresetsAnalytics(params: {
     bodyEnergy: bodyEnergyBlock,
     conditioned,
     dailyCheckins: sortedCheckins,
+    workouts: allWorkouts,
+    timeZone: params.timeZone,
     rangeEnd: effectiveRangeEnd,
     tagLabels: params.tagLabels,
     weeklyWorkoutGoal: params.weeklyWorkoutGoal,
