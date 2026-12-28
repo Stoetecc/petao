@@ -1,0 +1,534 @@
+{
+  "acwr": {
+    "id": "acwr",
+    "title": "ACWR (Acute / Chronic Workload Ratio)",
+    "category": "Load",
+    "description": "Compares your recent 7-day load (acute) against your usual weekly average over the last 28 days (chronic). Petao computes one for strength/climbing sessions and another for daily active minutes.",
+    "howToRead": "0.8–1.3×: balanced zone; >1.3× (especially ≥1.5×): sudden load spike; <0.8×: deload week or lower activity."
+  },
+  "hrv": {
+    "id": "hrv",
+    "title": "HRV (Heart Rate Variability)",
+    "category": "Recovery",
+    "description": "Variation in milliseconds (ms) between consecutive heartbeats during overnight rest. Reflects autonomic nervous system balance and recovery capacity.",
+    "howToRead": "Higher values relative to your baseline typically indicate better recovery; sustained drops after hard sessions warn of accumulated fatigue."
+  },
+  "ema": {
+    "id": "ema",
+    "title": "EMA Curve (Exponential Moving Average)",
+    "category": "Body",
+    "description": "Smoothed body weight trend that weights recent days more heavily and filters out day-to-day water, glycogen, or digestion noise.",
+    "howToRead": "Watch the direction of the cyan curve and weekly rate (kg/wk) rather than any single weigh-in."
+  },
+  "bmr": {
+    "id": "bmr",
+    "title": "BMR (Basal Metabolic Rate)",
+    "category": "Metabolism",
+    "description": "Approximate calories your body burns per day at complete rest just to sustain vital functions, estimated with the Mifflin-St Jeor equation from your weight, height, age, and sex.",
+    "howToRead": "It is your baseline energy floor: actual daily expenditure is always higher once steps, daily activity, and workouts are added."
+  },
+  "imc": {
+    "id": "imc",
+    "title": "BMI (Body Mass Index)",
+    "category": "Body",
+    "description": "Ratio of weight to height squared (kg/m²). A quick population reference that does not distinguish between muscle mass and fat.",
+    "howToRead": "Standard cutoffs: <18.5 underweight, 18.5–24.9 normal, 25–29.9 overweight, ≥30 obese. For muscular athletes, cross-check with body fat % and FFMI."
+  },
+  "ffmi": {
+    "id": "ffmi",
+    "title": "FFMI (Fat-Free Mass Index)",
+    "category": "Body",
+    "description": "Measures lean mass (muscle, bone, and organs — everything except fat) relative to height (kg/m²). The normalized value (norm) adjusts to a standard 1.80 m height via FFMI + 6.1 × (1.80 − height in m).",
+    "howToRead": "Typically 18–25 in men (14–21 in women); rising FFMI alongside falling body fat % indicates true recomposition or muscle gain."
+  },
+  "readiness": {
+    "id": "readiness",
+    "title": "Readiness (Daily Availability)",
+    "category": "Coach",
+    "description": "Deterministic 0–100 score combining your HRV and resting heart rate vs. your 30-day baseline, minus a 7-day sleep debt penalty and up to −15 pts for nocturnal strain (RR z ≥ +2 or ΔTemp ≥ +0.5 °C).",
+    "howToRead": "High (≥75): good margin to push; Normal (50–74): train as planned; Low (<50): moderate intensity or prioritize recovery."
+  },
+  "z_score": {
+    "id": "z_score",
+    "title": "Z-Score",
+    "category": "Statistics",
+    "description": "Shows how many standard deviations (σ) today's reading sits away from your own 30-day median/average.",
+    "howToRead": "Between -1 and +1: within normal range; ≥1.5 or ≤-1.5: notable shift; ≥2 or ≤-2: strong deviation from your baseline."
+  },
+  "baseline_sigma": {
+    "id": "baseline_sigma",
+    "title": "30d Baseline ± 1σ (Normal Band)",
+    "category": "Statistics",
+    "description": "Your personal 30-day average (dashed line) plus the shaded ±1 standard deviation (σ) band capturing your normal day-to-day fluctuation.",
+    "howToRead": "Staying inside the band signals stability; breaking above or below points to a real shift in recovery or stress."
+  },
+  "rhr": {
+    "id": "rhr",
+    "title": "RHR (Resting Heart Rate)",
+    "category": "Recovery",
+    "description": "Resting heart rate measured in beats per minute (bpm) during rest or sleep.",
+    "howToRead": "Long-term lower RHR generally reflects better cardiovascular fitness; a multi-day upward spike can signal fatigue, poor sleep, or stress."
+  },
+  "sleep_debt": {
+    "id": "sleep_debt",
+    "title": "Sleep Debt (7 days)",
+    "category": "Sleep",
+    "description": "Total minutes missed over the last 7 days relative to your daily sleep goal.",
+    "howToRead": "Under 180 min is mild; 180–299 min suggests earlier bedtimes; ≥300 min (5 h) triggers an alert and weighs heavily on Readiness (−2 pts/h, cap −18) and performance."
+  },
+  "sleep_deep": {
+    "id": "sleep_deep",
+    "title": "Deep Sleep",
+    "category": "Sleep",
+    "description": "Restorative sleep stage focused on physical recovery, muscle repair, and physiological consolidation.",
+    "howToRead": "Typically ~13–23% of total sleep; late stimulants tend to reduce it and alcohol fragments its quality in the second half of the night."
+  },
+  "sleep_rem": {
+    "id": "sleep_rem",
+    "title": "REM Sleep",
+    "category": "Sleep",
+    "description": "Rapid Eye Movement sleep stage critical for cognitive recovery, motor coordination, skill learning, and emotional regulation.",
+    "howToRead": "Usually ~20–25% of the night and concentrated in the final third, so short nights or alcohol cut into it the most."
+  },
+  "autonomic": {
+    "id": "autonomic",
+    "title": "Autonomic System / Response",
+    "category": "Recovery",
+    "description": "State of your autonomic nervous system (balance between sympathetic activation and parasympathetic recovery), tracked jointly via HRV and resting HR.",
+    "howToRead": "High HRV + low RHR = strong recovery; low HRV + high RHR = fatigue or physiological stress."
+  },
+  "assimilation": {
+    "id": "assimilation",
+    "title": "Load Assimilation Status",
+    "category": "Load",
+    "description": "Automated assessment pairing your acute/chronic load (ACWR) with your autonomic response (HRV, RHR, and Readiness) to show how well you are tolerating training.",
+    "howToRead": "Assimilating or High load tolerated: your body is adapting well; Accumulated fatigue: consider lowering volume or resting."
+  },
+  "e1rm": {
+    "id": "e1rm",
+    "title": "e1RM (Estimated 1RM — Epley)",
+    "category": "Strength",
+    "description": "Estimate of the heaviest weight you could lift for a single rep, calculated with the Epley formula: weight × (1 + reps / 30).",
+    "howToRead": "Lets you compare strength across different rep ranges (e.g., 80 kg × 8 vs. 85 kg × 6)."
+  },
+  "rir": {
+    "id": "rir",
+    "title": "RIR (Reps in Reserve)",
+    "category": "Strength",
+    "description": "How many clean repetitions you estimate remained before muscular failure when finishing a set.",
+    "howToRead": "RIR 0 = failure; RIR 1–3 = typical optimal stimulus with controlled fatigue; RIR ≥4 = lighter or technical set."
+  },
+  "effective_sets": {
+    "id": "effective_sets",
+    "title": "Effective Sets",
+    "category": "Strength",
+    "description": "Completed working sets that provide real training stimulus, excluding sets marked as warm-ups.",
+    "howToRead": "Useful for monitoring weekly volume per muscle group and spotting abrupt jumps vs. your 4-week average."
+  },
+  "pr": {
+    "id": "pr",
+    "title": "PR (Personal Record)",
+    "category": "Strength",
+    "description": "Personal best recorded whenever you surpass your all-time top performance for an exercise and equipment.",
+    "howToRead": "Confirms objective progression in strength or work capacity."
+  },
+  "tonnage": {
+    "id": "tonnage",
+    "title": "Total Tonnage",
+    "category": "Strength",
+    "description": "Total kilograms lifted across your effective sets (weight × reps) during the selected period.",
+    "howToRead": "Measures total mechanical volume; useful for comparing equivalent weeks without over-focusing when exercises change."
+  },
+  "deload": {
+    "id": "deload",
+    "title": "Deload Week",
+    "category": "Load",
+    "description": "Period with a planned or natural drop in set volume or load (ACWR < 0.8) to dissipate fatigue and supercompensate.",
+    "howToRead": "After several demanding weeks, a deload helps restore performance and break through plateaus."
+  },
+  "plateau": {
+    "id": "plateau",
+    "title": "Plateau / Stagnation",
+    "category": "Strength",
+    "description": "Exercise with at least 3 recent sessions where estimated performance (e1RM, units, or reps) stays flat with no new PRs.",
+    "howToRead": "May call for reviewing rest, adjusting volume, taking a deload, or shifting rep ranges."
+  },
+  "spearman_rho": {
+    "id": "spearman_rho",
+    "title": "Spearman Correlation (ρ)",
+    "category": "Statistics",
+    "description": "Coefficient between -1 and +1 measuring whether two metrics tend to rise or fall together in your data, without requiring linearity or breaking on outliers.",
+    "howToRead": "Petao only shows associations with |ρ| ≥ 0.30. Positive (+): they move together; negative (-): opposite directions. Remember: correlation does not imply causation."
+  },
+  "lag": {
+    "id": "lag",
+    "title": "Time Lag",
+    "category": "Statistics",
+    "description": "Days or hours between a candidate trigger and the metric observed afterward (e.g., +24 h, +48 h, or +1d…+3d).",
+    "howToRead": "Helps capture delayed effects, such as a hard session lowering HRV the next day (+24 h) or bouncing back two days later (+48 h)."
+  },
+  "conditioned_comparison": {
+    "id": "conditioned_comparison",
+    "title": "Conditioned Comparison",
+    "category": "Statistics",
+    "description": "Compares the average of a metric when a specific condition holds (e.g., days with pre-workout or hard training) against the opposite group over the last 90 days.",
+    "howToRead": "Requires at least 5 days per group (14 total) to reduce random noise."
+  },
+  "sample_size": {
+    "id": "sample_size",
+    "title": "Sample Size (n)",
+    "category": "Statistics",
+    "description": "Number of valid days, nights, or paired observations used to compute that mean or correlation.",
+    "howToRead": "Larger n means a more reliable pattern; small samples should be treated as directional only."
+  },
+  "coverage": {
+    "id": "coverage",
+    "title": "Data Coverage",
+    "category": "Statistics",
+    "description": "Percentage of days in the analyzed period with valid readings for that metric.",
+    "howToRead": "Synergies require ≥60% coverage; below that threshold the Coach flags low coverage to avoid bias."
+  },
+  "deterministic_signals": {
+    "id": "deterministic_signals",
+    "title": "Deterministic Signals",
+    "category": "Coach",
+    "description": "Alerts and findings calculated directly by math rules over your real data, without generative AI.",
+    "howToRead": "Click any signal to jump straight to the preset where you can inspect its chart and context."
+  },
+  "circadian_regularity": {
+    "id": "circadian_regularity",
+    "title": "Circadian / Bedtime Regularity",
+    "category": "Sleep",
+    "description": "Consistency of your bedtime and wake time, measured by standard deviation (± min) and weekday vs. weekend shift.",
+    "howToRead": "Swings ≥±55 min in bedtime or ≥75 min difference between weekend and weekday duration tend to hurt sleep quality and HRV."
+  },
+  "lean_mass": {
+    "id": "lean_mass",
+    "title": "Lean Mass",
+    "category": "Body",
+    "description": "Body weight remaining after subtracting estimated fat mass based on your weight and body fat percentage.",
+    "howToRead": "Maintaining or increasing lean mass while total weight drops indicates well-preserved fat loss."
+  },
+  "max_hr_tanaka": {
+    "id": "max_hr_tanaka",
+    "title": "Estimated Max HR (Tanaka)",
+    "category": "Metabolism",
+    "description": "Theoretical maximum heart rate estimate using the Tanaka formula: 208 − (0.7 × age), more accurate for adults than the classic 220 − age.",
+    "howToRead": "Useful as a rough HR zone anchor, though actual max HR varies by genetics and sport."
+  },
+  "linked_telemetry": {
+    "id": "linked_telemetry",
+    "title": "Linked Telemetry",
+    "category": "Load",
+    "description": "Watch physiological data (average HR in bpm and active calories per session) paired with your workouts in the period.",
+    "howToRead": "Helps assess the true cardiovascular cost of sessions with similar duration or tonnage."
+  },
+  "nocturnal_strain": {
+    "id": "nocturnal_strain",
+    "title": "Nocturnal Strain",
+    "category": "Recovery",
+    "description": "Composite overnight physiological stress indicator watching spikes in respiratory rate (z ≥ +2), skin temperature (+0.5 °C or more), or SpO₂ drops (< 94% and z ≤ -2).",
+    "howToRead": "Alongside falling HRV or rising RHR, it often precedes illness, acute stress, or incomplete recovery."
+  },
+  "sleep_efficiency": {
+    "id": "sleep_efficiency",
+    "title": "Sleep Efficiency",
+    "category": "Sleep",
+    "description": "Percentage of time in bed spent actually asleep vs. awake: total sleep / (total sleep + awake time).",
+    "howToRead": "Above 85–90% reflects consolidated, continuous sleep; lower values point to fragmented nights."
+  },
+  "social_jetlag": {
+    "id": "social_jetlag",
+    "title": "Social Jet Lag",
+    "category": "Sleep",
+    "description": "Shift in minutes of your sleep midpoint between weekdays and weekends.",
+    "howToRead": "Shifts beyond ±60–75 min misalign your circadian clock and often drag down sleep quality early in the week."
+  },
+  "whtr": {
+    "id": "whtr",
+    "title": "WHtR (Waist-to-Height Ratio)",
+    "category": "Body",
+    "description": "Ratio between waist circumference and height (both in cm). Reflects visceral adiposity better than BMI in trained individuals.",
+    "howToRead": "<0.43 athletic · 0.43–0.49 healthy · 0.50–0.54 elevated · ≥0.55 increased metabolic risk."
+  },
+  "rfm": {
+    "id": "rfm",
+    "title": "RFM (Relative Fat Mass)",
+    "category": "Body",
+    "description": "Anthropometric body fat % estimate validated against DXA using your height/waist ratio and biological sex (Woolcott & Bergman).",
+    "howToRead": "Great cross-check to tell whether smart-scale (BIA) swings come from hydration or real waist changes."
+  },
+  "tissue_partition": {
+    "id": "tissue_partition",
+    "title": "Tissue Partitioning (P-Ratio)",
+    "category": "Body",
+    "description": "Share of body weight change coming from fat-free mass vs. fat mass over a time window.",
+    "howToRead": "During a bulk, ≥55% lean gain means a clean surplus; during a cut, ≥75% fat loss reflects strong muscle retention."
+  },
+  "relative_strength": {
+    "id": "relative_strength",
+    "title": "Relative Strength (× Bodyweight)",
+    "category": "Strength",
+    "description": "Ratio between an exercise's estimated 1RM and your current EMA body weight (e1RM / BW).",
+    "howToRead": "A rising ratio at the same or lower body weight confirms real neuromuscular efficiency gains and direct pull-up/climbing advantage."
+  },
+  "spo2": {
+    "id": "spo2",
+    "title": "SpO₂ (Nocturnal Blood Oxygen)",
+    "category": "Recovery",
+    "description": "Average wrist-measured blood oxygen saturation percentage during sleep.",
+    "howToRead": "≥97% optimal; 95–96.9% normal; 94–94.9% monitor; <94% (especially with z ≤ -2) warns of nocturnal hypoxia, congestion, or systemic fatigue."
+  },
+  "respiratory_rate": {
+    "id": "respiratory_rate",
+    "title": "RR / Nocturnal Respiratory Rate",
+    "category": "Recovery",
+    "description": "Breaths per minute (brpm) during sleep — a very stable baseline metric night to night.",
+    "howToRead": "Fluctuations inside your 30d ± 1σ band are normal; z ≥ +1.2 warrants monitoring and z ≥ +2.0 often anticipates illness, fever, or physiological stress."
+  },
+  "skin_temp": {
+    "id": "skin_temp",
+    "title": "ΔSkin Temp (Nocturnal Thermal Deviation)",
+    "category": "Recovery",
+    "description": "Variation in °C of overnight skin temperature relative to your personal baseline.",
+    "howToRead": "Readings near 0.0 °C reflect stable thermoregulation; spikes ≥ +0.3/+0.5 °C (or drops ≤ -0.8 °C) warn of immune response, late digestion/alcohol, or thermal stress."
+  },
+  "autonomic_quadrant": {
+    "id": "autonomic_quadrant",
+    "title": "2D Autonomic Quadrant (z HRV × z RHR)",
+    "category": "Recovery",
+    "description": "30-day scatter map crossing HRV z-score (vertical axis) with resting HR z-score (horizontal axis).",
+    "howToRead": "+z HRV / −z RHR = supercompensation; +z HRV / +z RHR = co-activation; −z HRV / −z RHR = low activation; −z HRV / +z RHR = sympathetic fatigue."
+  },
+  "bia": {
+    "id": "bia",
+    "title": "BIA (Bioelectrical Impedance Analysis)",
+    "category": "Body",
+    "description": "Smart-scale estimate of fat and muscle based on electrical resistance across body water.",
+    "howToRead": "Shifts with hydration, sweat, or glycogen; follow the trend and cross-check with RFM and waist circumference."
+  },
+  "hydration_noise": {
+    "id": "hydration_noise",
+    "title": "Daily Hydration Noise",
+    "category": "Body",
+    "description": "Difference in kilograms between your raw weigh-in and your EMA trend (raw weight − EMA), alongside its 30-day spread (σ).",
+    "howToRead": "Daily swings of ±0.3 to ±1.0 kg reflect water, sodium, glycogen, or food volume — not actual fat changes."
+  },
+  "v_taper": {
+    "id": "v_taper",
+    "title": "V-Taper Index (Chest / Waist)",
+    "category": "Body",
+    "description": "Morphological ratio between chest and waist circumference (chest ÷ waist).",
+    "howToRead": "A climbing ratio (e.g., ≥1.25–1.35×) indicates broader lats/chest or a trimmer waist."
+  },
+  "whr": {
+    "id": "whr",
+    "title": "WHR (Waist-to-Hip Ratio)",
+    "category": "Body",
+    "description": "Ratio between waist and hip circumference (waist ÷ hip), reflecting regional fat distribution.",
+    "howToRead": "Typical healthy cutoffs are <0.90 for men and <0.85 for women; higher values suggest greater central adiposity."
+  },
+  "pal": {
+    "id": "pal",
+    "title": "PAL Factor (Physical Activity Level)",
+    "category": "Metabolism",
+    "description": "Multiple between total daily watch expenditure and basal metabolic rate (Total burn ÷ BMR).",
+    "howToRead": "~1.2–1.39× sedentary · 1.4–1.69× light/moderate · 1.7–1.99× active · ≥2.0× very high daily expenditure."
+  },
+  "energy_flux": {
+    "id": "energy_flux",
+    "title": "Energy Flux, Tissue Balance & Inferred Intake",
+    "category": "Metabolism",
+    "description": "Empirical 28-day model inferring your true deficit or surplus from your EMA weight slope (≈7,700 kcal/kg) and combining it with watch burn to estimate daily intake.",
+    "howToRead": "Negative balance (−kcal/d) confirms net tissue loss; positive (+kcal/d) surplus; inferred intake guides actual calories without weighing food."
+  },
+  "cliffs_delta": {
+    "id": "cliffs_delta",
+    "title": "Cliff's Delta (Cliff's d)",
+    "category": "Statistics",
+    "description": "Non-parametric effect size between -1 and +1 measuring how often one condition beats the other without being skewed by outliers.",
+    "howToRead": "|d| < 0.147 negligible · 0.147–0.329 small · 0.33–0.473 medium · ≥0.474 large, consistent effect."
+  },
+  "muscle_freshness": {
+    "id": "muscle_freshness",
+    "title": "Muscle Freshness (%)",
+    "category": "Load",
+    "description": "Local recovery estimate (0–100%) per muscle group using recent fatigue (secondary work weighs less than direct work), 7-day effective sets (primary ×1, secondary ×0.5), and 48 h climbing overlap.",
+    "howToRead": "≥75% fresh to push · 45–74% recovering · <45% fatigued, rotate or moderate volume."
+  },
+  "playbook": {
+    "id": "playbook",
+    "title": "Physiological Playbook",
+    "category": "Coach",
+    "description": "Personal rules statistically confirmed in your own history (minimum sample + effect size) that guide the Coach and are watched for drift.",
+    "howToRead": "Active means the pattern holds in your data; Drift detected warns that your recent response has shifted."
+  },
+  "session_load": {
+    "id": "session_load",
+    "title": "Session Load (pts)",
+    "category": "Load",
+    "description": "Composite cost score for a workout built from effective sets and duration in strength, or difficulty, sends, attempts, and minutes in climbing.",
+    "howToRead": "Lets you compare total impact across different sessions and feeds training ACWR."
+  },
+  "intra_set_fatigue": {
+    "id": "intra_set_fatigue",
+    "title": "Intra-Set Fatigue (%)",
+    "category": "Strength",
+    "description": "Percentage drop in reps between the first and last effective set of an exercise at equivalent load (±5%).",
+    "howToRead": "Low (<15%) ample margin or rest · Moderate (15–25%) normal hypertrophy fatigue · High (>25%) steep local fatigue or starting too close to failure."
+  },
+  "natural_climb": {
+    "id": "natural_climb",
+    "title": "Natural Climb Scale",
+    "category": "Climbing",
+    "description": "7 progressive gym color grades (Blue, Green, Orange, Yellow, Purple, Red, and Black) mapped to French/Fontainebleau grade ranges.",
+    "howToRead": "Lets you log routes in one tap or intermediate color combos and compare them with manual grades (6A, 6B+, 7A…)."
+  },
+  "climbing_flash": {
+    "id": "climbing_flash",
+    "title": "Flash / Onsight & Consolidated Grade",
+    "category": "Climbing",
+    "description": "Flash / Onsight means topping a route on the first try (1 att.); Top is your max sent grade; Consolidated is the level you reliably send (60th percentile over 90d).",
+    "howToRead": "More flashes show technical and physical headroom; lifting your consolidated grade confirms lasting progress beyond a single peak."
+  },
+  "climbing_pyramid": {
+    "id": "climbing_pyramid",
+    "title": "Natural Climb Pyramid",
+    "category": "Climbing",
+    "description": "Vertical distribution of routes from hardest grade on top to base below. Each multicolor route is counted once at its hardest color.",
+    "howToRead": "A broad mid-color base supports high-grade peaks; the bright segment inside each bar marks first-try sends (flashes)."
+  },
+  "climbing_send_rate": {
+    "id": "climbing_send_rate",
+    "title": "Send Rate",
+    "category": "Climbing",
+    "description": "Percentage of completed routes (Top) out of total routes attempted or tried during the period.",
+    "howToRead": "Very high rates (>85%) suggest comfortable volume sessions; lower rates (50–70%) are normal when projecting hard climbs."
+  },
+  "climbing_interference": {
+    "id": "climbing_interference",
+    "title": "Climbing ↔ Strength Fatigue Crossover (48–72 h)",
+    "category": "Climbing",
+    "description": "Compares performance after doing the other discipline in the prior 72 hours vs. coming in fresh (none in 72 h), broken down by ≤48 h and 48–72 h.",
+    "howToRead": "Detailed metrics (relative pull e1RM, max grade, send rate) assess interference or synergy when ≥3 sessions exist per group; historical Google Health proxies are descriptive only."
+  },
+  "mev_mrv": {
+    "id": "mev_mrv",
+    "title": "MEV / MRV (Minimum Effective & Maximum Recoverable Volume)",
+    "category": "Load",
+    "description": "MEV is the minimum weekly effective sets needed to drive hypertrophy/progress for a muscle; MRV is the ceiling your body can recover from without chronic fatigue.",
+    "howToRead": "Hitting MEV prevents structural gaps; approaching or exceeding MRV typically shows up as plateaus, falling RIR, or autonomic fatigue."
+  },
+  "load_monotony": {
+    "id": "load_monotony",
+    "title": "Load Monotony (Foster)",
+    "category": "Load",
+    "description": "Ratio of your mean daily load to its standard deviation over the last 7 days (mean ÷ σ). Measures how much hard days contrast with easy or rest days.",
+    "howToRead": "Below 2.0 reflects good contrast between effort and recovery; ≥2.2 warns of overly uniform load without breathers, raising fatigue risk."
+  },
+  "partial_correlation": {
+    "id": "partial_correlation",
+    "title": "Partial Correlation (partial ρ)",
+    "category": "Statistics",
+    "description": "Spearman correlation between two metrics after mathematically removing the influence of a third confounder (e.g., isolating workout time when checking pre-workout vs. sleep).",
+    "howToRead": "If partial ρ stays strong (|ρ| ≥ 0.25), the link holds on its own; if it drops near 0, the controlled variable explained the original effect."
+  },
+  "climbing_antagonists": {
+    "id": "climbing_antagonists",
+    "title": "Climbing Antagonists",
+    "category": "Climbing",
+    "description": "Muscle groups opposing climbing's dominant pulling and finger-flexion pattern (horizontal/vertical pushing, external shoulder rotators, lower traps, and wrist extensors).",
+    "howToRead": "Training them regularly offsets postural imbalances and lowers elbow (tendinitis) and shoulder overuse risk."
+  },
+  "cardiac_efficiency": {
+    "id": "cardiac_efficiency",
+    "title": "Cardiac Efficiency",
+    "category": "Load",
+    "description": "Ratio between a session's mechanical/total load and average heart rate recorded by your watch (load ÷ bpm).",
+    "howToRead": "At the same load, lower average HR (higher efficiency) points to better aerobic fitness and lower cost; sudden dips may signal fatigue or heat."
+  },
+  "lufs": {
+    "id": "lufs",
+    "title": "Music Loudness (LUFS)",
+    "category": "Music",
+    "description": "Standard unit of perceived loudness (Loudness Units relative to Full Scale) on a negative scale (e.g., −8 LUFS louder/more compressed vs. −18 LUFS softer/more dynamic).",
+    "howToRead": "Before bed, softer tracks (more negative LUFS) tend to associate with lower arousal than loud, heavily compressed music."
+  },
+  "weight_eta": {
+    "id": "weight_eta",
+    "title": "Goal ETA (Estimated Target Date)",
+    "category": "Body",
+    "description": "Linear projection of the weeks and approximate date to reach your goal weight if your last-28-day EMA weekly rate stays constant.",
+    "howToRead": "Directional only and recalculated daily: shown only when your EMA trend moves toward your goal, adjusting as energy balance shifts."
+  },
+  "hr_zones": {
+    "id": "hr_zones",
+    "title": "Heart Rate Zones",
+    "category": "Cardio",
+    "description": "Breakdown of session time by cardiovascular intensity from your watch: Light (recovery/easy), Moderate (aerobic base up to LT1), Vigorous (tempo/anaerobic threshold LT2), and Peak (max effort).",
+    "howToRead": "Walks and easy runs live mostly in Light/Moderate; intense workouts add stretches in Vigorous and Peak."
+  },
+  "cardiac_drift": {
+    "id": "cardiac_drift",
+    "title": "Cardiac Drift (Pa:Hr Decoupling)",
+    "category": "Cardio",
+    "description": "Measures how much your speed/HR efficiency drops between the first and second half of a continuous 20+ minute session (after excluding warm-up).",
+    "howToRead": "≤5%: solid aerobic stability; 5–10%: normal moderate drift on long or hot routes (>8% repeated flags a warning); >10%: cardiovascular fatigue, dehydration, or late climbs."
+  },
+  "aerobic_load": {
+    "id": "aerobic_load",
+    "title": "Aerobic Load (Weighted TRIMP)",
+    "category": "Cardio",
+    "description": "Total cardiovascular stress of a session (uncapped) calculated from minutes per HR zone (Light ×0.4, Moderate ×1.0, Vigorous ×1.8, Peak ×2.5 pts/min) plus elevation gain (+0.08 pts/m). Falls back to active zone minutes or duration ×0.5 without HR zones.",
+    "howToRead": "1 pt ≈ 1 min in Moderate zone. Per-session guide: <25 pts easy/recovery; 25–55 pts moderate; 55–95 pts solid aerobic load; >100 pts demanding endurance session."
+  },
+  "aerobic_efficiency": {
+    "id": "aerobic_efficiency",
+    "title": "Aerobic Efficiency (m/beat)",
+    "category": "Cardio",
+    "description": "Meters covered per heartbeat: average speed (m/min) divided by average session heart rate.",
+    "howToRead": "On comparable terrain and elevation, an upward trend over weeks signals stronger economy and aerobic base (same pace at lower HR, or faster at the same HR)."
+  },
+  "cadence_spm": {
+    "id": "cadence_spm",
+    "title": "Cadence (spm — steps per minute)",
+    "category": "Cardio",
+    "description": "Average steps taken per minute during the session. Together with stride length, it sets your speed.",
+    "howToRead": "Rough guide: ~100–130 spm brisk walking and ~165–185 spm steady running. Stable cadence generally reflects good movement economy."
+  },
+  "stride_length": {
+    "id": "stride_length",
+    "title": "Stride Length",
+    "category": "Cardio",
+    "description": "Average distance covered per step: total distance divided by logged steps (in meters).",
+    "howToRead": "Speed = cadence × stride. On flat ground, longer stride without spiking HR or late shortening helps spot fatigue or gradient changes."
+  },
+  "pacing_splits": {
+    "id": "pacing_splits",
+    "title": "Pacing (Negative / Positive Split)",
+    "category": "Cardio",
+    "description": "Compares average pace between the first and second half of the route (and km splits). Negative split = faster second half; Positive split = slower second half.",
+    "howToRead": "Even pacing or a slight negative split shows good effort control. A sharp positive split usually points to heat, late climbs, or fatigue."
+  },
+  "hr_polarization": {
+    "id": "hr_polarization",
+    "title": "HR Polarization (Z1–Z2 vs. Z3–Z4)",
+    "category": "Cardio",
+    "description": "Binary split of total time between low aerobic intensity (Light + Moderate, Z1–Z2) and high intensity (Vigorous + Peak, Z3–Z4) using Google Health's 4 zones.",
+    "howToRead": "As an endurance guide (80/20 model), aim for most volume (~75–85%) in Z1–Z2 and a capped share in Z3–Z4 to support recovery."
+  },
+  "gpx_tcx": {
+    "id": "gpx_tcx",
+    "title": "GPX / TCX Export",
+    "category": "Cardio",
+    "description": "Two standard formats for downloading GPS routes. GPX is universal across map apps (Wikiloc, Komoot, Strava) including HR and cadence via Garmin extensions; TCX adds session metadata (laps, calories, sport).",
+    "howToRead": "Use GPX to share or navigate the route on another device, and TCX when importing full workout metadata."
+  },
+  "elevation_gain": {
+    "id": "elevation_gain",
+    "title": "Cumulative Elevation (+m / −m)",
+    "category": "Cardio",
+    "description": "Total meters climbed (+m) and descended (−m) across the session profile, distinct from peak altitude.",
+    "howToRead": "For the same distance, greater positive elevation drives up aerobic load and cardiac drift; Petao adds +0.08 pts per climbed meter."
+  }
+}

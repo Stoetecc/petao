@@ -1,0 +1,730 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { createPetaoApp, type PetaoContext } from '../src/server/app.js';
+import type {
+  FitnessWorkoutDTO,
+  LiveWorkoutStateDTO,
+  SharedActiveWorkoutDraft,
+  WearPairingCodeDTO,
+} from '../src/shared/types.js';
+import { mergeLiveWorkoutDrafts } from '../src/shared/live-workout.js';
+import {
+  ACTIVE_DRAFT_KEY,
+  getActiveWorkoutDraft,
+  initLiveWorkoutBackgroundSync,
+  loadDraft,
+  pullLiveWorkoutState,
+  resetActiveWorkoutDraftStoreForTests,
+  saveDraft,
+  setActiveWorkoutDraft,
+} from '../src/client/lib/active-workout-store.js';
+
+const tempDirs: string[] = [];
+const contexts: PetaoContext[] = [];
+
+function createTestApp(): { ctx: PetaoContext; token: string } {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'petao-live-workout-'));
+  tempDirs.push(dir);
+  const ctx = createPetaoApp({
+    configOverrides: {
+      dataDir: dir,
+      dbPath: path.join(dir, 'petao.db'),
+      backupsDir: path.join(dir, 'backups'),
+      timeZone: 'Europe/Madrid',
+    },
+  });
+  contexts.push(ctx);
+  const { token } = ctx.settings.rotateExternalApiToken();
+  return { ctx, token };
+}
+
+afterEach(() => {
+  while (contexts.length > 0) {
+    contexts.pop()?.dbCtx.sqlite.close();
+  }
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop();
+    if (dir) fs.rmSync(dir, { recursive: true, force: true });
+  }
+  resetActiveWorkoutDraftStoreForTests();
+});
+
+describe('live-workout sync & Wear OS pairing', () => {
+  it('emite PIN de 6 dígitos de un solo uso y bloquea al 5.º intento fallido', async () => {
+    const { ctx } = createTestApp();
+    const sessionToken = await ctx.auth.setupInitialPassword('clave-segura-123');
+
+    const pairRes = await ctx.app.request('/api/settings/wear-pair', {
+      method: 'POST',
+      headers: { Cookie: `petao_session=${sessionToken}` },
+    });
+    expect(pairRes.status).toBe(200);
+    const pairJson = (await pairRes.json()) as WearPairingCodeDTO & { ok: boolean };
+    expect(pairJson.ok).toBe(true);
+    expect(pairJson.code).toMatch(/^\d{6}$/);
+
+    // 1.º canje correcto
+    const redeemOk = await ctx.app.request('/api/auth/wear-pair', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: pairJson.code }),
+    });
+    expect(redeemOk.status).toBe(200);
+    const redeemJson = (await redeemOk.json()) as { ok: boolean; token: string };
+    expect(redeemJson.ok).toBe(true);
+    expect(redeemJson.token.length).toBeGreaterThan(10);
+
+    // Reutilizar el mismo PIN falla
+    const redeemAgain = await ctx.app.request('/api/auth/wear-pair', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: pairJson.code }),
+    });
+    expect(redeemAgain.status).toBe(401);
+
+    // Emitir un nuevo PIN y fallar 5 veces → se destruye
+    const secondPair = ctx.liveWorkout.issueWearPairingCode();
+    const wrongCode = secondPair.code === '000000' ? '111111' : '000000';
+    for (let i = 0; i < 5; i += 1) {
+      expect(ctx.liveWorkout.redeemWearPairingCode(wrongCode)).toBeNull();
+    }
+    expect(ctx.liveWorkout.redeemWearPairingCode(secondPair.code)).toBeNull();
+  });
+
+  it('inicia rutina de fuerza desde /api/v1/live-workout/start, hace merge concurrente y finaliza limpiando estado', async () => {
+    const { ctx, token } = createTestApp();
+    const ex = ctx.fitness.createExercise({
+      name: 'Press Banca Plano',
+      muscleGroup: 'chest',
+      equipment: 'barbell',
+      loadMode: 'weight',
+      notes: 'Agarre medio',
+    });
+    const routine = ctx.fitness.createRoutine({
+      name: 'Empuje A',
+      color: '#10b981',
+      items: [
+        {
+          exerciseId: ex.id,
+          targetSets: 2,
+          targetRepsMin: 8,
+          targetRepsMax: 10,
+          notes: 'Pausa 1s en pecho',
+        },
+      ],
+    });
+
+    const headers = {
+      'X-Petao-Token': token,
+      'Content-Type': 'application/json',
+    };
+
+    // Start
+    const startRes = await ctx.app.request('/api/v1/live-workout/start', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ sessionKind: 'strength', routineId: routine.id, source: 'wear' }),
+    });
+    expect(startRes.status).toBe(201);
+    const started = (await startRes.json()) as LiveWorkoutStateDTO;
+    expect(started.draft?.sessionKind).toBe('strength');
+    expect(started.draft?.blocks).toHaveLength(1);
+    expect(started.draft?.blocks[0]?.routineItemNotes).toBe('Pausa 1s en pecho');
+    expect(started.draft?.blocks[0]?.sets).toHaveLength(2);
+    expect(started.exercises[0]?.notes).toBe('Agarre medio');
+
+    // sinceRevision igual -> unchanged: true
+    const unchangedRes = await ctx.app.request(
+      `/api/v1/live-workout?sinceRevision=${started.revision}`,
+      { headers }
+    );
+    const unchangedJson = (await unchangedRes.json()) as LiveWorkoutStateDTO;
+    expect(unchangedJson.unchanged).toBe(true);
+
+    const baseDraft = started.draft!;
+    const set1Uid = baseDraft.blocks[0]!.sets[0]!.uid;
+    const set2Uid = baseDraft.blocks[0]!.sets[1]!.uid;
+
+    // Simular edición concurrente: web edita blockNote + S2, wear completa S1 con completedAt
+    const nowSec = Math.floor(Date.now() / 1000);
+    const baseMs = baseDraft.metaUpdatedAtMs ?? Date.now();
+    const webDraft: SharedActiveWorkoutDraft = {
+      ...baseDraft,
+      blocks: [
+        {
+          ...baseDraft.blocks[0]!,
+          blockNote: 'Hombro derecho cómodo',
+          updatedAtMs: baseMs + 2000,
+          sets: baseDraft.blocks[0]!.sets.map((s) =>
+            s.uid === set2Uid
+              ? { ...s, weightInput: '75', repsInput: '9', updatedAtMs: baseMs + 2500 }
+              : s
+          ),
+        },
+      ],
+    };
+    const wearDraft: SharedActiveWorkoutDraft = {
+      ...baseDraft,
+      blocks: [
+        {
+          ...baseDraft.blocks[0]!,
+          updatedAtMs: baseMs + 1000,
+          sets: baseDraft.blocks[0]!.sets.map((s) =>
+            s.uid === set1Uid
+              ? {
+                  ...s,
+                  weightInput: '80',
+                  repsInput: '8',
+                  isCompleted: true,
+                  completedAt: nowSec - 90,
+                  updatedAtMs: baseMs + 3000,
+                }
+              : s
+          ),
+        },
+      ],
+    };
+
+    const webPut = await ctx.app.request('/api/v1/live-workout', {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify({
+        baseRevision: started.revision,
+        source: 'web',
+        draft: webDraft,
+      }),
+    });
+    expect(webPut.status).toBe(200);
+
+    // Wear llega con baseRevision antigua → merge por uid
+    const wearPut = await ctx.app.request('/api/v1/live-workout', {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify({
+        baseRevision: started.revision,
+        source: 'wear',
+        draft: wearDraft,
+      }),
+    });
+    expect(wearPut.status).toBe(200);
+    const mergedState = (await wearPut.json()) as LiveWorkoutStateDTO;
+    const mergedBlock = mergedState.draft!.blocks[0]!;
+    expect(mergedBlock.blockNote).toBe('Hombro derecho cómodo');
+    expect(mergedBlock.sets.find((s) => s.uid === set1Uid)?.isCompleted).toBe(true);
+    expect(mergedBlock.sets.find((s) => s.uid === set1Uid)?.weightInput).toBe('80');
+    expect(mergedBlock.sets.find((s) => s.uid === set2Uid)?.weightInput).toBe('75');
+
+    // Finish con perceivedDifficulty desde wear
+    const finishRes = await ctx.app.request('/api/v1/live-workout/finish', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ source: 'wear', perceivedDifficulty: 'just_right' }),
+    });
+    expect(finishRes.status).toBe(201);
+    const saved = (await finishRes.json()) as FitnessWorkoutDTO;
+    expect(saved.perceivedDifficulty).toBe('just_right');
+    expect(saved.sets).toHaveLength(1);
+    expect(saved.sets[0]?.weightKg).toBe(80);
+    expect(saved.sets[0]?.blockNote).toBe('Hombro derecho cómodo');
+
+    // Estado en vivo quedó limpio
+    const afterFinish = ctx.liveWorkout.getState();
+    expect(afterFinish.draft).toBeNull();
+  });
+
+  it('soporta escalada indoor con merge de rutas concurrentes, borrado y rechazo de editingWorkoutId', async () => {
+    const { ctx, token } = createTestApp();
+    const headers = {
+      'X-Petao-Token': token,
+      'Content-Type': 'application/json',
+    };
+
+    const startRes = await ctx.app.request('/api/v1/live-workout/start', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ sessionKind: 'indoor_climbing', source: 'wear' }),
+    });
+    expect(startRes.status).toBe(201);
+    const started = (await startRes.json()) as LiveWorkoutStateDTO;
+    expect(started.draft?.sessionKind).toBe('indoor_climbing');
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    const rWeb = {
+      uid: 'route_web_1',
+      colors: ['blue' as const],
+      manualGradeInput: '',
+      attempts: 1,
+      isCompleted: true,
+      completedAt: nowSec - 120,
+      notes: '',
+      updatedAtMs: 1000,
+    };
+    const rWear = {
+      uid: 'route_wear_1',
+      colors: ['yellow' as const],
+      manualGradeInput: '6B',
+      attempts: 2,
+      isCompleted: true,
+      completedAt: nowSec - 30,
+      notes: '',
+      updatedAtMs: 2000,
+    };
+
+    const merged = mergeLiveWorkoutDrafts(
+      { ...started.draft!, climbingRoutes: [rWeb] },
+      { ...started.draft!, climbingRoutes: [rWear] }
+    );
+    expect(merged?.climbingRoutes?.map((r) => r.uid).sort()).toEqual([
+      'route_wear_1',
+      'route_web_1',
+    ]);
+
+    const afterDelete = mergeLiveWorkoutDrafts(merged, {
+      ...merged!,
+      climbingRoutes: [rWear],
+      deletedItemUids: ['route_web_1'],
+    });
+    expect(afterDelete?.climbingRoutes?.map((r) => r.uid)).toEqual(['route_wear_1']);
+
+    // Rechazar edición histórica
+    const rejectEdit = await ctx.app.request('/api/v1/live-workout', {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify({
+        source: 'web',
+        draft: {
+          ...started.draft!,
+          editingWorkoutId: 42,
+        },
+      }),
+    });
+    expect(rejectEdit.status).toBe(400);
+
+    // Guardar escalada vía /finish
+    await ctx.app.request('/api/v1/live-workout', {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify({ source: 'wear', draft: afterDelete }),
+    });
+    const finishRes = await ctx.app.request('/api/v1/live-workout/finish', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ source: 'wear', perceivedDifficulty: 'hard' }),
+    });
+    expect(finishRes.status).toBe(201);
+    const saved = (await finishRes.json()) as FitnessWorkoutDTO;
+    expect(saved.activityKind).toBe('indoor_climbing');
+    expect(saved.perceivedDifficulty).toBe('hard');
+    expect(saved.climbingRoutes).toHaveLength(1);
+    expect(saved.climbingRoutes[0]?.manualGrade).toBe('6B');
+    expect(saved.climbingRoutes[0]?.attempts).toBe(2);
+  });
+
+  it('rehidrata routineItemNotes, blockNote y perceivedDifficulty en loadDraft()', () => {
+    const store = new Map<string, string>();
+    const fakeStorage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        store.set(k, v);
+      },
+      removeItem: (k: string) => {
+        store.delete(k);
+      },
+    };
+    const prevWindow = (globalThis as { window?: unknown }).window;
+    (globalThis as { window?: unknown }).window = { localStorage: fakeStorage };
+    try {
+      const draft: SharedActiveWorkoutDraft = {
+        clientRequestId: 'wk_test_rehydrate_1',
+        sessionKind: 'strength',
+        routineId: 1,
+        name: 'Fuerza test',
+        dateIso: '2026-12-25',
+        startedAt: 1766690000,
+        notes: '',
+        perceivedDifficulty: 'max_effort',
+        alreadySyncedToHevy: true,
+        preWorkout: false,
+        blocks: [
+          {
+            exerciseId: 7,
+            equipment: 'barbell',
+            targetHint: '3×8',
+            defaultReps: 8,
+            routineItemNotes: 'Asiento 4',
+            blockNote: 'Subir 2,5 kg la próxima',
+            sets: [
+              {
+                uid: 'set_1',
+                setType: 'normal',
+                weightInput: '60',
+                loadLabel: null,
+                repsInput: '8',
+                rirInput: '1',
+                isCompleted: true,
+                completedAt: 1766690100,
+                updatedAtMs: 123456,
+              },
+            ],
+            updatedAtMs: 123450,
+          },
+        ],
+      };
+      saveDraft(draft);
+      expect(store.has(ACTIVE_DRAFT_KEY)).toBe(true);
+      const loaded = loadDraft();
+      expect(loaded?.perceivedDifficulty).toBe('max_effort');
+      expect(loaded?.alreadySyncedToHevy).toBe(true);
+      expect(loaded?.blocks[0]?.routineItemNotes).toBe('Asiento 4');
+      expect(loaded?.blocks[0]?.blockNote).toBe('Subir 2,5 kg la próxima');
+      expect(loaded?.blocks[0]?.updatedAtMs).toBe(123450);
+      expect(loaded?.blocks[0]?.sets[0]?.updatedAtMs).toBe(123456);
+    } finally {
+      (globalThis as { window?: unknown }).window = prevWindow;
+    }
+  });
+
+  it('sincroniza restAlertSec según metaUpdatedAtMs en mergeLiveWorkoutDrafts y lo preserva en loadDraft()', () => {
+    const serverDraft: SharedActiveWorkoutDraft = {
+      clientRequestId: 'wk_rest_sync_1',
+      sessionKind: 'strength',
+      routineId: 1,
+      name: 'Empuje',
+      dateIso: '2026-12-26',
+      startedAt: 1766700000,
+      notes: '',
+      preWorkout: false,
+      restAlertSec: 90,
+      metaUpdatedAtMs: 1000,
+      blocks: [],
+    };
+    const incomingOlder: SharedActiveWorkoutDraft = {
+      ...serverDraft,
+      restAlertSec: 180,
+      metaUpdatedAtMs: 500,
+    };
+    const mergedOlder = mergeLiveWorkoutDrafts(serverDraft, incomingOlder);
+    expect(mergedOlder?.restAlertSec).toBe(90);
+
+    const incomingNewer: SharedActiveWorkoutDraft = {
+      ...serverDraft,
+      restAlertSec: 120,
+      metaUpdatedAtMs: 2000,
+    };
+    const mergedNewer = mergeLiveWorkoutDrafts(serverDraft, incomingNewer);
+    expect(mergedNewer?.restAlertSec).toBe(120);
+
+    const store = new Map<string, string>();
+    const prevWindow = (globalThis as { window?: unknown }).window;
+    (globalThis as { window?: unknown }).window = {
+      localStorage: {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => store.set(k, v),
+        removeItem: (k: string) => store.delete(k),
+      },
+    };
+    try {
+      saveDraft(incomingNewer);
+      expect(loadDraft()?.restAlertSec).toBe(120);
+    } finally {
+      (globalThis as { window?: unknown }).window = prevWindow;
+    }
+  });
+
+  it('acepta null explícitos estilo kotlinx.serialization (encodeDefaults = true) en PUT /api/v1/live-workout', async () => {
+    const { ctx, token } = createTestApp();
+    const ex = ctx.fitness.createExercise({
+      name: 'Sentadilla',
+      muscleGroup: 'quads',
+      equipment: 'barbell',
+      loadMode: 'weight',
+    });
+    const headers = {
+      'X-Petao-Token': token,
+      'Content-Type': 'application/json',
+    };
+
+    const wearStylePayload = {
+      baseRevision: 0,
+      source: 'wear',
+      forceReplace: true,
+      draft: {
+        clientRequestId: null,
+        sessionKind: null,
+        editingWorkoutId: null,
+        routineId: null,
+        name: 'Fuerza desde reloj',
+        dateIso: '2026-12-26',
+        startedAt: 1798236800,
+        frozenFinishedAt: null,
+        frozenDurationMinutes: null,
+        manualDurationInput: null,
+        notes: '',
+        perceivedDifficulty: null,
+        alreadySyncedToHevy: null,
+        preWorkout: false,
+        recordItemTimestamps: null,
+        restAlertSec: 120,
+        blocks: [
+          {
+            exerciseId: ex.id,
+            equipment: null,
+            targetHint: null,
+            defaultReps: null,
+            routineItemNotes: null,
+            blockNote: null,
+            suggestedTarget: null,
+            updatedAtMs: null,
+            sets: [
+              {
+                uid: 'set_wear_null_1',
+                setType: 'normal',
+                weightInput: '80',
+                loadLabel: null,
+                repsInput: '8',
+                rirInput: '2',
+                isCompleted: true,
+                completedAt: 1798236850,
+                dirtyByUser: null,
+                updatedAtMs: null,
+              },
+            ],
+          },
+        ],
+        climbingRoutes: null,
+        climbingPlan: null,
+        tacticalBriefing: null,
+        metaUpdatedAtMs: null,
+        deletedItemUids: null,
+      },
+    };
+
+    const putRes = await ctx.app.request('/api/v1/live-workout', {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify(wearStylePayload),
+    });
+    expect(putRes.status).toBe(200);
+    const saved = (await putRes.json()) as LiveWorkoutStateDTO;
+    expect(saved.draft?.name).toBe('Fuerza desde reloj');
+    expect(saved.draft?.sessionKind).toBe('strength');
+    expect(saved.draft?.clientRequestId).toBeTruthy();
+    expect(saved.draft?.blocks[0]?.equipment).toBeNull();
+    expect(saved.draft?.blocks[0]?.sets[0]?.weightInput).toBe('80');
+
+    const getRes = await ctx.app.request('/api/v1/live-workout', { headers });
+    expect(getRes.status).toBe(200);
+    const fetched = (await getRes.json()) as LiveWorkoutStateDTO;
+    expect(fetched.draft?.name).toBe('Fuerza desde reloj');
+    expect(fetched.draft?.blocks[0]?.sets[0]?.uid).toBe('set_wear_null_1');
+  });
+
+  it('active-workout-store evita borrar borrador local por pull concurrente, encadena PUTs y sincroniza restAlertSec', async () => {
+    const store = new Map<string, string>();
+    const prevWindow = (globalThis as { window?: unknown }).window;
+    const prevDocument = (globalThis as { document?: unknown }).document;
+    const prevFetch = globalThis.fetch;
+
+    const fakeWindow = {
+      localStorage: {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => {
+          store.set(k, v);
+        },
+        removeItem: (k: string) => {
+          store.delete(k);
+        },
+      },
+      location: { pathname: '/' },
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      setInterval: () => 1,
+      clearInterval: () => {},
+      setTimeout: (cb: () => void, ms?: number) => {
+        if (ms && ms <= 500) {
+          cb();
+          return 1;
+        }
+        return 1;
+      },
+      clearTimeout: () => {},
+    };
+    const fakeDocument = {
+      visibilityState: 'visible',
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    };
+
+    (globalThis as { window?: unknown }).window = fakeWindow;
+    (globalThis as { document?: unknown }).document = fakeDocument;
+
+    const makeJsonResponse = (body: unknown, status = 200) =>
+      new Response(JSON.stringify(body), {
+        status,
+        headers: { 'Content-Type': 'application/json' },
+      });
+
+    const flushMicrotasks = async () => {
+      for (let i = 0; i < 6; i += 1) {
+        await Promise.resolve();
+      }
+      await new Promise((resolve) => globalThis.setTimeout(resolve, 10));
+      for (let i = 0; i < 6; i += 1) {
+        await Promise.resolve();
+      }
+    };
+
+    try {
+      // 1) En arranque (lastKnownRevision === 0), borrador local más reciente que el clear del servidor se sube en vez de borrarse
+      const newerLocalDraft: SharedActiveWorkoutDraft = {
+        clientRequestId: 'wreq_local_newer_1',
+        sessionKind: 'strength',
+        editingWorkoutId: null,
+        routineId: 1,
+        name: 'Local más reciente',
+        dateIso: '2026-12-26',
+        startedAt: 2000,
+        metaUpdatedAtMs: 2_000_000,
+        notes: '',
+        preWorkout: false,
+        blocks: [],
+      };
+      saveDraft(newerLocalDraft);
+
+      const calls: Array<{ method: string; url: string; body: Record<string, unknown> | null }> = [];
+      globalThis.fetch = async (input, init) => {
+        const url = String(input);
+        const method = init?.method ?? 'GET';
+        const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : null;
+        calls.push({ method, url, body });
+        if (method === 'GET') {
+          return makeJsonResponse({
+            revision: 8,
+            updatedAt: 1000,
+            updatedBy: 'wear',
+            draft: null,
+            exercises: [],
+          });
+        }
+        return makeJsonResponse({
+          revision: 9,
+          updatedAt: 2000,
+          updatedBy: 'web',
+          draft: body?.draft ?? null,
+          exercises: [],
+        });
+      };
+
+      let cleanup = initLiveWorkoutBackgroundSync();
+      await flushMicrotasks();
+      expect(getActiveWorkoutDraft()?.name).toBe('Local más reciente');
+      expect(calls.some((c) => c.method === 'PUT' && c.body?.forceReplace === true)).toBe(true);
+      cleanup();
+
+      // 2) Borrador local más antiguo que el clear del servidor SÍ se limpia
+      resetActiveWorkoutDraftStoreForTests();
+      store.clear();
+      calls.length = 0;
+      saveDraft({
+        ...newerLocalDraft,
+        clientRequestId: 'wreq_local_older_1',
+        startedAt: 500,
+        metaUpdatedAtMs: 500_000,
+      });
+      globalThis.fetch = async (input, init) => {
+        const method = init?.method ?? 'GET';
+        calls.push({ method, url: String(input), body: null });
+        return makeJsonResponse({
+          revision: 8,
+          updatedAt: 1000,
+          updatedBy: 'wear',
+          draft: null,
+          exercises: [],
+        });
+      };
+      cleanup = initLiveWorkoutBackgroundSync();
+      await flushMicrotasks();
+      expect(getActiveWorkoutDraft()).toBeNull();
+      cleanup();
+
+      // 3) Pull en vuelo que devuelve draft:null NO borra borrador iniciado durante el pull
+      resetActiveWorkoutDraftStoreForTests();
+      store.clear();
+      calls.length = 0;
+      let resolveDelayedGet!: (res: Response) => void;
+      globalThis.fetch = async (input, init) => {
+        const method = init?.method ?? 'GET';
+        const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : null;
+        calls.push({ method, url: String(input), body });
+        if (method === 'GET') {
+          return new Promise<Response>((resolve) => {
+            resolveDelayedGet = resolve;
+          });
+        }
+        return makeJsonResponse({
+          revision: 10,
+          updatedAt: 3000,
+          updatedBy: 'web',
+          draft: body?.draft ?? null,
+          exercises: [],
+        });
+      };
+      cleanup = initLiveWorkoutBackgroundSync();
+      const createdDraft: SharedActiveWorkoutDraft = {
+        ...newerLocalDraft,
+        clientRequestId: 'wreq_race_123456',
+        name: 'Entreno en curso',
+        restAlertSec: 90,
+      };
+      setActiveWorkoutDraft(createdDraft);
+      resolveDelayedGet(
+        makeJsonResponse({
+          revision: 8,
+          updatedAt: 1000,
+          updatedBy: 'wear',
+          draft: null,
+          exercises: [],
+        })
+      );
+      await flushMicrotasks();
+      expect(getActiveWorkoutDraft()?.name).toBe('Entreno en curso');
+
+      // 4) Cambiar restAlertSec dispara push inmediato y actualiza metaUpdatedAtMs
+      const putCountBefore = calls.filter((c) => c.method === 'PUT').length;
+      setActiveWorkoutDraft({
+        ...getActiveWorkoutDraft()!,
+        restAlertSec: 180,
+      });
+      await flushMicrotasks();
+      const putsAfter = calls.filter((c) => c.method === 'PUT');
+      expect(putsAfter.length).toBeGreaterThan(putCountBefore);
+      expect((putsAfter[putsAfter.length - 1]?.body?.draft as SharedActiveWorkoutDraft)?.restAlertSec).toBe(180);
+
+      // 5) Pull adicional con servidor devolviendo draft:null tras el PUT se ignora si hay mutación en vuelo
+      let resolveSecondGet!: (res: Response) => void;
+      const pullPromise = pullLiveWorkoutState();
+      await Promise.resolve();
+      if (resolveDelayedGet) {
+        resolveSecondGet = resolveDelayedGet;
+        resolveSecondGet(
+          makeJsonResponse({
+            revision: 11,
+            updatedAt: 3500,
+            updatedBy: 'web',
+            draft: getActiveWorkoutDraft(),
+            exercises: [],
+          })
+        );
+      }
+      await pullPromise;
+      expect(getActiveWorkoutDraft()?.restAlertSec).toBe(180);
+      cleanup();
+    } finally {
+      globalThis.fetch = prevFetch;
+      (globalThis as { window?: unknown }).window = prevWindow;
+      (globalThis as { document?: unknown }).document = prevDocument;
+    }
+  });
+});

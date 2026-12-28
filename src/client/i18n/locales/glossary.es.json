@@ -1,0 +1,534 @@
+{
+  "acwr": {
+    "id": "acwr",
+    "title": "ACWR (Carga Aguda / Crónica)",
+    "category": "Carga",
+    "description": "Compara tu carga reciente de los últimos 7 días (aguda) frente a tu media semanal habitual de los últimos 28 días (crónica). Petao calcula uno por sesiones de fuerza/escalada y otro por minutos activos diarios.",
+    "howToRead": "0,8–1,3×: zona equilibrada; >1,3× (y sobre todo ≥1,5×): pico repentino de carga; <0,8×: semana de descarga o menor actividad."
+  },
+  "hrv": {
+    "id": "hrv",
+    "title": "HRV / VFC (Variabilidad Cardíaca)",
+    "category": "Recuperación",
+    "description": "Variación en milisegundos (ms) del tiempo entre latido y latido durante el descanso nocturno. Refleja el equilibrio del sistema nervioso autónomo y tu capacidad de recuperación.",
+    "howToRead": "Valores más altos respecto a tu propia base suelen indicar mejor recuperación; caídas sostenidas tras sesiones exigentes avisan de fatiga acumulada."
+  },
+  "ema": {
+    "id": "ema",
+    "title": "Curva EMA (Media Móvil Exponencial)",
+    "category": "Cuerpo",
+    "description": "Tendencia suavizada del peso corporal que da más peso a los días recientes y filtra las subidas o bajadas puntuales de agua, glucógeno o digestión.",
+    "howToRead": "Fíjate en la dirección de la curva cian y el ritmo semanal (kg/sem) más que en un pesaje aislado."
+  },
+  "bmr": {
+    "id": "bmr",
+    "title": "BMR / TMB (Tasa Metabólica Basal)",
+    "category": "Metabolismo",
+    "description": "Calorías aproximadas que consume tu cuerpo al día en reposo absoluto solo para mantener funciones vitales, estimadas con la ecuación de Mifflin-St Jeor a partir de tu peso, altura, edad y sexo.",
+    "howToRead": "Es el suelo energético base: tu gasto real diario siempre es mayor al sumar pasos, actividad cotidiana y entrenamientos."
+  },
+  "imc": {
+    "id": "imc",
+    "title": "IMC (Índice de Masa Corporal)",
+    "category": "Cuerpo",
+    "description": "Relación entre peso y altura al cuadrado (kg/m²). Es una referencia poblacional rápida que no distingue entre masa muscular y grasa.",
+    "howToRead": "Referencias clásicas: <18,5 bajo peso, 18,5–24,9 normopeso, 25–29,9 sobrepeso, ≥30 obesidad. En personas con buena masa muscular conviene contrastarlo con % de grasa y FFMI."
+  },
+  "ffmi": {
+    "id": "ffmi",
+    "title": "FFMI (Índice de Masa Libre de Grasa)",
+    "category": "Cuerpo",
+    "description": "Mide cuánta masa magra (músculo, hueso y órganos, todo menos grasa) tienes en proporción a tu estatura (kg/m²). El valor normalizado (norm) ajusta la métrica a una estatura estándar de 1,80 m mediante FFMI + 6,1 × (1,80 − altura en m).",
+    "howToRead": "En hombres suele moverse entre 18–25 (y 14–21 en mujeres); subir FFMI mientras bajas % de grasa indica recomposición o ganancia muscular real."
+  },
+  "readiness": {
+    "id": "readiness",
+    "title": "Readiness (Disponibilidad Diaria)",
+    "category": "Coach",
+    "description": "Puntuación de 0 a 100 calculada de forma determinista combinando tu HRV y frecuencia cardíaca en reposo frente a tu base de 30 días, menos la penalización por deuda de sueño (7 días) y hasta −15 pts si hay tensión nocturna (FR z ≥ +2 o ΔTemp ≥ +0,5 °C).",
+    "howToRead": "Alta (≥75): buen margen para apretar; Normal (50–74): entrena según plan; Baja (<50): conviene moderar intensidad o priorizar descanso."
+  },
+  "z_score": {
+    "id": "z_score",
+    "title": "Puntuación Z (z-score)",
+    "category": "Estadística",
+    "description": "Indica cuántas desviaciones típicas (σ) se aleja el dato de hoy respecto a tu propia mediana/media de los últimos 30 días.",
+    "howToRead": "Entre -1 y +1: dentro de tu rango habitual; ≥1,5 o ≤-1,5: cambio notable; ≥2 o ≤-2: desviación fuerte respecto a tu normalidad."
+  },
+  "baseline_sigma": {
+    "id": "baseline_sigma",
+    "title": "Base 30d ± 1σ (Banda de Normalidad)",
+    "category": "Estadística",
+    "description": "Tu promedio personal de los últimos 30 días (línea discontinua) junto con la franja sombreada de ±1 desviación típica (σ), que recoge tus oscilaciones diarias normales.",
+    "howToRead": "Estar dentro de la banda indica estabilidad; salir por arriba o por abajo señala un cambio real de recuperación o estrés."
+  },
+  "rhr": {
+    "id": "rhr",
+    "title": "FC Reposo / RHR",
+    "category": "Recuperación",
+    "description": "Frecuencia Cardíaca en Reposo medida en pulsaciones por minuto (ppm o bpm) durante el descanso o sueño.",
+    "howToRead": "A largo plazo, una FC en reposo más baja suele reflejar mejor forma cardiovascular; un repunte agudo de varios días puede indicar fatiga, falta de sueño o estrés."
+  },
+  "sleep_debt": {
+    "id": "sleep_debt",
+    "title": "Deuda de Sueño (7 días)",
+    "category": "Sueño",
+    "description": "Minutos totales que te han faltado en los últimos 7 días respecto a tu objetivo diario de sueño.",
+    "howToRead": "Por debajo de 180 min es leve; entre 180–299 min conviene acostarse antes; ≥300 min (5 h) ya activa alerta y lastra notablemente el Readiness (−2 pts/h, tope −18) y el rendimiento."
+  },
+  "sleep_deep": {
+    "id": "sleep_deep",
+    "title": "Sueño Profundo",
+    "category": "Sueño",
+    "description": "Fase reparadora del sueño en la que se concentra la recuperación física, reparación muscular y consolidación fisiológica.",
+    "howToRead": "Suele representar alrededor del 13–23% del sueño total; estimulantes tardíos suelen recortarlo y el alcohol fragmenta su calidad en la segunda mitad de la noche."
+  },
+  "sleep_rem": {
+    "id": "sleep_rem",
+    "title": "Sueño REM",
+    "category": "Sueño",
+    "description": "Fase del sueño (Movimiento Ocular Rápido) clave para la recuperación cognitiva, coordinación motora, aprendizaje técnico y regulación emocional.",
+    "howToRead": "Normalmente ronda el 20–25% de la noche y se concentra en el último tercio del descanso, por eso dormir pocas horas o tomar alcohol la recorta más."
+  },
+  "autonomic": {
+    "id": "autonomic",
+    "title": "Sistema / Respuesta Autonómica",
+    "category": "Recuperación",
+    "description": "Estado del sistema nervioso autónomo (equilibrio entre activación simpática y recuperación parasimpática), medido de forma conjunta mediante HRV y FC en reposo.",
+    "howToRead": "HRV alta + FC reposo baja = buena recuperación; HRV baja + FC reposo alta = fatiga o estrés fisiológico."
+  },
+  "assimilation": {
+    "id": "assimilation",
+    "title": "Estado de Asimilación de Carga",
+    "category": "Carga",
+    "description": "Diagnóstico automático que cruza tu carga aguda/crónica (ACWR) con tu respuesta autonómica (HRV, FC reposo y Readiness) para saber cómo estás tolerando el entrenamiento.",
+    "howToRead": "Asimilando o Carga alta tolerada: el cuerpo responde bien; Fatiga acumulada: conviene bajar volumen o descansar."
+  },
+  "e1rm": {
+    "id": "e1rm",
+    "title": "e1RM / 1RM Estimado (Epley)",
+    "category": "Fuerza",
+    "description": "Estimación del peso máximo que podrías mover a 1 sola repetición, calculada con la fórmula de Epley: peso × (1 + reps / 30).",
+    "howToRead": "Permite comparar si estás más fuerte aunque cambies de rango de repeticiones (por ejemplo, 80 kg × 8 frente a 85 kg × 6)."
+  },
+  "rir": {
+    "id": "rir",
+    "title": "RIR (Repeticiones en Reserva)",
+    "category": "Fuerza",
+    "description": "Cuántas repeticiones limpias estimas que te quedaban antes de llegar al fallo muscular al terminar una serie.",
+    "howToRead": "RIR 0 = al fallo; RIR 1–3 = rango óptimo habitual de estímulo con fatiga controlada; RIR ≥4 = serie más ligera o técnica."
+  },
+  "effective_sets": {
+    "id": "effective_sets",
+    "title": "Series Efectivas",
+    "category": "Fuerza",
+    "description": "Series completadas que generan estímulo real de entrenamiento, excluyendo las series marcadas como calentamiento.",
+    "howToRead": "Sirve para controlar el volumen semanal por grupo muscular y detectar subidas bruscas frente a tu media de 4 semanas."
+  },
+  "pr": {
+    "id": "pr",
+    "title": "PR (Récord Personal)",
+    "category": "Fuerza",
+    "description": "Marca personal registrada cuando superas tu mejor rendimiento histórico en un ejercicio y equipamiento.",
+    "howToRead": "Confirma progresión objetiva de fuerza o capacidad de trabajo."
+  },
+  "tonnage": {
+    "id": "tonnage",
+    "title": "Tonelaje Acumulado",
+    "category": "Fuerza",
+    "description": "Suma total de kilos levantados en tus series efectivas (peso × repeticiones) durante el periodo seleccionado.",
+    "howToRead": "Mide el volumen mecánico total; útil para comparar semanas equivalentes sin obsesionarse al cambiar de ejercicios."
+  },
+  "deload": {
+    "id": "deload",
+    "title": "Semana de Descarga (Deload)",
+    "category": "Carga",
+    "description": "Periodo con una bajada planificada o natural del volumen de series o carga (ACWR < 0,8) para disipar fatiga y supercompensar.",
+    "howToRead": "Tras varias semanas exigentes, una descarga ayuda a recuperar rendimiento y evitar estancamientos."
+  },
+  "plateau": {
+    "id": "plateau",
+    "title": "Estancamiento / Plateau",
+    "category": "Fuerza",
+    "description": "Ejercicio con al menos 3 sesiones recientes en las que el rendimiento estimado (e1RM, unidades o repeticiones) se mantiene plano sin nuevos PRs.",
+    "howToRead": "Puede pedir revisar descanso, ajustar volumen, hacer una descarga o variar el rango de repeticiones."
+  },
+  "spearman_rho": {
+    "id": "spearman_rho",
+    "title": "Correlación de Spearman (ρ)",
+    "category": "Estadística",
+    "description": "Coeficiente entre -1 y +1 que mide si dos métricas tienden a subir o bajar juntas en tus datos, sin exigir que la relación sea lineal ni verse distorsionada por valores extremos.",
+    "howToRead": "Petao solo muestra asociaciones con |ρ| ≥ 0,30. Positivo (+): suben juntas; negativo (-): cuando una sube, la otra baja. Recuerda: correlación no implica causalidad."
+  },
+  "lag": {
+    "id": "lag",
+    "title": "Desfase Temporal (Lag)",
+    "category": "Estadística",
+    "description": "Días u horas de separación entre una causa candidata y la métrica observada después (por ejemplo, +24 h, +48 h o +1d…+3d).",
+    "howToRead": "Permite detectar efectos retardados, como que una sesión dura reduzca la HRV al día siguiente (+24 h) o se recupere a los dos días (+48 h)."
+  },
+  "conditioned_comparison": {
+    "id": "conditioned_comparison",
+    "title": "Comparativa Condicionada",
+    "category": "Estadística",
+    "description": "Compara la media de una métrica cuando se cumple una condición concreta (por ejemplo, días con pre-entreno o entreno exigente) frente al grupo contrario en los últimos 90 días.",
+    "howToRead": "Requiere al menos 5 días en cada grupo (y 14 en total) para evitar conclusiones por casualidad."
+  },
+  "sample_size": {
+    "id": "sample_size",
+    "title": "Tamaño de Muestra (n)",
+    "category": "Estadística",
+    "description": "Número de días, noches o pares de datos válidos utilizados para calcular esa media o correlación.",
+    "howToRead": "Cuanto mayor es n, más fiable es el patrón; muestras pequeñas deben tomarse como orientativas."
+  },
+  "coverage": {
+    "id": "coverage",
+    "title": "Cobertura de Datos",
+    "category": "Estadística",
+    "description": "Porcentaje de días del periodo analizado que cuentan con registros válidos para esa métrica.",
+    "howToRead": "Las sinergias exigen ≥60% de cobertura; por debajo de ese umbral el Coach avisa de cobertura baja para evitar sesgos."
+  },
+  "deterministic_signals": {
+    "id": "deterministic_signals",
+    "title": "Señales Deterministas",
+    "category": "Coach",
+    "description": "Alertas y hallazgos calculados directamente por reglas matemáticas sobre tus datos reales, sin intervención de IA generativa.",
+    "howToRead": "Haz clic en cualquier señal para saltar al preset donde puedes inspeccionar su gráfica y contexto."
+  },
+  "circadian_regularity": {
+    "id": "circadian_regularity",
+    "title": "Regularidad Horaria / Circadiana",
+    "category": "Sueño",
+    "description": "Consistencia en tu hora de acostarte y levantarte, medida por la desviación típica (± min) y la diferencia entre días laborables y fin de semana.",
+    "howToRead": "Variaciones ≥±55 min en la hora de acostarte entre días o diferencias ≥75 min de duración entre fin de semana y laborables suelen empeorar la calidad del sueño y la HRV."
+  },
+  "lean_mass": {
+    "id": "lean_mass",
+    "title": "Masa Magra",
+    "category": "Cuerpo",
+    "description": "Peso corporal restante al restar la masa grasa estimada a partir de tu peso y tu porcentaje de grasa corporal.",
+    "howToRead": "Mantener o subir la masa magra mientras baja el peso total es señal de pérdida de grasa bien preservada."
+  },
+  "max_hr_tanaka": {
+    "id": "max_hr_tanaka",
+    "title": "FC Máxima Estimada (Tanaka)",
+    "category": "Metabolismo",
+    "description": "Estimación de tu frecuencia cardíaca máxima teórica mediante la fórmula de Tanaka: 208 − (0,7 × edad), más precisa en adultos que el clásico 220 − edad.",
+    "howToRead": "Útil como referencia orientativa de zonas de pulso, aunque el máximo real puede variar según genética y deporte."
+  },
+  "linked_telemetry": {
+    "id": "linked_telemetry",
+    "title": "Telemetría Vinculada",
+    "category": "Carga",
+    "description": "Datos fisiológicos del reloj (pulso medio en ppm y calorías activas por sesión) emparejados con tus entrenamientos del periodo.",
+    "howToRead": "Ayuda a valorar el coste cardiovascular real de sesiones con duración o tonelaje similares."
+  },
+  "nocturnal_strain": {
+    "id": "nocturnal_strain",
+    "title": "Tensión Nocturna (Nocturnal Strain)",
+    "category": "Recuperación",
+    "description": "Indicador compuesto de estrés fisiológico nocturno que vigila repuntes en la frecuencia respiratoria (z ≥ +2), temperatura cutánea (+0,5 °C o más) o caídas de saturación de oxígeno (SpO₂ < 94% y z ≤ -2).",
+    "howToRead": "Cuando se activa junto a caída de HRV o subida de FC reposo suele anticipar incubación de infección, estrés agudo o recuperación incompleta."
+  },
+  "sleep_efficiency": {
+    "id": "sleep_efficiency",
+    "title": "Eficiencia de Sueño",
+    "category": "Sueño",
+    "description": "Porcentaje del tiempo en cama que corresponde a sueño real frente a vigilia nocturna: sueño total / (sueño total + tiempo despierto).",
+    "howToRead": "Por encima del 85–90% refleja descanso compacto y continuo; valores más bajos indican noches fragmentadas."
+  },
+  "social_jetlag": {
+    "id": "social_jetlag",
+    "title": "Jet Lag Social",
+    "category": "Sueño",
+    "description": "Desplazamiento en minutos del punto medio de sueño entre los días laborables y el fin de semana.",
+    "howToRead": "Desviaciones de más de ±60–75 min desajustan el reloj circadiano y suelen reducir la calidad del descanso al inicio de semana."
+  },
+  "whtr": {
+    "id": "whtr",
+    "title": "WHtR (Índice Cintura / Altura)",
+    "category": "Cuerpo",
+    "description": "Cociente entre el perímetro de cintura y la estatura (ambos en cm). Refleja la adiposidad visceral mejor que el IMC en personas entrenadas.",
+    "howToRead": "<0,43 atlético · 0,43–0,49 saludable · 0,50–0,54 elevado · ≥0,55 riesgo metabólico aumentado."
+  },
+  "rfm": {
+    "id": "rfm",
+    "title": "RFM (Relative Fat Mass)",
+    "category": "Cuerpo",
+    "description": "Estimación antropométrica del % de grasa corporal validada frente a DXA a partir de la relación estatura/cintura y el sexo biológico (Woolcott & Bergman).",
+    "howToRead": "Útil para contrastar si las fluctuaciones de tu báscula de bioimpedancia (BIA) responden a hidratación o a cambios reales en cintura."
+  },
+  "tissue_partition": {
+    "id": "tissue_partition",
+    "title": "Partición de Tejido (P-Ratio)",
+    "category": "Cuerpo",
+    "description": "Proporción del cambio de peso corporal que corresponde a masa libre de grasa frente a masa grasa en una ventana temporal.",
+    "howToRead": "En volumen, ≥55% de ganancia magra indica superávit limpio; en definición, ≥75% de pérdida grasa refleja buena retención muscular."
+  },
+  "relative_strength": {
+    "id": "relative_strength",
+    "title": "Fuerza Relativa (× Peso Corporal)",
+    "category": "Fuerza",
+    "description": "Cociente entre el 1RM estimado de un ejercicio y tu peso corporal EMA actual (e1RM / BW).",
+    "howToRead": "Subir el ratio manteniendo o bajando peso confirma mejora real de eficiencia neuromuscular y ventaja directa en dominadas o escalada."
+  },
+  "spo2": {
+    "id": "spo2",
+    "title": "SpO₂ (Saturación de Oxígeno Nocturna)",
+    "category": "Recuperación",
+    "description": "Porcentaje medio de oxígeno en sangre medido en muñeca durante el sueño.",
+    "howToRead": "≥97% óptimo; 95–96,9% normal; 94–94,9% vigilar; <94% (especialmente con z ≤ -2) alerta de hipoxia nocturna, congestión respiratoria o fatiga sistémica."
+  },
+  "respiratory_rate": {
+    "id": "respiratory_rate",
+    "title": "FR / Frecuencia Respiratoria Nocturna",
+    "category": "Recuperación",
+    "description": "Respiraciones por minuto (rpm) durante el sueño, una métrica basal muy estable noche a noche.",
+    "howToRead": "Oscilaciones dentro de base 30d ± 1σ son normales; z ≥ +1,2 invita a vigilar y z ≥ +2,0 suele anticipar infección, fiebre o estrés fisiológico."
+  },
+  "skin_temp": {
+    "id": "skin_temp",
+    "title": "ΔTemp Cutánea (Desviación Térmica Nocturna)",
+    "category": "Recuperación",
+    "description": "Variación en °C de la temperatura cutánea nocturna frente a tu referencia personal.",
+    "howToRead": "Valores cercanos a 0,0 °C indican termorregulación estable; subidas ≥ +0,3/+0,5 °C (o caídas ≤ -0,8 °C) avisan de respuesta inmune, digestión o alcohol tardío o estrés térmico."
+  },
+  "autonomic_quadrant": {
+    "id": "autonomic_quadrant",
+    "title": "Cuadrante Autonómico 2D (z VFC × z FC Reposo)",
+    "category": "Recuperación",
+    "description": "Mapa de los últimos 30 días que cruza el z-score de VFC (eje vertical) con el de FC en reposo (eje horizontal).",
+    "howToRead": "+z VFC / −z FCr = supercompensación; +z VFC / +z FCr = co-activación; −z VFC / −z FCr = baja activación; −z VFC / +z FCr = fatiga simpática."
+  },
+  "bia": {
+    "id": "bia",
+    "title": "BIA (Bioimpedancia Eléctrica)",
+    "category": "Cuerpo",
+    "description": "Estimación de grasa y músculo de la báscula inteligente midiendo la resistencia eléctrica corporal según el agua de los tejidos.",
+    "howToRead": "Fluctúa con hidratación, sudor o glucógeno; míralo en tendencia y contrástalo con RFM y perímetro de cintura."
+  },
+  "hydration_noise": {
+    "id": "hydration_noise",
+    "title": "Ruido Hídrico Diario",
+    "category": "Cuerpo",
+    "description": "Diferencia en kilos entre el pesaje bruto y tu tendencia EMA (peso bruto − EMA), junto con su dispersión de 30 días (σ).",
+    "howToRead": "Saltos diarios de ±0,3 a ±1,0 kg reflejan agua, sodio, glucógeno o contenido digestivo, no cambios reales de grasa."
+  },
+  "v_taper": {
+    "id": "v_taper",
+    "title": "Índice V-Taper (Pecho / Cintura)",
+    "category": "Cuerpo",
+    "description": "Proporción morfológica entre el perímetro de pecho y el de cintura (pecho ÷ cintura).",
+    "howToRead": "Un ratio creciente (p. ej. ≥1,25–1,35×) indica ganancia de amplitud dorsal/pectoral o reducción abdominal."
+  },
+  "whr": {
+    "id": "whr",
+    "title": "WHR (Índice Cintura / Cadera)",
+    "category": "Cuerpo",
+    "description": "Cociente entre los perímetros de cintura y cadera (cintura ÷ cadera), indicador de distribución regional de grasa.",
+    "howToRead": "Referencias saludables habituales <0,90 en hombres y <0,85 en mujeres; valores mayores apuntan a mayor adiposidad central."
+  },
+  "pal": {
+    "id": "pal",
+    "title": "Factor PAL (Nivel de Actividad Física)",
+    "category": "Metabolismo",
+    "description": "Múltiplo entre tu gasto calórico total diario del reloj y tu metabolismo basal (Gasto total ÷ TMB).",
+    "howToRead": "~1,2–1,39× muy sedentario · 1,4–1,69× ligero/moderado · 1,7–1,99× activo · ≥2,0× gasto físico muy alto."
+  },
+  "energy_flux": {
+    "id": "energy_flux",
+    "title": "Flujo Energético, Balance Tisular e Ingesta Inferida",
+    "category": "Metabolismo",
+    "description": "Modelo empírico de 28 días que deduce tu déficit o superávit real desde la pendiente del peso EMA (≈7.700 kcal/kg) y lo suma al gasto del reloj para estimar tu ingesta diaria.",
+    "howToRead": "Balance negativo (−kcal/d) confirma pérdida tisular neta; positivo (+kcal/d) superávit; la ingesta inferida orienta tus calorías reales sin pesar alimentos."
+  },
+  "cliffs_delta": {
+    "id": "cliffs_delta",
+    "title": "Delta de Cliff (Cliff's d)",
+    "category": "Estadística",
+    "description": "Tamaño de efecto no paramétrico entre -1 y +1 que mide con qué probabilidad una condición supera a la contraria sin distorsionarse por valores extremos.",
+    "howToRead": "|d| < 0,147 despreciable · 0,147–0,329 pequeño · 0,33–0,473 medio · ≥0,474 efecto grande y consistente."
+  },
+  "muscle_freshness": {
+    "id": "muscle_freshness",
+    "title": "Frescura Muscular (%)",
+    "category": "Carga",
+    "description": "Estimación de recuperación local (0–100%) por grupo muscular según la fatiga reciente (el estímulo secundario impacta menos que el trabajo directo), series efectivas en 7 días (primarios ×1, secundarios ×0,5) y solape de escalada en 48 h.",
+    "howToRead": "≥75% fresco para progresar · 45–74% en recuperación · <45% fatigado, conviene rotar o moderar volumen."
+  },
+  "playbook": {
+    "id": "playbook",
+    "title": "Playbook Fisiológico",
+    "category": "Coach",
+    "description": "Reglas personales confirmadas estadísticamente en tu propio histórico (muestra mínima + tamaño de efecto) que guían al Coach y se vigilan ante deriva.",
+    "howToRead": "Activa indica patrón vigente en tus datos; Cambio detectado avisa de que tu respuesta fisiológica reciente se ha desplazado."
+  },
+  "session_load": {
+    "id": "session_load",
+    "title": "Carga de Sesión (pts)",
+    "category": "Carga",
+    "description": "Puntuación sintética del coste de un entreno a partir de series efectivas y duración en fuerza, o dificultad, encadenes, intentos y minutos en escalada.",
+    "howToRead": "Permite comparar el impacto global entre sesiones distintas y alimenta el ACWR de entrenamiento."
+  },
+  "intra_set_fatigue": {
+    "id": "intra_set_fatigue",
+    "title": "Fatiga Intra-Serie (%)",
+    "category": "Fuerza",
+    "description": "Caída porcentual de repeticiones entre la primera y la última serie efectiva de un ejercicio con carga equivalente (±5%).",
+    "howToRead": "Baja (<15%) buen margen o descanso amplio · Moderada (15–25%) fatiga normal de hipertrofia · Alta (>25%) fatiga local pronunciada o inicio demasiado cerca del fallo."
+  },
+  "natural_climb": {
+    "id": "natural_climb",
+    "title": "Escala Natural Climb",
+    "category": "Escalada",
+    "description": "Código de 7 colores progresivos de rocódromo (Azul, Verde, Naranja, Amarillo, Morado, Rojo y Negro) mapeados a rangos de grado francés/Fontainebleau.",
+    "howToRead": "Permite anotar rutas con un toque o combinaciones intermedias y compararlas con grados manuales (6A, 6B+, 7A…)."
+  },
+  "climbing_flash": {
+    "id": "climbing_flash",
+    "title": "A Vista / Flash y Grado Consolidado",
+    "category": "Escalada",
+    "description": "Flash / A vista es encadenar una ruta al primer intento (1 int.); Tope es tu máximo grado encadenado y Consolidado el nivel que resuelves con solvencia habitual (percentil 60 en 90d).",
+    "howToRead": "Más Flash indica margen técnico y físico; subir el grado consolidado confirma progresión estable más allá de un pico aislado."
+  },
+  "climbing_pyramid": {
+    "id": "climbing_pyramid",
+    "title": "Pirámide Natural Climb",
+    "category": "Escalada",
+    "description": "Distribución vertical de rutas desde el grado más exigente arriba hasta la base abajo. Cada ruta multicolor cuenta una sola vez en su color más difícil.",
+    "howToRead": "Una base amplia de colores medios sostiene los picos de grado alto; la parte brillante dentro de cada barra indica los encadenes al primer intento (flash)."
+  },
+  "climbing_send_rate": {
+    "id": "climbing_send_rate",
+    "title": "Tasa de Encadene",
+    "category": "Escalada",
+    "description": "Porcentaje de rutas completadas (Top) respecto al total de rutas intentadas o probadas en el periodo.",
+    "howToRead": "Tasas muy altas (>85%) sugieren sesión de volumen cómodo; tasas más bajas (50–70%) son normales en sesiones de proyectos duros."
+  },
+  "climbing_interference": {
+    "id": "climbing_interference",
+    "title": "Cruce de Fatiga Escalada ↔ Fuerza (48–72 h)",
+    "category": "Escalada",
+    "description": "Compara el rendimiento tras haber hecho la otra disciplina en las 72 horas previas frente a llegar descansado (sin ella en 72 h), desglosando ≤48 h y 48–72 h.",
+    "howToRead": "Las métricas detalladas (e1RM relativo de tirón, grado máx. y encadene) evalúan interferencia o sinergia cuando hay ≥3 sesiones por grupo; los proxies históricos de Google Health son solo descriptivos."
+  },
+  "mev_mrv": {
+    "id": "mev_mrv",
+    "title": "MEV / MRV (Volumen Mínimo Efectivo y Máximo Recuperable)",
+    "category": "Carga",
+    "description": "MEV son las series efectivas semanales mínimas para estimular hipertrofia/progresión en un músculo; MRV es el techo máximo de volumen del que tu cuerpo logra recuperarse sin acumular fatiga crónica.",
+    "howToRead": "Cubrir el MEV evita huecos estructurales; acercarse o superar el MRV suele reflejarse en estancamiento, RIR a la baja o fatiga autonómica."
+  },
+  "load_monotony": {
+    "id": "load_monotony",
+    "title": "Monotonía de Carga (Foster)",
+    "category": "Carga",
+    "description": "Cociente entre tu carga diaria media y su desviación típica en los últimos 7 días (media ÷ σ). Mide cuánto varías entre días duros y días suaves o de descanso.",
+    "howToRead": "Por debajo de 2,0 indica buen contraste entre esfuerzo y descarga; ≥2,2 avisa de carga demasiado uniforme sin días de respiro, aumentando el riesgo de fatiga."
+  },
+  "partial_correlation": {
+    "id": "partial_correlation",
+    "title": "Correlación Parcial (ρ parcial)",
+    "category": "Estadística",
+    "description": "Correlación de Spearman entre dos métricas después de descontar matemáticamente el efecto de una tercera variable de confusión (por ejemplo, aislar la hora de entreno al evaluar pre-entreno vs sueño).",
+    "howToRead": "Si ρ parcial se mantiene fuerte (|ρ| ≥ 0,25), la relación persiste por sí misma; si cae cerca de 0, el efecto original se debía a la variable controlada."
+  },
+  "climbing_antagonists": {
+    "id": "climbing_antagonists",
+    "title": "Antagonistas de Escalada",
+    "category": "Escalada",
+    "description": "Grupos musculares opuestos al patrón dominante de tirón y flexión de dedos en escalada (empuje horizontal/vertical, rotadores externos de hombro, trapecio inferior y extensores de antebrazo).",
+    "howToRead": "Trabajarlos regularmente compensa desequilibrios posturales y reduce el riesgo de sobrecargas en codo (epicondilitis/epitrocleitis) y hombro."
+  },
+  "cardiac_efficiency": {
+    "id": "cardiac_efficiency",
+    "title": "Eficiencia Cardíaca",
+    "category": "Carga",
+    "description": "Relación entre la carga mecánica/total de una sesión y tu frecuencia cardíaca media registrada por el reloj (carga ÷ ppm).",
+    "howToRead": "A igual carga, un pulso medio más bajo (mayor eficiencia) sugiere mejor estado aeróbico y menor coste fisiológico; caídas puntuales pueden indicar fatiga o calor."
+  },
+  "lufs": {
+    "id": "lufs",
+    "title": "Sonoridad Musical (LUFS)",
+    "category": "Música",
+    "description": "Unidad estándar de sonoridad percibida (Loudness Units relative to Full Scale) en valores negativos (p. ej. −8 LUFS más intenso/comprimido frente a −18 LUFS más suave y dinámico).",
+    "howToRead": "Antes de dormir, pistas más suaves (LUFS más negativos) suelen asociarse a menor activación que música muy comprimida y alta."
+  },
+  "weight_eta": {
+    "id": "weight_eta",
+    "title": "ETA Meta (Fecha Estimada de Objetivo)",
+    "category": "Cuerpo",
+    "description": "Proyección lineal de las semanas y fecha aproximada en las que alcanzarías tu peso objetivo manteniendo constante tu ritmo semanal EMA de los últimos 28 días.",
+    "howToRead": "Es orientativa y se recalcula cada día: solo se muestra cuando el ritmo EMA avanza hacia tu meta y se ajusta en cuanto cambia tu balance energético."
+  },
+  "hr_zones": {
+    "id": "hr_zones",
+    "title": "Zonas de Frecuencia Cardíaca",
+    "category": "Cardio",
+    "description": "Reparto del tiempo de la sesión por intensidad cardiovascular medida por el reloj: Ligera (recuperación/quema basal), Moderada (base aeróbica hasta el umbral aeróbico LT1), Vigorosa (tempo y umbral anaeróbico LT2) y Pico (esfuerzo máximo).",
+    "howToRead": "En caminatas y rodajes suaves domina Ligera/Moderada; en sesiones intensas aparecen tramos en Vigorosa y Pico."
+  },
+  "cardiac_drift": {
+    "id": "cardiac_drift",
+    "title": "Deriva Cardíaca (Desacoplamiento Pa:Hr)",
+    "category": "Cardio",
+    "description": "Mide cuánto cae tu eficiencia velocidad/pulso entre la primera y la segunda mitad de una sesión continua de al menos 20 minutos (tras excluir el calentamiento).",
+    "howToRead": "≤5%: buena estabilidad aeróbica; 5–10%: deriva moderada habitual en rutas largas o calor (>8% repetida se señala como aviso); >10%: fatiga cardiovascular, deshidratación o desnivel exigente en la parte final."
+  },
+  "aerobic_load": {
+    "id": "aerobic_load",
+    "title": "Carga Aeróbica (TRIMP ponderado)",
+    "category": "Cardio",
+    "description": "Estrés cardiovascular total de la sesión (sin tope de 100) calculado por minutos en cada zona de pulso (Ligera ×0.4, Moderada ×1.0, Vigorosa ×1.8, Pico ×2.5 pts/min) más desnivel positivo (+0.08 pts/m). Si no hay zonas de FC, usa minutos activos de zona o duración ×0.5.",
+    "howToRead": "1 pt ≈ 1 min en zona moderada. Referencia por sesión: < 25 pts recuperación/suave; 25–55 pts moderada; 55–95 pts carga aeróbica sólida; > 100 pts sesión exigente de resistencia."
+  },
+  "aerobic_efficiency": {
+    "id": "aerobic_efficiency",
+    "title": "Eficiencia Aeróbica (m/latido)",
+    "category": "Cardio",
+    "description": "Mide cuántos metros avanzas por cada latido cardíaco: velocidad media (m/min) dividida entre la FC media de la sesión.",
+    "howToRead": "A igualdad de terreno y desnivel, un valor creciente a lo largo de semanas indica mejor economía y base aeróbica (mismo ritmo con menos pulso, o más rápido al mismo pulso)."
+  },
+  "cadence_spm": {
+    "id": "cadence_spm",
+    "title": "Cadencia (spm — pasos por minuto)",
+    "category": "Cardio",
+    "description": "Número medio de pasos dados por minuto durante la sesión (steps per minute). Junto con la zancada define tu velocidad de desplazamiento.",
+    "howToRead": "Referencia orientativa: ~100–130 spm en caminata activa y ~165–185 spm en carrera continua. Una cadencia estable suele reflejar economía de movimiento."
+  },
+  "stride_length": {
+    "id": "stride_length",
+    "title": "Longitud de Zancada",
+    "category": "Cardio",
+    "description": "Distancia media cubierta por cada paso: distancia total dividida entre los pasos registrados (en metros).",
+    "howToRead": "Velocidad = cadencia × zancada. En terreno llano, una zancada más amplia sin disparar el pulso o acortamientos en la parte final ayudan a detectar fatiga o cambios de pendiente."
+  },
+  "pacing_splits": {
+    "id": "pacing_splits",
+    "title": "Pacing (Negative / Positive Split)",
+    "category": "Cardio",
+    "description": "Compara el ritmo medio entre la primera y la segunda mitad de la ruta (y por parciales kilométricos). Negative split = segunda mitad más rápida; Positive split = más lenta.",
+    "howToRead": "Un ritmo uniforme o un ligero negative split indica buena gestión del esfuerzo. Un positive split acusado suele deberse a calor, desnivel final o fatiga."
+  },
+  "hr_polarization": {
+    "id": "hr_polarization",
+    "title": "Polarización de FC (Z1–Z2 vs. Z3–Z4)",
+    "category": "Cardio",
+    "description": "Reparto binario del tiempo total entre baja intensidad aeróbica (Ligera + Moderada, Z1–Z2) y alta intensidad (Vigorosa + Pico, Z3–Z4) usando las 4 zonas de Google Health.",
+    "howToRead": "Como guía orientativa en resistencia (inspirada en el modelo 80/20), conviene que la mayor parte del volumen (~75–85%) caiga en Z1–Z2 y una porción acotada en Z3–Z4 para favorecer la recuperación."
+  },
+  "gpx_tcx": {
+    "id": "gpx_tcx",
+    "title": "Exportación GPX / TCX",
+    "category": "Cardio",
+    "description": "Dos formatos estándar para descargar la ruta GPS. GPX es universal para visores y apps de mapas (Wikiloc, Komoot, Strava) e incluye pulso y cadencia mediante la extensión Garmin; TCX añade además metadatos de sesión (vuelta, calorías, deporte).",
+    "howToRead": "Usa GPX para compartir o navegar la ruta en otro dispositivo y TCX cuando quieras importar metadatos deportivos completos."
+  },
+  "elevation_gain": {
+    "id": "elevation_gain",
+    "title": "Desnivel Acumulado (+m / −m)",
+    "category": "Cardio",
+    "description": "Suma acumulada de metros ascendidos (+m) y descendidos (−m) a lo largo del perfil de la sesión, distinta de la altitud máxima alcanzada.",
+    "howToRead": "A igualdad de distancia, un mayor desnivel positivo dispara la carga aeróbica y la deriva cardíaca; Petao añade +0,08 pts por metro positivo."
+  }
+}

@@ -1,0 +1,336 @@
+package app.petao.wear.model
+
+import java.text.DecimalFormat
+import java.text.DecimalFormatSymbols
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.round
+
+object WorkoutDomainLogic {
+
+    val SET_TYPE_ORDER = listOf("normal", "warmup", "dropset", "failure")
+    val RIR_CYCLE = listOf("", "0", "1", "2", "3", "4")
+    val REST_ALERT_PRESETS = listOf(120, 180, 240, 0, 60, 90)
+
+    private val dotFormat = DecimalFormat("0.##", DecimalFormatSymbols(Locale.US))
+
+    fun parseDecimal(raw: String): Double? {
+        val cleaned = raw.replace(',', '.').trim()
+        if (cleaned.isEmpty()) return null
+        return cleaned.toDoubleOrNull()?.takeIf { it.isFinite() }
+    }
+
+    fun formatKg(value: Double): String {
+        val rounded = round(value * 100.0) / 100.0
+        return dotFormat.format(rounded)
+    }
+
+    fun formatReps(value: Double): String {
+        val rounded = max(0.0, round(value * 2.0) / 2.0)
+        return if (rounded % 1.0 == 0.0) {
+            rounded.toInt().toString()
+        } else {
+            String.format(Locale.US, "%.1f", rounded)
+        }
+    }
+
+    fun parseReps(raw: String): Double {
+        val parsed = parseDecimal(raw) ?: 0.0
+        return max(0.0, min(5000.0, round(parsed * 2.0) / 2.0))
+    }
+
+    fun hasHalfRep(raw: String): Boolean {
+        val v = parseReps(raw)
+        return v > 0.0 && v % 1.0 != 0.0
+    }
+
+    fun stepWeightInput(currentRaw: String, deltaKg: Double): String {
+        val current = parseDecimal(currentRaw) ?: 0.0
+        val next = max(0.0, min(2000.0, round((current + deltaKg) * 100.0) / 100.0))
+        return formatKg(next)
+    }
+
+    fun stepRepsInput(currentRaw: String, deltaReps: Double): String {
+        val current = parseReps(currentRaw)
+        val next = max(0.0, min(5000.0, round((current + deltaReps) * 2.0) / 2.0))
+        return formatReps(next)
+    }
+
+    fun toggleHalfRepInput(currentRaw: String): String {
+        val current = parseReps(currentRaw)
+        val next = if (current % 1.0 != 0.0) max(0.0, current - 0.5) else min(5000.0, current + 0.5)
+        return formatReps(next)
+    }
+
+    fun nextSetType(current: String): String {
+        val idx = SET_TYPE_ORDER.indexOf(current)
+        return if (idx == -1) "normal" else SET_TYPE_ORDER[(idx + 1) % SET_TYPE_ORDER.size]
+    }
+
+    fun setTypeShort(setType: String): String = when (setType) {
+        "warmup" -> "C"
+        "dropset" -> "D"
+        "failure" -> "F"
+        else -> ""
+    }
+
+    fun nextRir(current: String): String {
+        val trimmed = current.trim()
+        val idx = RIR_CYCLE.indexOf(trimmed)
+        return if (idx == -1) "2" else RIR_CYCLE[(idx + 1) % RIR_CYCLE.size]
+    }
+
+    fun nextRestAlertPreset(currentSec: Int): Int {
+        val idx = REST_ALERT_PRESETS.indexOf(currentSec)
+        return if (idx == -1) 120 else REST_ALERT_PRESETS[(idx + 1) % REST_ALERT_PRESETS.size]
+    }
+
+    fun formatDuration(totalSeconds: Long): String {
+        val s = max(0L, totalSeconds)
+        val m = s / 60L
+        val rem = s % 60L
+        return String.format(Locale.US, "%d:%02d", m, rem)
+    }
+
+    fun copyableWeightForSet(
+        sets: List<DraftSetRow>,
+        setIndex: Int,
+        prevSet: ExercisePreviousSet?
+    ): Double? {
+        if (prevSet != null) return null
+        val target = sets.getOrNull(setIndex) ?: return null
+        if (target.weightInput.trim().isNotEmpty()) return null
+        for (i in setIndex - 1 downTo 0) {
+            val w = parseDecimal(sets[i].weightInput)
+            if (w != null && w > 0.0) return w
+        }
+        return null
+    }
+
+    fun completeSetWithAutoFill(
+        row: DraftSetRow,
+        nextCompleted: Boolean,
+        loadMode: String,
+        defaultLoadLabel: String?,
+        copyableWeight: Double?,
+        prevSet: ExercisePreviousSet?,
+        defaultReps: Double?,
+        nowSec: Long,
+        nowMs: Long
+    ): DraftSetRow {
+        val autoWeight = if (nextCompleted && row.weightInput.trim().isEmpty() && copyableWeight != null) {
+            formatKg(copyableWeight)
+        } else if (nextCompleted && row.weightInput.trim().isEmpty() && prevSet != null && prevSet.weightKg > 0.0) {
+            formatKg(prevSet.weightKg)
+        } else {
+            row.weightInput
+        }
+        val autoLabel = if (nextCompleted && loadMode == "options" && row.loadLabel == null) {
+            defaultLoadLabel
+        } else {
+            row.loadLabel
+        }
+        val autoReps = if (nextCompleted && row.repsInput.trim().isEmpty()) {
+            when {
+                prevSet != null && prevSet.reps > 0.0 -> formatReps(prevSet.reps)
+                defaultReps != null && defaultReps > 0.0 -> formatReps(defaultReps)
+                else -> "8"
+            }
+        } else {
+            row.repsInput
+        }
+        return row.copy(
+            isCompleted = nextCompleted,
+            completedAt = if (nextCompleted) nowSec else null,
+            weightInput = autoWeight,
+            loadLabel = autoLabel,
+            repsInput = autoReps,
+            dirtyByUser = true,
+            updatedAtMs = nowMs
+        )
+    }
+
+    fun findAnchorCompletedAt(draft: ActiveWorkoutDraft?): Long? {
+        if (draft == null || !draft.recordItemTimestamps) return null
+        return if (draft.sessionKind == "indoor_climbing") {
+            draft.climbingRoutes
+                .filter { it.isCompleted && (it.completedAt ?: 0L) > 0L }
+                .maxOfOrNull { it.completedAt ?: 0L }
+        } else {
+            draft.blocks
+                .flatMap { it.sets }
+                .filter { it.isCompleted && (it.completedAt ?: 0L) > 0L }
+                .maxOfOrNull { it.completedAt ?: 0L }
+        }
+    }
+
+    fun countDirtyUncheckedSets(draft: ActiveWorkoutDraft): Int {
+        val hasCompleted = draft.blocks.any { b -> b.sets.any { it.isCompleted && parseReps(it.repsInput) > 0.0 } }
+        if (!hasCompleted) return 0
+        var count = 0
+        for (b in draft.blocks) {
+            for (s in b.sets) {
+                if (!s.isCompleted && s.dirtyByUser && parseReps(s.repsInput) > 0.0) {
+                    count++
+                }
+            }
+        }
+        return count
+    }
+
+    fun climbingRoleForColor(plan: DraftClimbingPlan?, colorId: String): String? {
+        if (plan == null) return null
+        return when {
+            plan.projectColors.contains(colorId) -> "Proy."
+            plan.workingColors.contains(colorId) -> "Bloque"
+            plan.warmupColors.contains(colorId) -> "Cal."
+            else -> null
+        }
+    }
+
+    fun formatClimbingRouteTitle(route: DraftClimbingRoute): String {
+        val colorNames = route.colors.mapNotNull { NaturalClimbLevels.BY_ID[it]?.colorEs }
+        val grade = route.manualGradeInput.trim().uppercase()
+        return when {
+            colorNames.isNotEmpty() && grade.isNotEmpty() -> "${colorNames.joinToString("/")} · $grade"
+            grade.isNotEmpty() -> grade
+            colorNames.size == 1 -> {
+                val def = NaturalClimbLevels.BY_ID[route.colors.first()]
+                "${def?.colorEs ?: route.colors.first()} (${def?.gradeRange ?: ""})"
+            }
+            colorNames.isNotEmpty() -> colorNames.joinToString(" / ")
+            else -> "Sin grado"
+        }
+    }
+
+    fun mergeDrafts(server: ActiveWorkoutDraft?, local: ActiveWorkoutDraft?): ActiveWorkoutDraft? {
+        if (local == null) return null
+        if (server == null ||
+            server.clientRequestId.isNullOrBlank() ||
+            local.clientRequestId.isNullOrBlank() ||
+            server.clientRequestId != local.clientRequestId ||
+            server.sessionKind != local.sessionKind
+        ) {
+            return local
+        }
+
+        val deletedList = ((server.deletedItemUids ?: emptyList()) + (local.deletedItemUids ?: emptyList()))
+            .distinct()
+            .takeLast(200)
+        val deletedSet = deletedList.toSet()
+
+        val srvMetaTs = server.metaUpdatedAtMs ?: 0L
+        val locMetaTs = local.metaUpdatedAtMs ?: 0L
+        val metaWinner = if (srvMetaTs > locMetaTs) server else local
+
+        val usedServerBlocks = mutableSetOf<Int>()
+        val mergedBlocks = local.blocks.mapIndexed { idx, locBlock ->
+            val matchIdx = if (idx < server.blocks.size && idx !in usedServerBlocks && server.blocks[idx].exerciseId == locBlock.exerciseId) {
+                idx
+            } else {
+                server.blocks.indexOfFirst { it.exerciseId == locBlock.exerciseId }
+                    .takeIf { it >= 0 && it !in usedServerBlocks } ?: -1
+            }
+            if (matchIdx == -1) {
+                locBlock.copy(sets = locBlock.sets.filterNot { it.uid in deletedSet })
+            } else {
+                usedServerBlocks.add(matchIdx)
+                val srvBlock = server.blocks[matchIdx]
+                val winner = if ((srvBlock.updatedAtMs ?: 0L) > (locBlock.updatedAtMs ?: 0L)) srvBlock else locBlock
+                val loser = if (winner === srvBlock) locBlock else srvBlock
+                val srvSetByUid = srvBlock.sets.filterNot { it.uid in deletedSet }.associateBy { it.uid }
+                val seen = mutableSetOf<String>()
+                val mergedSets = mutableListOf<DraftSetRow>()
+                for (ls in locBlock.sets) {
+                    if (ls.uid in deletedSet) continue
+                    seen.add(ls.uid)
+                    val ss = srvSetByUid[ls.uid]
+                    mergedSets.add(if (ss != null && (ss.updatedAtMs ?: 0L) > (ls.updatedAtMs ?: 0L)) ss else ls)
+                }
+                for (ss in srvBlock.sets) {
+                    if (ss.uid in deletedSet || ss.uid in seen) continue
+                    mergedSets.add(ss)
+                }
+                winner.copy(
+                    routineItemNotes = winner.routineItemNotes ?: loser.routineItemNotes,
+                    blockNote = winner.blockNote ?: loser.blockNote,
+                    suggestedTarget = winner.suggestedTarget ?: loser.suggestedTarget,
+                    sets = mergedSets
+                )
+            }
+        }.toMutableList()
+
+        server.blocks.forEachIndexed { idx, srvBlock ->
+            if (idx !in usedServerBlocks) {
+                val filtered = srvBlock.sets.filterNot { it.uid in deletedSet }
+                if (filtered.isNotEmpty() || srvBlock.sets.isEmpty()) {
+                    mergedBlocks.add(srvBlock.copy(sets = filtered))
+                }
+            }
+        }
+
+        val srvRoutesByUid = server.climbingRoutes.filterNot { it.uid in deletedSet }.associateBy { it.uid }
+        val seenRoutes = mutableSetOf<String>()
+        val mergedRoutes = mutableListOf<DraftClimbingRoute>()
+        for (lr in local.climbingRoutes) {
+            if (lr.uid in deletedSet) continue
+            seenRoutes.add(lr.uid)
+            val sr = srvRoutesByUid[lr.uid]
+            mergedRoutes.add(if (sr != null && (sr.updatedAtMs ?: 0L) > (lr.updatedAtMs ?: 0L)) sr else lr)
+        }
+        for (sr in server.climbingRoutes) {
+            if (sr.uid in deletedSet || sr.uid in seenRoutes) continue
+            mergedRoutes.add(sr)
+        }
+
+        return metaWinner.copy(
+            clientRequestId = local.clientRequestId,
+            sessionKind = local.sessionKind,
+            startedAt = min(server.startedAt, local.startedAt),
+            climbingPlan = local.climbingPlan ?: server.climbingPlan,
+            tacticalBriefing = local.tacticalBriefing ?: server.tacticalBriefing,
+            restAlertSec = metaWinner.restAlertSec ?: server.restAlertSec ?: local.restAlertSec,
+            blocks = mergedBlocks,
+            climbingRoutes = mergedRoutes,
+            deletedItemUids = deletedList.ifEmpty { null },
+            metaUpdatedAtMs = max(srvMetaTs, locMetaTs).takeIf { it > 0L }
+        )
+    }
+
+    fun formatTileSubtitle(draft: ActiveWorkoutDraft?, firstRoutineName: String?): String {
+        if (draft == null) {
+            return if (!firstRoutineName.isNullOrBlank()) firstRoutineName else "Listo para entrenar"
+        }
+        return if (draft.sessionKind == "indoor_climbing") {
+            val done = draft.climbingRoutes.count { it.isCompleted }
+            "$done/${draft.climbingRoutes.size} vías"
+        } else {
+            val done = draft.blocks.sumOf { b -> b.sets.count { it.isCompleted } }
+            val total = draft.blocks.sumOf { it.sets.size }
+            "$done/$total series"
+        }
+    }
+
+    fun formatSetShortSummary(set: DraftSetRow, loadMode: String, loadUnit: String?): String {
+        val reps = parseReps(set.repsInput)
+        val repsText = formatReps(reps)
+        return when (loadMode) {
+            "bodyweight" -> "${repsText}r"
+            "options" -> "${set.loadLabel ?: "—"}×$repsText"
+            "assisted" -> {
+                val w = parseDecimal(set.weightInput) ?: 0.0
+                if (abs(w) < 1e-6) "0×$repsText" else "-${formatKg(w)}×$repsText"
+            }
+            "custom_number" -> {
+                val w = parseDecimal(set.weightInput) ?: 0.0
+                if (w > 0.0) "${formatKg(w)}${if (!loadUnit.isNullOrBlank()) " $loadUnit" else ""}×$repsText" else "${repsText}r"
+            }
+            else -> {
+                val w = parseDecimal(set.weightInput) ?: 0.0
+                "${formatKg(w)}×$repsText"
+            }
+        }
+    }
+}

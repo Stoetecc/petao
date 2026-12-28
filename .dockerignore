@@ -1,0 +1,16 @@
+node_modules
+dist
+data
+coverage
+.git
+.gitignore
+wear
+tests
+docs
+*.db
+*.db-wal
+*.db-shm
+.env
+.env.*
+AGENTS.local.md
+docker-compose.override.yml

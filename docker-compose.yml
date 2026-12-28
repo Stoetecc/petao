@@ -1,0 +1,19 @@
+services:
+  petao:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: petao
+    restart: unless-stopped
+    mem_limit: 512m
+    ports:
+      - "127.0.0.1:4010:4010"
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      PORT: "4010"
+      DATA_DIR: /app/data
+      TZ: ${TZ:-Europe/Madrid}
+    volumes:
+      - ./data:/app/data

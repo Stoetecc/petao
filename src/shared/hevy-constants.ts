@@ -1,0 +1,45 @@
+export const HEVY_CUSTOM_EXERCISE_TYPES = [
+  'weight_reps',
+  'reps_only',
+  'bodyweight_reps',
+  'bodyweight_assisted_reps',
+  'duration',
+  'weight_duration',
+  'distance_duration',
+  'short_distance_weight',
+] as const;
+
+export const HEVY_EQUIPMENT_CATEGORIES = [
+  'none',
+  'barbell',
+  'dumbbell',
+  'kettlebell',
+  'machine',
+  'plate',
+  'resistance_band',
+  'suspension',
+  'other',
+] as const;
+
+export const HEVY_MUSCLE_GROUPS = [
+  'abdominals',
+  'shoulders',
+  'biceps',
+  'triceps',
+  'forearms',
+  'quadriceps',
+  'hamstrings',
+  'calves',
+  'glutes',
+  'abductors',
+  'adductors',
+  'lats',
+  'upper_back',
+  'traps',
+  'lower_back',
+  'chest',
+  'cardio',
+  'neck',
+  'full_body',
+  'other',
+] as const;

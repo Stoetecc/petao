@@ -1,0 +1,8 @@
+# Copiar a docker-compose.override.yml (ignorado por Git) cuando el contenedor
+# necesite resolver servicios locales (p. ej. reverse proxy o ntfy en el mismo host).
+services:
+  petao:
+    extra_hosts:
+      - "ntfy.example.com:host-gateway"
+      - "petao.example.com:host-gateway"
+      - "traza.example.com:host-gateway"

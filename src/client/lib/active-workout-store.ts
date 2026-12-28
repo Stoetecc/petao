@@ -1,0 +1,704 @@
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { normalizeClimbingColors } from '../../shared/climbing.js';
+import { mergeLiveWorkoutDrafts } from '../../shared/live-workout.js';
+import type {
+  CoachPreWorkoutLlmAdviceDTO,
+  CoachReadinessTrafficLight,
+  ExerciseEquipment,
+  LiveWorkoutStateDTO,
+  WorkoutPerceivedDifficulty,
+} from '../../shared/types.js';
+import type {
+  ActiveWorkoutDraft,
+  DraftClimbingPlan,
+  DraftSuggestedTarget,
+  DraftTacticalBriefing,
+} from './active-workout.js';
+import { ApiError, apiFetch, isOfflineOrTransientNetworkError } from './api.js';
+import { makeUid, makeWorkoutRequestId } from './fitness-constants.js';
+
+export const ACTIVE_DRAFT_KEY = 'petao:active-workout-draft:v1';
+
+const VALID_DIFFICULTIES = new Set<string>(['easy', 'just_right', 'hard', 'max_effort']);
+
+export function parseDraftClimbingPlan(raw: unknown): DraftClimbingPlan | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Record<string, unknown>;
+  const action = obj.progressionAction;
+  if (action !== 'push' && action !== 'hold' && action !== 'deload' && action !== 'new') {
+    return null;
+  }
+  if (
+    typeof obj.recommendedMinRoutes !== 'number' ||
+    typeof obj.recommendedMaxRoutes !== 'number' ||
+    typeof obj.recommendedMaxAttempts !== 'number' ||
+    typeof obj.climbingMusclesFreshnessPct !== 'number' ||
+    typeof obj.targetSummary !== 'string' ||
+    typeof obj.guidance !== 'string'
+  ) {
+    return null;
+  }
+  return {
+    progressionAction: action,
+    recommendedMinRoutes: obj.recommendedMinRoutes,
+    recommendedMaxRoutes: obj.recommendedMaxRoutes,
+    warmupColors: normalizeClimbingColors(obj.warmupColors as string[]),
+    workingColors: normalizeClimbingColors(obj.workingColors as string[]),
+    projectColors: normalizeClimbingColors(obj.projectColors as string[]),
+    recommendedMaxAttempts: obj.recommendedMaxAttempts,
+    climbingMusclesFreshnessPct: obj.climbingMusclesFreshnessPct,
+    targetSummary: obj.targetSummary,
+    guidance: obj.guidance,
+  };
+}
+
+export function parseDraftTacticalBriefing(raw: unknown): DraftTacticalBriefing | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Record<string, unknown>;
+  const light = obj.trafficLight;
+  if (light !== 'green' && light !== 'amber' && light !== 'red') return null;
+  if (typeof obj.trafficReason !== 'string') return null;
+  let llmAdvice: CoachPreWorkoutLlmAdviceDTO | null = null;
+  if (obj.llmAdvice && typeof obj.llmAdvice === 'object') {
+    const adv = obj.llmAdvice as Record<string, unknown>;
+    if (typeof adv.headline === 'string' && typeof adv.strategySummary === 'string') {
+      llmAdvice = {
+        headline: adv.headline,
+        strategySummary: adv.strategySummary,
+        warnings: Array.isArray(adv.warnings)
+          ? adv.warnings.filter((w): w is string => typeof w === 'string')
+          : [],
+        adjustments: Array.isArray(adv.adjustments)
+          ? adv.adjustments.filter((a): a is string => typeof a === 'string')
+          : [],
+      };
+    }
+  }
+  return {
+    trafficLight: light as CoachReadinessTrafficLight,
+    trafficReason: obj.trafficReason,
+    llmAdvice,
+  };
+}
+
+function getStorage(): Storage | null {
+  try {
+    return typeof window !== 'undefined' ? window.localStorage : null;
+  } catch {
+    return null;
+  }
+}
+
+export function loadDraft(): ActiveWorkoutDraft | null {
+  const storage = getStorage();
+  if (!storage) return null;
+  try {
+    const raw = storage.getItem(ACTIVE_DRAFT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as ActiveWorkoutDraft;
+    if (!parsed || typeof parsed.name !== 'string' || !Array.isArray(parsed.blocks)) {
+      return null;
+    }
+    const rawDiff = (parsed as { perceivedDifficulty?: unknown }).perceivedDifficulty;
+    const perceivedDifficulty: WorkoutPerceivedDifficulty | null =
+      typeof rawDiff === 'string' && VALID_DIFFICULTIES.has(rawDiff)
+        ? (rawDiff as WorkoutPerceivedDifficulty)
+        : null;
+    const rawDeleted = (parsed as { deletedItemUids?: unknown }).deletedItemUids;
+    const deletedItemUids = Array.isArray(rawDeleted)
+      ? rawDeleted.filter((u): u is string => typeof u === 'string' && u.length > 0).slice(-200)
+      : undefined;
+
+    return {
+      ...parsed,
+      clientRequestId:
+        typeof parsed.clientRequestId === 'string' && parsed.clientRequestId.trim().length >= 8
+          ? parsed.clientRequestId.trim()
+          : makeWorkoutRequestId(),
+      sessionKind: parsed.sessionKind === 'indoor_climbing' ? 'indoor_climbing' : 'strength',
+      editingWorkoutId:
+        typeof parsed.editingWorkoutId === 'number' ? parsed.editingWorkoutId : null,
+      manualDurationInput:
+        typeof parsed.manualDurationInput === 'string' ? parsed.manualDurationInput : '',
+      perceivedDifficulty,
+      alreadySyncedToHevy: Boolean((parsed as { alreadySyncedToHevy?: unknown }).alreadySyncedToHevy),
+      preWorkout: Boolean((parsed as { preWorkout?: unknown }).preWorkout),
+      recordItemTimestamps:
+        typeof (parsed as { recordItemTimestamps?: unknown }).recordItemTimestamps === 'boolean'
+          ? (parsed as { recordItemTimestamps: boolean }).recordItemTimestamps
+          : undefined,
+      restAlertSec:
+        typeof (parsed as { restAlertSec?: unknown }).restAlertSec === 'number' &&
+        Number.isFinite((parsed as { restAlertSec: number }).restAlertSec)
+          ? Math.max(0, Math.min(900, Math.round((parsed as { restAlertSec: number }).restAlertSec)))
+          : undefined,
+      metaUpdatedAtMs:
+        typeof (parsed as { metaUpdatedAtMs?: unknown }).metaUpdatedAtMs === 'number'
+          ? (parsed as { metaUpdatedAtMs: number }).metaUpdatedAtMs
+          : undefined,
+      deletedItemUids: deletedItemUids && deletedItemUids.length > 0 ? deletedItemUids : undefined,
+      blocks: parsed.blocks.map((b) => {
+        const rawTarget = (b as { suggestedTarget?: unknown }).suggestedTarget;
+        const suggestedTarget: DraftSuggestedTarget | null =
+          rawTarget &&
+          typeof rawTarget === 'object' &&
+          typeof (rawTarget as { progressionAction?: unknown }).progressionAction === 'string' &&
+          typeof (rawTarget as { rationale?: unknown }).rationale === 'string'
+            ? {
+                recommendedWeightKg:
+                  typeof (rawTarget as { recommendedWeightKg?: unknown }).recommendedWeightKg ===
+                  'number'
+                    ? (rawTarget as { recommendedWeightKg: number }).recommendedWeightKg
+                    : null,
+                recommendedReps:
+                  typeof (rawTarget as { recommendedReps?: unknown }).recommendedReps === 'number'
+                    ? (rawTarget as { recommendedReps: number }).recommendedReps
+                    : null,
+                recommendedRir:
+                  typeof (rawTarget as { recommendedRir?: unknown }).recommendedRir === 'number'
+                    ? (rawTarget as { recommendedRir: number }).recommendedRir
+                    : null,
+                progressionAction: (rawTarget as DraftSuggestedTarget).progressionAction,
+                rationale: (rawTarget as { rationale: string }).rationale,
+                lastEquipment:
+                  typeof (rawTarget as { lastEquipment?: unknown }).lastEquipment === 'string'
+                    ? (rawTarget as { lastEquipment: ExerciseEquipment }).lastEquipment
+                    : null,
+              }
+            : null;
+        return {
+          exerciseId: b.exerciseId,
+          equipment: (b as { equipment?: ExerciseEquipment | null }).equipment ?? null,
+          targetHint: b.targetHint ?? null,
+          defaultReps:
+            typeof (b as { defaultReps?: unknown }).defaultReps === 'number'
+              ? (b as { defaultReps: number }).defaultReps
+              : null,
+          routineItemNotes:
+            typeof (b as { routineItemNotes?: unknown }).routineItemNotes === 'string'
+              ? (b as { routineItemNotes: string }).routineItemNotes
+              : null,
+          blockNote:
+            typeof (b as { blockNote?: unknown }).blockNote === 'string'
+              ? (b as { blockNote: string }).blockNote
+              : undefined,
+          updatedAtMs:
+            typeof (b as { updatedAtMs?: unknown }).updatedAtMs === 'number'
+              ? (b as { updatedAtMs: number }).updatedAtMs
+              : undefined,
+          suggestedTarget,
+          sets: Array.isArray(b.sets)
+            ? b.sets.map((row) => ({
+                ...row,
+                loadLabel:
+                  typeof (row as { loadLabel?: unknown }).loadLabel === 'string'
+                    ? (row as { loadLabel: string }).loadLabel
+                    : null,
+                completedAt:
+                  typeof (row as { completedAt?: unknown }).completedAt === 'number'
+                    ? (row as { completedAt: number }).completedAt
+                    : null,
+                updatedAtMs:
+                  typeof (row as { updatedAtMs?: unknown }).updatedAtMs === 'number'
+                    ? (row as { updatedAtMs: number }).updatedAtMs
+                    : undefined,
+              }))
+            : [],
+        };
+      }),
+      climbingRoutes: Array.isArray(parsed.climbingRoutes)
+        ? parsed.climbingRoutes.map((r) => ({
+            uid: typeof r.uid === 'string' ? r.uid : makeUid(),
+            colors: normalizeClimbingColors(r.colors),
+            manualGradeInput: typeof r.manualGradeInput === 'string' ? r.manualGradeInput : '',
+            attempts: typeof r.attempts === 'number' && r.attempts >= 1 ? r.attempts : 1,
+            isCompleted: r.isCompleted !== false,
+            completedAt:
+              typeof (r as { completedAt?: unknown }).completedAt === 'number'
+                ? (r as { completedAt: number }).completedAt
+                : null,
+            notes: typeof r.notes === 'string' ? r.notes : '',
+            updatedAtMs:
+              typeof (r as { updatedAtMs?: unknown }).updatedAtMs === 'number'
+                ? (r as { updatedAtMs: number }).updatedAtMs
+                : undefined,
+          }))
+        : [],
+      climbingPlan: parseDraftClimbingPlan((parsed as { climbingPlan?: unknown }).climbingPlan),
+      tacticalBriefing: parseDraftTacticalBriefing(
+        (parsed as { tacticalBriefing?: unknown }).tacticalBriefing
+      ),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function saveDraft(draft: ActiveWorkoutDraft | null): void {
+  const storage = getStorage();
+  if (!storage) return;
+  try {
+    if (!draft) {
+      storage.removeItem(ACTIVE_DRAFT_KEY);
+    } else {
+      storage.setItem(ACTIVE_DRAFT_KEY, JSON.stringify(draft));
+    }
+  } catch {
+    // Ignorar errores de cuota o modo privado
+  }
+}
+
+type DraftListener = () => void;
+
+const listeners = new Set<DraftListener>();
+let initialized = false;
+let currentDraft: ActiveWorkoutDraft | null = null;
+
+// Live sync state (PWA <-> /api/v1/live-workout <-> Wear OS)
+let liveSyncEnabled = false;
+let lastKnownRevision = 0;
+let localMutationEpoch = 0;
+let pushTimerId: number | null = null;
+let pushInFlight = false;
+let pullInFlight = false;
+let pendingForceReplace = false;
+let pendingPushDirty = false;
+
+function ensureInitialized(): void {
+  if (initialized) return;
+  initialized = true;
+  currentDraft = loadDraft();
+}
+
+function notifyListeners(): void {
+  for (const listener of listeners) {
+    listener();
+  }
+}
+
+function stampDraftChanges(
+  prev: ActiveWorkoutDraft | null,
+  next: ActiveWorkoutDraft,
+  nowMs: number
+): { draft: ActiveWorkoutDraft; immediate: boolean; forceReplace: boolean } {
+  const isSameSession =
+    Boolean(prev) &&
+    prev!.editingWorkoutId == null &&
+    next.editingWorkoutId == null &&
+    Boolean(prev!.clientRequestId) &&
+    prev!.clientRequestId === next.clientRequestId &&
+    (prev!.sessionKind ?? 'strength') === (next.sessionKind ?? 'strength');
+
+  if (!isSameSession) {
+    return {
+      draft: {
+        ...next,
+        metaUpdatedAtMs: next.metaUpdatedAtMs ?? nowMs,
+        blocks: next.blocks.map((b) => ({
+          ...b,
+          updatedAtMs: b.updatedAtMs ?? nowMs,
+          sets: b.sets.map((s) => ({ ...s, updatedAtMs: s.updatedAtMs ?? nowMs })),
+        })),
+        climbingRoutes: (next.climbingRoutes ?? []).map((r) => ({
+          ...r,
+          updatedAtMs: r.updatedAtMs ?? nowMs,
+        })),
+      },
+      immediate: true,
+      forceReplace: true,
+    };
+  }
+
+  const prevSetByUid = new Map<string, string>();
+  const prevSetCompletedByUid = new Map<string, boolean>();
+  for (const b of prev!.blocks) {
+    for (const s of b.sets) {
+      prevSetByUid.set(s.uid, JSON.stringify({ ...s, updatedAtMs: undefined }));
+      prevSetCompletedByUid.set(s.uid, s.isCompleted);
+    }
+  }
+  const prevRouteByUid = new Map<string, string>();
+  const prevRouteCompletedByUid = new Map<string, boolean>();
+  for (const r of prev!.climbingRoutes ?? []) {
+    prevRouteByUid.set(r.uid, JSON.stringify({ ...r, updatedAtMs: undefined }));
+    prevRouteCompletedByUid.set(r.uid, r.isCompleted);
+  }
+
+  let immediate = false;
+  const nextSetUids = new Set<string>();
+  const nextBlocks = next.blocks.map((b, bi) => {
+    const prevBlock = prev!.blocks[bi]?.exerciseId === b.exerciseId ? prev!.blocks[bi] : undefined;
+    const blockMetaChanged =
+      !prevBlock ||
+      prevBlock.equipment !== b.equipment ||
+      (prevBlock.blockNote ?? '') !== (b.blockNote ?? '') ||
+      (prevBlock.routineItemNotes ?? null) !== (b.routineItemNotes ?? null);
+
+    const sets = b.sets.map((s) => {
+      nextSetUids.add(s.uid);
+      const serialized = JSON.stringify({ ...s, updatedAtMs: undefined });
+      const changed = prevSetByUid.get(s.uid) !== serialized;
+      if (changed && prevSetCompletedByUid.get(s.uid) !== s.isCompleted) {
+        immediate = true;
+      }
+      return changed ? { ...s, updatedAtMs: nowMs } : s;
+    });
+
+    return {
+      ...b,
+      updatedAtMs: blockMetaChanged ? nowMs : (b.updatedAtMs ?? nowMs),
+      sets,
+    };
+  });
+
+  const nextRouteUids = new Set<string>();
+  const nextRoutes = (next.climbingRoutes ?? []).map((r) => {
+    nextRouteUids.add(r.uid);
+    const serialized = JSON.stringify({ ...r, updatedAtMs: undefined });
+    const changed = prevRouteByUid.get(r.uid) !== serialized;
+    if (changed && (!prevRouteCompletedByUid.has(r.uid) || prevRouteCompletedByUid.get(r.uid) !== r.isCompleted)) {
+      immediate = true;
+    }
+    return changed ? { ...r, updatedAtMs: nowMs } : r;
+  });
+
+  const deletedList = [...(prev!.deletedItemUids ?? []), ...(next.deletedItemUids ?? [])];
+  const deletedSet = new Set(deletedList);
+  for (const uid of prevSetByUid.keys()) {
+    if (!nextSetUids.has(uid) && !deletedSet.has(uid)) {
+      deletedSet.add(uid);
+      deletedList.push(uid);
+      immediate = true;
+    }
+  }
+  for (const uid of prevRouteByUid.keys()) {
+    if (!nextRouteUids.has(uid) && !deletedSet.has(uid)) {
+      deletedSet.add(uid);
+      deletedList.push(uid);
+      immediate = true;
+    }
+  }
+
+  const restAlertChanged = (prev!.restAlertSec ?? null) !== (next.restAlertSec ?? null);
+  if (restAlertChanged) {
+    immediate = true;
+  }
+
+  const metaChanged =
+    prev!.name !== next.name ||
+    prev!.dateIso !== next.dateIso ||
+    prev!.notes !== next.notes ||
+    (prev!.perceivedDifficulty ?? null) !== (next.perceivedDifficulty ?? null) ||
+    prev!.preWorkout !== next.preWorkout ||
+    (prev!.recordItemTimestamps ?? true) !== (next.recordItemTimestamps ?? true) ||
+    (prev!.manualDurationInput ?? '') !== (next.manualDurationInput ?? '') ||
+    restAlertChanged;
+
+  return {
+    draft: {
+      ...next,
+      metaUpdatedAtMs: metaChanged ? nowMs : (next.metaUpdatedAtMs ?? nowMs),
+      deletedItemUids: deletedList.length > 0 ? deletedList.slice(-200) : undefined,
+      blocks: nextBlocks,
+      climbingRoutes: nextRoutes,
+    },
+    immediate,
+    forceReplace: false,
+  };
+}
+
+async function flushLiveSyncPush(): Promise<void> {
+  if (!liveSyncEnabled || pushInFlight || !pendingPushDirty) return;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+  if (currentDraft?.editingWorkoutId != null) {
+    pendingPushDirty = false;
+    return;
+  }
+
+  pushInFlight = true;
+  const forceReplace = pendingForceReplace;
+  pendingForceReplace = false;
+  pendingPushDirty = false;
+  const snapshot = currentDraft;
+  let retryAfterError = false;
+
+  try {
+    const res = await apiFetch<LiveWorkoutStateDTO>('/api/v1/live-workout', {
+      method: 'PUT',
+      body: JSON.stringify({
+        baseRevision: lastKnownRevision,
+        source: 'web',
+        forceReplace,
+        draft: snapshot,
+      }),
+      timeoutMs: 6000,
+    });
+    lastKnownRevision = Math.max(lastKnownRevision, res.revision);
+    if (!pendingPushDirty && res.draft && currentDraft?.editingWorkoutId == null) {
+      if (
+        !currentDraft ||
+        (currentDraft.clientRequestId === res.draft.clientRequestId &&
+          JSON.stringify(currentDraft) !== JSON.stringify(res.draft))
+      ) {
+        currentDraft = res.draft;
+        saveDraft(res.draft);
+        notifyListeners();
+      }
+    }
+  } catch (err) {
+    console.warn('[LiveWorkout] Error sincronizando borrador:', err);
+    if (err instanceof ApiError && err.status === 400) {
+      // Error de validación determinista: no reintentar en bucle infinito silencioso
+      retryAfterError = true;
+    } else if (
+      isOfflineOrTransientNetworkError(err) ||
+      (err instanceof ApiError && err.status >= 500) ||
+      !(err instanceof ApiError)
+    ) {
+      // Offline o fallo transitorio: reintentará en el siguiente evento online/intervalo
+      pendingPushDirty = true;
+      pendingForceReplace = pendingForceReplace || forceReplace;
+      retryAfterError = true;
+    } else {
+      // 401/403/etc.: reintentará en próximo evento o poll cuando se recupere la sesión
+      pendingPushDirty = true;
+      pendingForceReplace = pendingForceReplace || forceReplace;
+      retryAfterError = true;
+    }
+  } finally {
+    pushInFlight = false;
+    if (!retryAfterError && pendingPushDirty && liveSyncEnabled) {
+      scheduleLiveSyncPush(false, pendingForceReplace);
+    }
+  }
+}
+
+function scheduleLiveSyncPush(immediate: boolean, forceReplace: boolean): void {
+  if (!liveSyncEnabled || typeof window === 'undefined') return;
+  pendingPushDirty = true;
+  if (forceReplace) pendingForceReplace = true;
+
+  if (pushTimerId !== null) {
+    window.clearTimeout(pushTimerId);
+    pushTimerId = null;
+  }
+
+  if (immediate) {
+    void flushLiveSyncPush();
+  } else {
+    pushTimerId = window.setTimeout(() => {
+      pushTimerId = null;
+      void flushLiveSyncPush();
+    }, 350);
+  }
+}
+
+export async function pullLiveWorkoutState(): Promise<void> {
+  if (!liveSyncEnabled || pullInFlight || pushInFlight) return;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+  if (currentDraft?.editingWorkoutId != null) return;
+
+  if (pendingPushDirty) {
+    await flushLiveSyncPush();
+    if (pendingPushDirty) return;
+  }
+
+  pullInFlight = true;
+  const prevKnownRevision = lastKnownRevision;
+  const startEpoch = localMutationEpoch;
+  try {
+    const res = await apiFetch<LiveWorkoutStateDTO>(
+      `/api/v1/live-workout?sinceRevision=${lastKnownRevision}`,
+      { timeoutMs: 6000 }
+    );
+    if (res.unchanged) return;
+    lastKnownRevision = Math.max(lastKnownRevision, res.revision);
+
+    // Si el usuario editó o arrancó un push mientras llegaba el pull, no pisar trabajo local
+    if (pushInFlight || pendingPushDirty || localMutationEpoch !== startEpoch) {
+      if (
+        currentDraft &&
+        res.draft &&
+        currentDraft.clientRequestId === res.draft.clientRequestId
+      ) {
+        const merged = mergeLiveWorkoutDrafts(res.draft, currentDraft);
+        currentDraft = merged;
+        saveDraft(merged);
+        notifyListeners();
+      }
+      return;
+    }
+
+    if (res.draft === null) {
+      if (currentDraft !== null && currentDraft.editingWorkoutId == null && res.revision > 0) {
+        const localTsMs = Math.max(
+          currentDraft.metaUpdatedAtMs ?? 0,
+          currentDraft.startedAt * 1000
+        );
+        const serverTsMs = (res.updatedAt ?? 0) * 1000;
+        if (prevKnownRevision === 0 && localTsMs > serverTsMs) {
+          scheduleLiveSyncPush(true, true);
+          return;
+        }
+        currentDraft = null;
+        saveDraft(null);
+        notifyListeners();
+      }
+      return;
+    }
+
+    if (JSON.stringify(currentDraft) !== JSON.stringify(res.draft)) {
+      currentDraft = res.draft;
+      saveDraft(res.draft);
+      notifyListeners();
+    }
+  } catch {
+    // Silencioso en offline o sin cookie válida
+  } finally {
+    pullInFlight = false;
+  }
+}
+
+/**
+ * Activa la sincronización en segundo plano del borrador activo con `/api/v1/live-workout`.
+ * Devuelve la función de limpieza para desmontar listeners e intervalos.
+ */
+export function initLiveWorkoutBackgroundSync(): () => void {
+  if (typeof window === 'undefined') return () => {};
+  ensureInitialized();
+  liveSyncEnabled = true;
+
+  void pullLiveWorkoutState();
+
+  const onVisibility = () => {
+    if (document.visibilityState === 'visible') {
+      void pullLiveWorkoutState();
+    }
+  };
+  const onOnline = () => {
+    void pullLiveWorkoutState();
+  };
+
+  document.addEventListener('visibilitychange', onVisibility);
+  window.addEventListener('online', onOnline);
+  const intervalId = window.setInterval(() => {
+    if (document.visibilityState !== 'visible') return;
+    if (
+      pendingPushDirty ||
+      currentDraft ||
+      window.location.pathname === '/' ||
+      window.location.pathname === '/routines'
+    ) {
+      void pullLiveWorkoutState();
+    }
+  }, 6000);
+
+  return () => {
+    liveSyncEnabled = false;
+    document.removeEventListener('visibilitychange', onVisibility);
+    window.removeEventListener('online', onOnline);
+    window.clearInterval(intervalId);
+    if (pushTimerId !== null) {
+      window.clearTimeout(pushTimerId);
+      pushTimerId = null;
+    }
+  };
+}
+
+export function getActiveWorkoutDraft(): ActiveWorkoutDraft | null {
+  ensureInitialized();
+  return currentDraft;
+}
+
+/**
+ * Actualiza el borrador activo y lo persiste de forma síncrona antes de notificar,
+ * evitando condiciones de carrera al navegar entre rutas justo tras iniciar una sesión.
+ */
+export function setActiveWorkoutDraft(
+  next: ActiveWorkoutDraft | null,
+  options?: { fromRemote?: boolean; forceReplace?: boolean }
+): void {
+  ensureInitialized();
+  const prev = currentDraft;
+
+  if (options?.fromRemote) {
+    currentDraft = next;
+    saveDraft(next);
+    notifyListeners();
+    return;
+  }
+
+  if (next === null) {
+    localMutationEpoch += 1;
+    const shouldSyncClear = prev?.editingWorkoutId == null;
+    currentDraft = null;
+    saveDraft(null);
+    notifyListeners();
+    if (shouldSyncClear) {
+      scheduleLiveSyncPush(true, true);
+    }
+    return;
+  }
+
+  localMutationEpoch += 1;
+  const stamped = stampDraftChanges(prev, next, Date.now());
+  currentDraft = stamped.draft;
+  saveDraft(stamped.draft);
+  notifyListeners();
+
+  if (stamped.draft.editingWorkoutId == null) {
+    scheduleLiveSyncPush(stamped.immediate, Boolean(options?.forceReplace || stamped.forceReplace));
+  }
+}
+
+export function subscribeActiveWorkoutDraft(listener: DraftListener): () => void {
+  ensureInitialized();
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+export function resetActiveWorkoutDraftStoreForTests(): void {
+  initialized = false;
+  currentDraft = null;
+  liveSyncEnabled = false;
+  lastKnownRevision = 0;
+  localMutationEpoch = 0;
+  pushInFlight = false;
+  pullInFlight = false;
+  pendingForceReplace = false;
+  pendingPushDirty = false;
+  if (pushTimerId !== null && typeof window !== 'undefined') {
+    window.clearTimeout(pushTimerId);
+  }
+  pushTimerId = null;
+  listeners.clear();
+}
+
+export function useActiveWorkoutDraft(): [
+  ActiveWorkoutDraft | null,
+  (next: ActiveWorkoutDraft | null) => void,
+] {
+  const draft = useSyncExternalStore(
+    subscribeActiveWorkoutDraft,
+    getActiveWorkoutDraft,
+    () => null
+  );
+  return [draft, setActiveWorkoutDraft];
+}
+
+export function useActiveWorkoutClock(enabled: boolean): number {
+  const [nowSec, setNowSec] = useState<number>(() => Math.floor(Date.now() / 1000));
+
+  useEffect(() => {
+    if (!enabled) return;
+    setNowSec(Math.floor(Date.now() / 1000));
+    const id = window.setInterval(() => {
+      setNowSec(Math.floor(Date.now() / 1000));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [enabled]);
+
+  return nowSec;
+}
