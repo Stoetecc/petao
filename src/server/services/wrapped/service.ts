@@ -32,8 +32,16 @@ import {
 } from './helpers.js';
 import { aggregateAnnualMusic } from './music-aggregator.js';
 
+export class WrappedRerollUnavailableError extends Error {
+  constructor(message = 'El Coach IA (LLM local) no está disponible ahora mismo. Se conserva la ficha anterior.') {
+    super(message);
+    this.name = 'WrappedRerollUnavailableError';
+  }
+}
+
 export class WrappedService {
   private readonly llm: LlmClient;
+  private readonly inFlightByYear = new Map<number, Promise<AnnualWrappedResponseDTO>>();
 
   constructor(
     private readonly sqlite: Database.Database,
@@ -68,8 +76,6 @@ export class WrappedService {
            SELECT CAST(substr(date_iso, 1, 4) AS INTEGER) AS yr FROM body_metrics
            UNION
            SELECT CAST(substr(date_iso, 1, 4) AS INTEGER) AS yr FROM daily_checkins
-           UNION
-           SELECT year AS yr FROM annual_wrapped_snapshots
          )
          WHERE yr BETWEEN 2000 AND 2100
          ORDER BY yr DESC`
@@ -79,8 +85,6 @@ export class WrappedService {
            SELECT CAST(substr(date_iso, 1, 4) AS INTEGER) AS yr FROM body_metrics
            UNION
            SELECT CAST(substr(date_iso, 1, 4) AS INTEGER) AS yr FROM daily_checkins
-           UNION
-           SELECT year AS yr FROM annual_wrapped_snapshots
          )
          WHERE yr BETWEEN 2000 AND 2100
          ORDER BY yr DESC`;
@@ -126,6 +130,7 @@ export class WrappedService {
     year: number,
     options: { force?: boolean; useLlm?: boolean } = {}
   ): Promise<AnnualWrappedResponseDTO> {
+    const healthEnabled = this.settings.getInternal().healthModuleEnabled;
     if (!options.force) {
       const existing = this.sqlite
         .prepare(
@@ -156,8 +161,11 @@ export class WrappedService {
             const versionStale =
               existing.is_preview === 1 &&
               (payload.payloadVersion ?? 1) < WRAPPED_PAYLOAD_VERSION;
+            const healthFlagMismatch =
+              !healthEnabled && (payload.health?.loggedDays ?? 0) > 0;
             if (
               !versionStale &&
+              !healthFlagMismatch &&
               Array.isArray(payload.overview?.monthlyWorkouts) &&
               payload.coach?.characterCard &&
               payload.coach.characterCard.promptVersion === CHARACTER_CARD_PROMPT_VERSION &&
@@ -165,9 +173,8 @@ export class WrappedService {
             ) {
               if (
                 options.useLlm &&
-                existing.is_preview === 0 &&
-                year < currentYear &&
-                payload.coach.characterCard.source === 'deterministic'
+                payload.coach.characterCard.source === 'deterministic' &&
+                (existing.is_preview === 1 || year < currentYear)
               ) {
                 const upgradedCard = await buildCharacterCard(
                   { sqlite: this.sqlite, settings: this.settings, llm: this.llm, timeZone: this.timeZone },
@@ -209,9 +216,24 @@ export class WrappedService {
 
   async generateWrapped(
     year: number,
-    options: { force?: boolean; useLlm?: boolean; isPreviewOverride?: boolean } = {}
+    options: { force?: boolean; useLlm?: boolean; isPreviewOverride?: boolean; nowUnixSec?: number } = {}
   ): Promise<AnnualWrappedResponseDTO> {
-    const now = nowUnix();
+    const existingInFlight = this.inFlightByYear.get(year);
+    if (existingInFlight) return existingInFlight;
+    const task = this.generateWrappedInternal(year, options).finally(() => {
+      if (this.inFlightByYear.get(year) === task) {
+        this.inFlightByYear.delete(year);
+      }
+    });
+    this.inFlightByYear.set(year, task);
+    return task;
+  }
+
+  private async generateWrappedInternal(
+    year: number,
+    options: { force?: boolean; useLlm?: boolean; isPreviewOverride?: boolean; nowUnixSec?: number } = {}
+  ): Promise<AnnualWrappedResponseDTO> {
+    const now = options.nowUnixSec ?? nowUnix();
     const currentYear = getYearInTz(now, this.timeZone);
     const isPreview =
       options.isPreviewOverride !== undefined ? options.isPreviewOverride : year >= currentYear;
@@ -527,6 +549,9 @@ export class WrappedService {
       payload,
       { useLlm: true, temperature: 0.9 }
     );
+    if (card.source !== 'llm') {
+      throw new WrappedRerollUnavailableError();
+    }
     payload.coach.characterCard = card;
     payload.coach.archetypeTitle = card.title;
     payload.coach.narrative.archetypeTitle = card.title;
@@ -610,6 +635,7 @@ export class WrappedService {
       }
     }
 
+    const nowSec = Math.floor(now.getTime() / 1000);
     const wrapped =
       existing && existing.is_preview === 0
         ? await this.getOrGenerateWrapped(targetYear, { useLlm: false })
@@ -617,6 +643,7 @@ export class WrappedService {
             force: true,
             useLlm: true,
             isPreviewOverride: false,
+            nowUnixSec: nowSec,
           });
 
     let notified = false;
@@ -631,10 +658,9 @@ export class WrappedService {
           priority: 3,
           ...(clickUrl ? { clickUrl, actionLabel: `Ver Wrapped ${targetYear}` } : {}),
         });
-        const ts = nowUnix();
         this.sqlite
           .prepare('UPDATE annual_wrapped_snapshots SET notified_at = ?, updated_at = ? WHERE year = ?')
-          .run(ts, ts, targetYear);
+          .run(nowSec, nowSec, targetYear);
         notified = true;
       } catch (err) {
         console.warn(

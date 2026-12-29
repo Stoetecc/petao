@@ -117,8 +117,8 @@ export function ActiveClimbingWorkoutPanel({
   return (
     <section className="rounded-2xl bg-zinc-900/90 border border-amber-500/40 px-3 pb-4 pt-0 sm:p-5 sm:pt-0 space-y-3.5 shadow-lg shadow-amber-950/10">
       {/* Sticky climbing status, rest timer & quick save bar */}
-      <div className="sticky top-12 md:top-0 z-20 -mx-3 px-3 py-2 sm:-mx-5 sm:px-5 sm:py-2.5 rounded-t-2xl bg-zinc-950/95 backdrop-blur-md border-b border-amber-500/30 space-y-2">
-        <div className="flex items-center justify-between gap-2">
+      <div className="sticky top-[calc(3rem+env(safe-area-inset-top))] md:top-0 z-20 -mx-3 px-3 py-2 sm:-mx-5 sm:px-5 sm:py-2.5 rounded-t-2xl bg-zinc-950/95 backdrop-blur-md border-b border-amber-500/30 space-y-2">
+        <div className="flex items-center justify-between gap-2 min-w-0">
           <div className="flex items-center gap-2 min-w-0">
             <span className="inline-flex items-center gap-1.5 text-xs font-mono px-2 py-1 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/30 tabular-nums shrink-0">
               <Mountain className="w-3.5 h-3.5 text-amber-400" />
@@ -131,7 +131,7 @@ export function ActiveClimbingWorkoutPanel({
                 />
               )}
             </span>
-            {cadenceEnabled && cadence.anchorCompletedAt !== null && (
+            {cadenceEnabled && draft.editingWorkoutId != null && cadence.anchorCompletedAt !== null && (
               <InterSetCadenceTimer
                 anchorCompletedAt={cadence.anchorCompletedAt}
                 itemLabel={t('workout.routeOne')}
@@ -541,7 +541,8 @@ export function ActiveClimbingWorkoutPanel({
                         onChangeDraft({ ...draft, climbingRoutes: next });
                       }}
                       title={t('workout.climbing.duplicateTitle')}
-                      className="h-7 px-2 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-[11px] text-zinc-300 inline-flex items-center gap-1 cursor-pointer"
+                      aria-label={`${t('workout.climbing.duplicateTitle')} (#${rIdx + 1})`}
+                      className="min-h-9 px-2.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-[11px] text-zinc-300 inline-flex items-center gap-1 cursor-pointer"
                     >
                       <Copy className="w-3 h-3" />
                       <span>+1</span>

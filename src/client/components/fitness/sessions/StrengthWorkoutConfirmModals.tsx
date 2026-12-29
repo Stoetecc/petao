@@ -26,6 +26,8 @@ export function StrengthWorkoutConfirmModals({
         open={pendingDeleteBlockIdx !== null}
         onClose={onCancelDeleteBlock}
         ariaLabel={t('workout.strength.confirmRemoveBlockAria')}
+        dialogClassName="max-w-md"
+        panelClassName="w-full rounded-2xl bg-zinc-950 border border-zinc-800 shadow-2xl overflow-hidden max-h-[90dvh] overflow-y-auto"
       >
         <div className="p-5 space-y-4">
           <h3 className="text-sm font-semibold text-zinc-100">
@@ -57,6 +59,8 @@ export function StrengthWorkoutConfirmModals({
         open={pendingUncheckedSave > 0}
         onClose={onCancelUncheckedSave}
         ariaLabel={t('workout.strength.uncheckedModalAria')}
+        dialogClassName="max-w-md"
+        panelClassName="w-full rounded-2xl bg-zinc-950 border border-zinc-800 shadow-2xl overflow-hidden max-h-[90dvh] overflow-y-auto"
       >
         <div className="p-5 space-y-4">
           <h3 className="text-sm font-semibold text-zinc-100">

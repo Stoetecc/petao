@@ -104,6 +104,7 @@ export interface HealthLogRow {
   hrv_ms: number | null;
   respiratory_rate_brpm: number | null;
   skin_temp_deviation_c: number | null;
+  spo2_avg_pct?: number | null;
 }
 
 export interface WeightRow {

@@ -2,7 +2,7 @@ import type {
   CoachCardioPeriodSummaryDTO,
   WorkoutHrZonesDTO,
 } from '../../../shared/types.js';
-import { DEFAULT_TIME_ZONE, getWeekdayMondayFirstInTz, shiftDateIso } from '../../utils/time.js';
+import { DEFAULT_TIME_ZONE, shiftDateIso } from '../../utils/time.js';
 import {
   classifyCardioSubtype,
   computeAerobicEfficiencyMetersPerBeat,
@@ -23,9 +23,10 @@ function isCardioSummaryWorkout(w: ComputedWorkoutSummary): boolean {
   return w.activityKind === 'walking' || w.activityKind === 'other';
 }
 
-function getMondayWeekStartIso(dateIso: string, timeZone: string): string {
-  const epochMidday = Math.floor(Date.parse(`${dateIso}T12:00:00Z`) / 1000);
-  const weekday = getWeekdayMondayFirstInTz(epochMidday, timeZone);
+function getMondayWeekStartIso(dateIso: string, _timeZone?: string): string {
+  const [y, m, d] = dateIso.split('-').map(Number);
+  const dt = new Date(Date.UTC(y!, m! - 1, d!, 12, 0, 0));
+  const weekday = (dt.getUTCDay() + 6) % 7;
   return shiftDateIso(dateIso, -weekday);
 }
 

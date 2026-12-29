@@ -44,6 +44,7 @@ export interface RawRoutineItemRow {
   muscle_group: MuscleGroup;
   secondary_muscles_json: string | null;
   load_mode: ExerciseLoadMode;
+  equipment?: ExerciseEquipment | null;
   target_sets: number;
   target_reps_min: number;
   target_reps_max: number | null;
@@ -139,8 +140,8 @@ export function computeMuscleFreshness(params: {
       if (hoursSince <= 168) {
         const sessionFatigue =
           directSets > 0
-            ? Math.min(70, Math.min(70, 34 + directSets * 12) + Math.round(secondarySets * 6))
-            : Math.min(32, Math.round(secondarySets * 14));
+            ? Math.min(70, Math.min(70, 24 + directSets * 11) + Math.round(secondarySets * 5))
+            : Math.min(32, Math.round(secondarySets * 12));
         acuteFatigueByMuscle.set(
           mg,
           (acuteFatigueByMuscle.get(mg) ?? 0) + sessionFatigue * decay
@@ -164,8 +165,7 @@ export function computeMuscleFreshness(params: {
 
     const volumePenalty = Math.min(25, Math.round(sets7d * 1.1));
     const climbingOverlap = climbingRecent.has(mg);
-    const climbingPenalty = climbingOverlap ? 18 : 0;
-    const freshnessPct = Math.max(5, Math.min(100, baseFreshness - volumePenalty - climbingPenalty));
+    const freshnessPct = Math.max(5, Math.min(100, baseFreshness - volumePenalty));
 
     const status: CoachMuscleFreshnessDTO['status'] =
       freshnessPct >= 75 ? 'fresh' : freshnessPct >= 45 ? 'recovering' : 'fatigued';
@@ -200,12 +200,15 @@ export function evaluateTrafficLight(params: {
   energyScore?: number | null;
   stressScore?: number | null;
   discomfortAlerts?: CoachPreWorkoutDiscomfortAlertDTO[];
-}): { light: CoachReadinessTrafficLight; reason: string } {
+}): { light: CoachReadinessTrafficLight; reason: string; systemicRed: boolean } {
   const redReasons: string[] = [];
+  const systemicRedReasons: string[] = [];
   const amberReasons: string[] = [];
 
   if (params.hasIllness) {
-    redReasons.push('Etiqueta "Enfermo" registrada');
+    const msg = 'Etiqueta "Enfermo" registrada';
+    redReasons.push(msg);
+    systemicRedReasons.push(msg);
   }
 
   const rrAlert = params.respiratoryRateZ != null && params.respiratoryRateZ >= 2;
@@ -217,14 +220,20 @@ export function evaluateTrafficLight(params: {
     params.spo2AvgPct < 94 &&
     (params.spo2Z == null || params.spo2Z <= -2);
   if (rrAlert) {
-    redReasons.push(`Frec. respiratoria alterada (z=+${params.respiratoryRateZ!.toFixed(1)})`);
+    const msg = `Frec. respiratoria alterada (z=+${params.respiratoryRateZ!.toFixed(1)})`;
+    redReasons.push(msg);
+    systemicRedReasons.push(msg);
   }
   if (tempAlert) {
     const t = params.skinTempDeviationC!;
-    redReasons.push(`Temp. cutánea alterada (${t > 0 ? `+${t.toFixed(2)}` : t.toFixed(2)} °C)`);
+    const msg = `Temp. cutánea alterada (${t > 0 ? `+${t.toFixed(2)}` : t.toFixed(2)} °C)`;
+    redReasons.push(msg);
+    systemicRedReasons.push(msg);
   }
   if (spo2Alert) {
-    redReasons.push(`SpO₂ nocturna baja (${params.spo2AvgPct!.toFixed(1)}%)`);
+    const msg = `SpO₂ nocturna baja (${params.spo2AvgPct!.toFixed(1)}%)`;
+    redReasons.push(msg);
+    systemicRedReasons.push(msg);
   }
 
   if (!rrAlert && params.respiratoryRateZ != null && params.respiratoryRateZ >= 1.2) {
@@ -277,13 +286,17 @@ export function evaluateTrafficLight(params: {
   }
 
   if (params.hrvZ != null && params.hrvZ <= -1.5) {
-    redReasons.push(`HRV muy deprimida (z=${params.hrvZ.toFixed(1)})`);
+    const msg = `HRV muy deprimida (z=${params.hrvZ.toFixed(1)})`;
+    redReasons.push(msg);
+    systemicRedReasons.push(msg);
   } else if (params.hrvZ != null && params.hrvZ <= -0.8) {
     amberReasons.push(`HRV algo baja (z=${params.hrvZ.toFixed(1)})`);
   }
 
   if (params.acwr != null && params.acwr >= 1.5) {
-    redReasons.push(`ACWR elevado (${params.acwr.toFixed(2)})`);
+    const msg = `ACWR elevado (${params.acwr.toFixed(2)})`;
+    redReasons.push(msg);
+    systemicRedReasons.push(msg);
   } else if (params.acwr != null && params.acwr >= 1.3) {
     amberReasons.push(`ACWR exigente (${params.acwr.toFixed(2)})`);
   }
@@ -293,9 +306,9 @@ export function evaluateTrafficLight(params: {
   const amberSleepCutoff = Math.max(150, sleepGoalMin - 60);
 
   if (params.restingHrZ != null && params.restingHrZ >= 1.5 && params.sleepMinutes != null && params.sleepMinutes < redSleepCutoff) {
-    redReasons.push(
-      `FC reposo elevada (z=+${params.restingHrZ.toFixed(1)}) y sueño corto (${(params.sleepMinutes / 60).toFixed(1)} h)`
-    );
+    const msg = `FC reposo elevada (z=+${params.restingHrZ.toFixed(1)}) y sueño corto (${(params.sleepMinutes / 60).toFixed(1)} h)`;
+    redReasons.push(msg);
+    systemicRedReasons.push(msg);
   } else {
     if (params.restingHrZ != null && params.restingHrZ >= 1.2) {
       amberReasons.push(`FC reposo por encima de tu media (z=+${params.restingHrZ.toFixed(1)})`);
@@ -313,12 +326,14 @@ export function evaluateTrafficLight(params: {
     return {
       light: 'red',
       reason: `Alerta roja: ${redReasons.join(' · ')}. Prioriza descarga, técnica o movilidad.`,
+      systemicRed: systemicRedReasons.length > 0,
     };
   }
   if (amberReasons.length > 0) {
     return {
       light: 'amber',
       reason: `Precaución: ${amberReasons.join(' · ')}. Mantén cargas controladas (RIR 2+).`,
+      systemicRed: false,
     };
   }
   const hasBiometrics =
@@ -328,6 +343,7 @@ export function evaluateTrafficLight(params: {
     reason: hasBiometrics
       ? 'Recuperación óptima: HRV, FC de reposo y carga aguda en rango verde para buscar progresión.'
       : 'Carga aguda y recuperación subjetiva en rango verde para buscar progresión.',
+    systemicRed: false,
   };
 }
 
@@ -336,25 +352,23 @@ export function buildExerciseTargetsForRoutine(params: {
   workouts: WorkoutLogRow[];
   todayIso?: string;
   trafficLight: CoachReadinessTrafficLight;
+  systemicRed?: boolean;
   freshnessByMuscle: Map<string, CoachMuscleFreshnessDTO>;
   discomfortByMuscle?: Map<MuscleGroup, { severity: DiscomfortSeverity; labels: string[] }>;
 }): CoachExerciseTargetDTO[] {
-  const latestByExercise = new Map<
-    number,
-    {
-      dateIso: string;
-      bestWeightKg: number;
-      bestReps: number;
-      e1RmKg: number | null;
-      avgRir: number | null;
-      repDropPct: number | null;
-      lastEquipment: ExerciseEquipment | null;
-      lastPerceivedDifficulty: WorkoutPerceivedDifficulty | null;
-      recentDifficulties: WorkoutPerceivedDifficulty[];
-    }
-  >();
+  interface LatestExerciseSnapshot {
+    dateIso: string;
+    bestWeightKg: number;
+    bestReps: number;
+    e1RmKg: number | null;
+    avgRir: number | null;
+    repDropPct: number | null;
+    lastEquipment: ExerciseEquipment | null;
+  }
+  const latestByExerciseAndEquip = new Map<string, LatestExerciseSnapshot>();
+  const latestByExercise = new Map<number, LatestExerciseSnapshot>();
 
-  // Track last 2 difficulties per exercise (within 21 days of todayIso)
+  // Track last 2 difficulties per exercise (within 21 days of todayIso), 1 entry max per workout
   const recentDifficultiesByExercise = new Map<number, WorkoutPerceivedDifficulty[]>();
   const cutoff21 = params.todayIso ? shiftDateIso(params.todayIso, -21) : null;
 
@@ -363,30 +377,43 @@ export function buildExerciseTargetsForRoutine(params: {
     const w = params.workouts[i]!;
     if (params.todayIso && w.dateIso > params.todayIso) continue;
     if (w.source !== 'manual') continue;
-    const effByEx = new Map<number, WorkoutSetRow[]>();
+    const effByExAndEquip = new Map<string, WorkoutSetRow[]>();
+    const seenDifficultyInWorkout = new Set<number>();
     for (const s of w.sets) {
       if (!s.isCompleted || s.setType === 'warmup') continue;
-      if (w.perceivedDifficulty && (!cutoff21 || w.dateIso >= cutoff21)) {
+      if (
+        w.perceivedDifficulty &&
+        (!cutoff21 || w.dateIso >= cutoff21) &&
+        !seenDifficultyInWorkout.has(s.exerciseId)
+      ) {
+        seenDifficultyInWorkout.add(s.exerciseId);
         const diffArr = recentDifficultiesByExercise.get(s.exerciseId) ?? [];
-        if (diffArr.length < 2 && !effByEx.has(s.exerciseId)) {
+        if (diffArr.length < 2) {
           diffArr.push(w.perceivedDifficulty);
           recentDifficultiesByExercise.set(s.exerciseId, diffArr);
         }
       }
-      if (latestByExercise.has(s.exerciseId)) continue;
-      const arr = effByEx.get(s.exerciseId);
+      const key = `${s.exerciseId}::${s.equipment ?? ''}`;
+      if (latestByExerciseAndEquip.has(key)) continue;
+      const arr = effByExAndEquip.get(key);
       if (arr) arr.push(s);
-      else effByEx.set(s.exerciseId, [s]);
+      else effByExAndEquip.set(key, [s]);
     }
-    for (const [exerciseId, sets] of effByEx.entries()) {
+    for (const [key, sets] of effByExAndEquip.entries()) {
       const firstSet = sets[0]!;
-      const isAssisted = firstSet.loadMode === 'assisted';
+      const loadMode = firstSet.loadMode;
+      const isAssisted = loadMode === 'assisted';
+      const isWeight = loadMode === 'weight';
       const setScore = (s: WorkoutSetRow) =>
         isAssisted
           ? computeAssistedPerformanceScore(s.weightKg, s.reps)
-          : s.weightKg > 0 && s.reps > 0
-            ? computeEstimated1Rm(s.weightKg, s.reps)
-            : 0;
+          : isWeight
+            ? s.weightKg > 0 && s.reps > 0
+              ? computeEstimated1Rm(s.weightKg, s.reps)
+              : 0
+            : loadMode === 'custom_number'
+              ? s.weightKg
+              : s.reps;
 
       let bestSet = firstSet;
       let bestScore = setScore(bestSet);
@@ -405,25 +432,41 @@ export function buildExerciseTargetsForRoutine(params: {
       const rirVals = sets.map((s) => s.rir).filter((r): r is number => r != null && Number.isFinite(r));
       const avgRir = rirVals.length > 0 ? rirVals.reduce((a, b) => a + b, 0) / rirVals.length : null;
       const fatigue = computeIntraSetFatigue(sets);
-      const recentDiffs = recentDifficultiesByExercise.get(exerciseId) ?? [];
-      latestByExercise.set(exerciseId, {
+      const snapshot: LatestExerciseSnapshot = {
         dateIso: w.dateIso,
         bestWeightKg: bestSet.weightKg,
         bestReps: bestSet.reps,
-        e1RmKg: !isAssisted && bestScore > 0 ? round1(bestScore) : null,
+        e1RmKg: isWeight && bestScore > 0 ? round1(bestScore) : null,
         avgRir: avgRir != null ? round1(avgRir) : null,
         repDropPct: fatigue.repDropPct,
         lastEquipment: bestSet.equipment ?? null,
-        lastPerceivedDifficulty: recentDiffs[0] ?? null,
-        recentDifficulties: recentDiffs,
-      });
+      };
+      latestByExerciseAndEquip.set(key, snapshot);
+      if (!latestByExercise.has(firstSet.exerciseId)) {
+        latestByExercise.set(firstSet.exerciseId, snapshot);
+      }
     }
   }
 
+  const isSystemicRed = params.systemicRed ?? params.trafficLight === 'red';
+
   return params.routineItems.map((it) => {
-    const prev = latestByExercise.get(it.exercise_id);
+    const equipKey = `${it.exercise_id}::${it.equipment ?? ''}`;
+    const prevBase =
+      latestByExerciseAndEquip.get(equipKey) ?? latestByExercise.get(it.exercise_id);
+    const recentDiffs = recentDifficultiesByExercise.get(it.exercise_id) ?? [];
+    const prev = prevBase
+      ? {
+          ...prevBase,
+          lastPerceivedDifficulty: recentDiffs[0] ?? null,
+          recentDifficulties: recentDiffs,
+        }
+      : undefined;
     const freshness = params.freshnessByMuscle.get(it.muscle_group);
-    const isAssisted = it.load_mode === 'assisted';
+    const loadMode = it.load_mode;
+    const isAssisted = loadMode === 'assisted';
+    const isCustomNumber = loadMode === 'custom_number';
+    const isOptionsOrBodyweight = loadMode === 'options' || loadMode === 'bodyweight';
 
     let secondaryMuscles: MuscleGroup[] = [];
     try {
@@ -474,7 +517,7 @@ export function buildExerciseTargetsForRoutine(params: {
     const severeDiscomfort = discomfortSeverity === 3;
     const moderateDiscomfort = discomfortSeverity === 2;
 
-    if (params.trafficLight === 'red' || muscleFatigued || severeDiscomfort) {
+    if (isSystemicRed || muscleFatigued || severeDiscomfort) {
       if (isAssisted) {
         const deloadAssist = round2(Math.max(0, prev.bestWeightKg) + 5);
         return {
@@ -492,12 +535,34 @@ export function buildExerciseTargetsForRoutine(params: {
           progressionAction: 'deload',
           rationale: severeDiscomfort
             ? `Molestia alta en ${discomfortLabelStr}: descarga preventiva (+5 kg de ayuda).`
-            : params.trafficLight === 'red'
+            : isSystemicRed
               ? 'Descarga preventiva por semáforo rojo (+5 kg de ayuda para descargar).'
               : `${freshness?.label ?? it.muscle_group} aún fatigado (${freshness?.freshnessPct ?? 0}%): descarga controlada (+5 kg de ayuda).`,
         };
       }
-      if (prev.bestWeightKg <= 0) {
+      if (isCustomNumber) {
+        const deloadLevel = prev.bestWeightKg > 1 ? Math.max(1, Math.floor(prev.bestWeightKg - 1)) : prev.bestWeightKg;
+        return {
+          exerciseId: it.exercise_id,
+          exerciseName: it.exercise_name,
+          muscleGroup: it.muscle_group,
+          lastDateIso: prev.dateIso,
+          lastWeightKg: prev.bestWeightKg,
+          lastReps: prev.bestReps,
+          lastEstimated1RmKg: null,
+          lastEquipment: prev.lastEquipment,
+          recommendedWeightKg: deloadLevel > 0 ? deloadLevel : null,
+          recommendedReps: Math.max(1, Math.round(nextFullRep * 0.85)),
+          recommendedRir: 3,
+          progressionAction: 'deload',
+          rationale: severeDiscomfort
+            ? `Molestia alta en ${discomfortLabelStr}: descarga preventiva bajando intensidad.`
+            : isSystemicRed
+              ? 'Descarga preventiva por semáforo rojo: reduce nivel/repeticiones con margen RIR 3.'
+              : `${freshness?.label ?? it.muscle_group} aún fatigado (${freshness?.freshnessPct ?? 0}%): descarga controlada.`,
+        };
+      }
+      if (isOptionsOrBodyweight || prev.bestWeightKg <= 0) {
         const deloadReps = Math.max(1, Math.round(nextFullRep * 0.85));
         return {
           exerciseId: it.exercise_id,
@@ -514,12 +579,14 @@ export function buildExerciseTargetsForRoutine(params: {
           progressionAction: 'deload',
           rationale: severeDiscomfort
             ? `Molestia alta en ${discomfortLabelStr}: descarga preventiva (-15% reps con margen RIR 3).`
-            : params.trafficLight === 'red'
+            : isSystemicRed
               ? 'Descarga preventiva por semáforo rojo (-15% reps con margen RIR 3).'
               : `${freshness?.label ?? it.muscle_group} aún fatigado (${freshness?.freshnessPct ?? 0}%): descarga controlada (-15% reps).`,
         };
       }
-      const deloadWeight = roundToIncrement(prev.bestWeightKg * 0.9, 1.25);
+      const rawDeload = roundToIncrement(prev.bestWeightKg * 0.9, 1.25);
+      const deloadWeight =
+        rawDeload >= prev.bestWeightKg ? Math.max(0, round2(prev.bestWeightKg - 1.25)) : rawDeload;
       return {
         exerciseId: it.exercise_id,
         exerciseName: it.exercise_name,
@@ -535,7 +602,7 @@ export function buildExerciseTargetsForRoutine(params: {
         progressionAction: 'deload',
         rationale: severeDiscomfort
           ? `Molestia alta en ${discomfortLabelStr}: descarga preventiva (-10% carga).`
-          : params.trafficLight === 'red'
+          : isSystemicRed
             ? 'Descarga preventiva por semáforo rojo (-10% carga).'
             : `${freshness?.label ?? it.muscle_group} aún fatigado (${freshness?.freshnessPct ?? 0}%): descarga controlada.`,
       };
@@ -578,7 +645,25 @@ export function buildExerciseTargetsForRoutine(params: {
               : `Techo de ${repsCeiling} reps alcanzado con baja fatiga: quita -${step} kg de ayuda.`,
         };
       }
-      if (!isAssisted && prev.bestWeightKg > 0 && completedReps >= repsCeiling) {
+      if (isCustomNumber && prev.bestWeightKg > 0 && completedReps >= repsCeiling) {
+        const nextLevel = Math.round(prev.bestWeightKg) + 1;
+        return {
+          exerciseId: it.exercise_id,
+          exerciseName: it.exercise_name,
+          muscleGroup: it.muscle_group,
+          lastDateIso: prev.dateIso,
+          lastWeightKg: prev.bestWeightKg,
+          lastReps: prev.bestReps,
+          lastEstimated1RmKg: null,
+          lastEquipment: prev.lastEquipment,
+          recommendedWeightKg: nextLevel,
+          recommendedReps: it.target_reps_min,
+          recommendedRir: 2,
+          progressionAction: 'push',
+          rationale: `Techo de ${repsCeiling} reps alcanzado con baja fatiga: sube +1 nivel/unidad.`,
+        };
+      }
+      if (loadMode === 'weight' && prev.bestWeightKg > 0 && completedReps >= repsCeiling) {
         const step = prev.bestWeightKg >= 40 ? 2.5 : 1.25;
         const nextWeight = round2(prev.bestWeightKg + step);
         return {

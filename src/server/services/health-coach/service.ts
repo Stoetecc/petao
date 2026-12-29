@@ -102,8 +102,8 @@ import type { CoachModelsConfig } from './strategies.js';
 export class HealthCoachService {
   private readonly llm: LlmClient;
   private isRunningDue = false;
+  private runningDueMutex: Promise<void> = Promise.resolve();
   private activeGenerations = 0;
-  private generationTail: Promise<void> = Promise.resolve();
   private readonly liveHub = new CoachLiveStreamHub();
   private readonly repoDeps: CoachRunsRepoDeps;
   private readonly executorDeps: CoachRunExecutorDeps;
@@ -151,11 +151,18 @@ export class HealthCoachService {
       ntfy: this.ntfy,
       isBusy: () => this.isRunningDue || this.activeGenerations > 0,
       withRunningDueLock: async <T>(fn: () => Promise<T>): Promise<T> => {
+        const prev = this.runningDueMutex;
+        let release!: () => void;
+        this.runningDueMutex = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        await prev;
         this.isRunningDue = true;
         try {
           return await fn();
         } finally {
           this.isRunningDue = false;
+          release();
         }
       },
       generate: (period, rawRangeStart, opts) => this.generate(period, rawRangeStart, opts),

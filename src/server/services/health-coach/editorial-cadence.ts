@@ -49,13 +49,16 @@ const TOPIC_LABELS: Record<CoachEditorialTopicId, string> = {
 
 const TOPIC_KEYWORD_PATTERNS: Record<CoachEditorialTopicId, RegExp> = {
   sleep_schedule_debt:
-    /\b(sue[ñn]o|horario|circadian|acostar|deuda|d[eé]ficit de descanso|descanso nocturno|madrug|trasnoch)\b/i,
-  autonomic_fatigue: /\b(hrv|vfc|fc\s*(?:en\s*)?reposo|fatiga auton[oó]mica|recuperaci[oó]n auton[oó]mica)\b/i,
+    /\b(sue[ñn]o|horario|circadian|acostar|deuda|d[eé]ficit de descanso|descanso nocturno|madrug|trasnoch|sleep|bedtime|debt|rest deficit|late night)\b/i,
+  autonomic_fatigue:
+    /\b(hrv|vfc|fc\s*(?:en\s*)?reposo|fatiga auton[oó]mica|recuperaci[oó]n auton[oó]mica|resting\s*hr|rhr|autonomic fatigue|autonomic recovery)\b/i,
   training_plateau_volume:
-    /\b(estancamiento|estancad|retroceso|antagonistas|subgrupos|desequilibrio muscular|volumen muscular)\b/i,
-  load_acwr: /\b(acwr|sobrecarga|pico de carga|descarga|carga aguda)\b/i,
-  body_weight_trend: /\b(peso ema|ritmo de peso|composici[oó]n corporal|porcentaje de grasa|cintura)\b/i,
-  discomfort_ache: /\b(molestia|dolor|sobrecarga articular|hombro|codo|mu[ñn]eca|lumbar|rodilla)\b/i,
+    /\b(estancamiento|estancad|retroceso|antagonistas|subgrupos|desequilibrio muscular|volumen muscular|plateau|stalled|regression|antagonists|subgroups|muscle volume)\b/i,
+  load_acwr: /\b(acwr|sobrecarga|pico de carga|descarga|carga aguda|overload|load spike|deload|acute load)\b/i,
+  body_weight_trend:
+    /\b(peso ema|ritmo de peso|composici[oó]n corporal|porcentaje de grasa|cintura|ema weight|weight trend|body composition|body fat|waist)\b/i,
+  discomfort_ache:
+    /\b(molestia|dolor|sobrecarga articular|hombro|codo|mu[ñn]eca|lumbar|rodilla|discomfort|pain|soreness|shoulder|elbow|wrist|lower back|knee)\b/i,
 };
 
 const FOCUS_DOMAIN_DIRECTIVES: Record<CoachEditorialFocusDomain, string> = {
@@ -139,7 +142,7 @@ export function classifyReportTopics(output: CoachOutputDTO): {
   headlineDomain: CoachEditorialFocusDomain;
 } {
   const headlineTopics = new Set<CoachEditorialTopicId>(extractTopicsFromText(output.titular));
-  const alertTopics = new Set<CoachEditorialTopicId>(headlineTopics);
+  const alertTopics = new Set<CoachEditorialTopicId>();
 
   for (const alert of output.alertas ?? []) {
     for (const t of extractTopicsFromEvidenceRefs(alert.evidenceRefs)) {
@@ -158,22 +161,22 @@ export function classifyReportTopics(output: CoachOutputDTO): {
   let headlineDomain: CoachEditorialFocusDomain = 'synergies';
   const titleLower = output.titular.toLowerCase();
   if (
-    /\b(sue[ñn]o|horario|circadian|deuda|descanso nocturno|acostar|despertar)\b/i.test(titleLower)
+    /\b(sue[ñn]o|horario|circadian|deuda|descanso nocturno|acostar|despertar|sleep|bedtime|wake|night rest|debt)\b/i.test(titleLower)
   ) {
     headlineDomain = 'sleep_recovery';
   } else if (
-    /\b(entreno|entrenamiento|fuerza|escalada|roc[oó]dromo|bloque|v[ií]as|series|pr|r[eé]cord|cardio|ruta|volumen|press|dominad|sentadill)\b/i.test(
+    /\b(entreno|entrenamiento|fuerza|escalada|roc[oó]dromo|bloque|v[ií]as|series|pr|r[eé]cord|cardio|ruta|volumen|press|dominad|sentadill|workout|training|strength|climbing|boulder|sets|volume|squat|bench|pull-?ups?)\b/i.test(
       titleLower
     )
   ) {
     headlineDomain = 'training_performance';
   } else if (
-    /\b(hrv|vfc|reposo|auton[oó]mic|readiness|asimilaci[oó]n|acwr|carga|resiliencia)\b/i.test(
+    /\b(hrv|vfc|reposo|auton[oó]mic|readiness|asimilaci[oó]n|acwr|carga|resiliencia|resting|assimilation|load|resilience)\b/i.test(
       titleLower
     )
   ) {
     headlineDomain = 'assimilation_autonomic';
-  } else if (/\b(pasos|neat|peso|grasa|cintura|calor[ií]as|composici[oó]n)\b/i.test(titleLower)) {
+  } else if (/\b(pasos|neat|peso|grasa|cintura|calor[ií]as|composici[oó]n|steps|weight|fat|waist|calories|body)\b/i.test(titleLower)) {
     headlineDomain = 'activity_body';
   }
 

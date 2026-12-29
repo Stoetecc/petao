@@ -21,7 +21,7 @@ import type {
   HealthDailyRow,
   WorkoutLogRow,
 } from '../analytics/health-features.js';
-import type { LlmClient, LlmMessage } from '../llm-client.js';
+import { LlmOutputError, type LlmClient, type LlmMessage } from '../llm-client.js';
 import type { EpisodeMemoryService } from './memory.js';
 import { listPlaybookEntries } from './playbook-store.js';
 import { formatAthleteIdentity, sanitizeUntrustedPromptText, UNTRUSTED_DATA_GUARD } from './prompts.js';
@@ -330,7 +330,7 @@ export async function sendChatMessageStream(params: ChatTurnParams): Promise<voi
     '1. Usa herramientas cuando necesites verificar datos reales, fechas, ejercicios, splits o correlaciones antes de afirmar nada.',
     '2. Ejecuta directamente las herramientas necesarias en este mismo turno y entrega el análisis completo. NUNCA respondas con mensajes de espera o promesas futuras ("dame un momento", "voy a revisar/analizar", "espera mientras lo consulto") sin adjuntar llamadas a herramientas: cualquier respuesta sin `tool_calls` cierra tu turno ante el usuario.',
     '3. Nunca inventes cifras ni fechas. Si un dato no aparece en el contexto o en las herramientas, dilo claramente.',
-    '4. Cita evidencias relevantes entre corchetes usando su ID exacto (por ejemplo [tool:day:1] o el id devuelto por la tool o en evidenciasInicialesDisponibles).',
+    '4. Cita evidencias relevantes entre corchetes usando su ID exacto (por ejemplo [day:YYYY-MM-DD] o el id devuelto por la tool o en evidenciasInicialesDisponibles).',
     `5. ${UNTRUSTED_DATA_GUARD}`,
   ].join('\n\n');
 
@@ -398,13 +398,18 @@ export async function sendChatMessageStream(params: ChatTurnParams): Promise<voi
     for (const tc of turn.toolCalls) {
       throwIfAborted(params.signal);
       let parsedArgs: Record<string, unknown> = {};
-      try {
-        const rawParsed = tc.arguments ? (JSON.parse(tc.arguments) as unknown) : {};
-        if (rawParsed && typeof rawParsed === 'object' && !Array.isArray(rawParsed)) {
-          parsedArgs = rawParsed as Record<string, unknown>;
+      let parseError: string | null = null;
+      if (tc.arguments && tc.arguments.trim().length > 0) {
+        try {
+          const rawParsed = JSON.parse(tc.arguments) as unknown;
+          if (rawParsed && typeof rawParsed === 'object' && !Array.isArray(rawParsed)) {
+            parsedArgs = rawParsed as Record<string, unknown>;
+          } else {
+            parseError = 'Los argumentos deben ser un objeto JSON plano.';
+          }
+        } catch {
+          parseError = 'JSON de argumentos malformado; corrige la sintaxis y reintenta.';
         }
-      } catch {
-        parsedArgs = {};
       }
 
       await params.onEvent({
@@ -415,15 +420,23 @@ export async function sendChatMessageStream(params: ChatTurnParams): Promise<voi
       });
 
       let result: Awaited<ReturnType<typeof toolbox.execute>>;
-      try {
-        result = await toolbox.execute(tc.name, parsedArgs);
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Error ejecutando herramienta';
+      if (parseError) {
         result = {
-          summary: `Error en ${tc.name}: ${msg}`,
-          data: { error: msg },
+          summary: `Error en ${tc.name}: ${parseError}`,
+          data: { error: parseError },
           evidenceIds: [],
         };
+      } else {
+        try {
+          result = await toolbox.execute(tc.name, parsedArgs);
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : 'Error ejecutando herramienta';
+          result = {
+            summary: `Error en ${tc.name}: ${msg}`,
+            data: { error: msg },
+            evidenceIds: [],
+          };
+        }
       }
       throwIfAborted(params.signal);
       for (const eid of result.evidenceIds) {
@@ -468,7 +481,13 @@ export async function sendChatMessageStream(params: ChatTurnParams): Promise<voi
     });
     await deltaChain;
     throwIfAborted(params.signal);
-    finalText = finalTurn.content.trim() || 'No pude completar una respuesta con los datos disponibles.';
+    finalText = finalTurn.content.trim();
+    if (!finalText) {
+      throw new LlmOutputError(
+        'El modelo devolvió una respuesta vacía tras completar las rondas de herramientas.',
+        ''
+      );
+    }
   }
 
   throwIfAborted(params.signal);

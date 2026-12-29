@@ -491,8 +491,8 @@ export function DailyCheckinCard({
             allowClear={false}
             required
             ariaLabel={t('checkin.dateAria')}
-            wrapperClassName="w-32"
-            className="h-8 w-full rounded-lg bg-zinc-950 border border-zinc-800 px-2.5 text-xs text-zinc-200 tabular-nums focus:outline-none focus:border-emerald-500/60"
+            wrapperClassName="w-36"
+            className="h-10 w-full rounded-lg bg-zinc-950 border border-zinc-800 px-2.5 text-base sm:text-xs text-zinc-200 tabular-nums focus:outline-none focus:border-emerald-500/60"
             onChange={handleNavigateDate}
           />
           <button
@@ -735,10 +735,11 @@ export function DailyCheckinCard({
                             <button
                               type="button"
                               title={t('checkin.archiveTagTitle')}
+                              aria-label={`${t('checkin.archiveTagTitle')}: ${getBuiltinDailyTagLabel(tag.slug, tag.label, tag.isBuiltin, locale)}`}
                               onClick={() =>
                                 toggleArchiveTagMut.mutate({ slug: tag.slug, archived: true })
                               }
-                              className="h-8 w-7 inline-flex items-center justify-center rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-rose-300 cursor-pointer"
+                              className="h-9 w-9 inline-flex items-center justify-center rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-rose-300 cursor-pointer"
                             >
                               <Archive className="w-3 h-3" />
                             </button>
@@ -865,7 +866,7 @@ export function DailyCheckinCard({
                 }}
                 placeholder={t('checkin.notePlaceholder')}
                 maxLength={500}
-                className="w-full h-9 rounded-xl bg-zinc-950 border border-zinc-800 px-3 text-xs text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-emerald-500/60"
+                className="w-full h-10 rounded-xl bg-zinc-950 border border-zinc-800 px-3 text-base sm:text-xs text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:border-emerald-500/60"
               />
             )}
           </div>

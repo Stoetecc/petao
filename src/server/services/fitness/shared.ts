@@ -73,7 +73,7 @@ export function computeEffectiveSetVolumeKg(
 }
 
 export function computeEstimated1Rm(weightKg: number, reps: number): number {
-  if (reps <= 0 || weightKg <= 0) return 0;
+  if (!Number.isFinite(weightKg) || !Number.isFinite(reps) || reps <= 0 || weightKg <= 0) return 0;
   if (reps <= 1) return Math.round(weightKg * reps * 10) / 10;
   const cappedReps = Math.min(reps, 30);
   return Math.round(weightKg * (1 + cappedReps / 30) * 10) / 10;

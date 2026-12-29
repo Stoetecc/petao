@@ -259,33 +259,36 @@ function extractDisplayAndCapacity(ex: AggregatedExerciseInWorkout): {
 function classifyNonRegressingTrend(params: {
   loadMode: ExerciseLoadMode;
   sessionsCount: number;
-  prCount: number;
+  recentPrCount: number;
   deltaDisplay: number;
   deltaPct: number | null;
   deltaReps: number;
 }): CoachTrainingExerciseTrendStatus {
-  const { loadMode, sessionsCount, prCount, deltaDisplay, deltaPct, deltaReps } = params;
+  const { loadMode, sessionsCount, recentPrCount, deltaDisplay, deltaPct, deltaReps } = params;
   if (loadMode === 'weight' && deltaPct !== null) {
-    if (deltaPct >= 1.5 || prCount > 0) return 'progresando';
-    if (sessionsCount >= 3 && Math.abs(deltaPct) < 1.5 && prCount === 0) return 'estancado';
+    if (deltaPct >= 1.5 || recentPrCount > 0) return 'progresando';
+    if (sessionsCount >= 3 && Math.abs(deltaPct) < 1.5 && recentPrCount === 0) return 'estancado';
     return 'estable';
   }
   if (loadMode === 'assisted') {
-    if (deltaDisplay <= -0.5 || deltaReps >= 1 || prCount > 0) return 'progresando';
-    if (sessionsCount >= 3 && Math.abs(deltaDisplay) < 0.5 && deltaReps === 0 && prCount === 0) {
+    const repsImprovedWithoutMoreAssist = deltaReps >= 1 && deltaDisplay <= 0.5;
+    if (deltaDisplay <= -0.5 || repsImprovedWithoutMoreAssist || recentPrCount > 0) {
+      return 'progresando';
+    }
+    if (sessionsCount >= 3 && Math.abs(deltaDisplay) < 0.5 && deltaReps === 0 && recentPrCount === 0) {
       return 'estancado';
     }
     return 'estable';
   }
   if (loadMode === 'custom_number') {
-    if (deltaDisplay > 0.5 || deltaReps >= 1 || prCount > 0) return 'progresando';
-    if (sessionsCount >= 3 && Math.abs(deltaDisplay) <= 0.5 && deltaReps === 0 && prCount === 0) {
+    if (deltaDisplay > 0.5 || deltaReps >= 1 || recentPrCount > 0) return 'progresando';
+    if (sessionsCount >= 3 && Math.abs(deltaDisplay) <= 0.5 && deltaReps === 0 && recentPrCount === 0) {
       return 'estancado';
     }
     return 'estable';
   }
-  if (deltaDisplay >= 1 || prCount > 0) return 'progresando';
-  if (sessionsCount >= 3 && deltaDisplay === 0 && prCount === 0) return 'estancado';
+  if (deltaDisplay >= 1 || recentPrCount > 0) return 'progresando';
+  if (sessionsCount >= 3 && deltaDisplay === 0 && recentPrCount === 0) return 'estancado';
   return 'estable';
 }
 
@@ -333,11 +336,17 @@ function resolveTrendClassification(params: {
     };
   }
 
+  const recentPoints = params.points.slice(-2);
+  const recentPrCount =
+    recentPoints.length > 0
+      ? recentPoints.filter((p) => p.isPr).length
+      : params.prCount;
+
   return {
     trend: classifyNonRegressingTrend({
       loadMode: params.loadMode,
       sessionsCount: params.sessionsCount,
-      prCount: params.prCount,
+      recentPrCount,
       deltaDisplay: params.deltaDisplay,
       deltaPct: params.deltaPct,
       deltaReps: params.deltaReps,
@@ -356,9 +365,9 @@ export function buildRollingExerciseTrends(
   dailyCheckins?: ReadonlyArray<DailyCheckinRow>
 ): CoachExerciseTrendCardDTO[] {
   const windowStart = shiftDateIso(rangeEnd, -55); // 8 weeks rolling
-  const inWindow = loadWorkouts.filter(
-    (w) => w.raw.dateIso >= windowStart && w.raw.dateIso <= rangeEnd
-  );
+  const inWindow = loadWorkouts
+    .filter((w) => w.raw.dateIso >= windowStart && w.raw.dateIso <= rangeEnd)
+    .sort((a, b) => a.raw.dateIso.localeCompare(b.raw.dateIso));
   if (inWindow.length === 0) return [];
 
   const byEx = new Map<

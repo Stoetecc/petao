@@ -113,7 +113,7 @@ export function upsertPlaybookEntry(
          stats_json = excluded.stats_json,
          recent_eval_json = COALESCE(excluded.recent_eval_json, coach_playbook.recent_eval_json),
          confidence = excluded.confidence,
-         status = excluded.status,
+         status = CASE WHEN coach_playbook.status = 'archived' THEN 'archived' ELSE excluded.status END,
          hypothesis_id = COALESCE(excluded.hypothesis_id, coach_playbook.hypothesis_id),
          drift_note = excluded.drift_note,
          updated_at = excluded.updated_at`
@@ -147,15 +147,25 @@ export function updatePlaybookStatus(
   driftNote?: string | null
 ): CoachPlaybookEntryDTO | null {
   const ts = nowUnix();
-  const res = sqlite
-    .prepare(
-      `UPDATE coach_playbook
-       SET status = ?,
-           drift_note = COALESCE(?, drift_note),
-           updated_at = ?
-       WHERE id = ?`
-    )
-    .run(status, driftNote === undefined ? null : driftNote, ts, id);
+  const res =
+    driftNote === undefined
+      ? sqlite
+          .prepare(
+            `UPDATE coach_playbook
+             SET status = ?,
+                 updated_at = ?
+             WHERE id = ?`
+          )
+          .run(status, ts, id)
+      : sqlite
+          .prepare(
+            `UPDATE coach_playbook
+             SET status = ?,
+                 drift_note = ?,
+                 updated_at = ?
+             WHERE id = ?`
+          )
+          .run(status, driftNote, ts, id);
   if (res.changes === 0) return null;
   const row = sqlite
     .prepare('SELECT * FROM coach_playbook WHERE id = ? LIMIT 1')

@@ -727,4 +727,212 @@ describe('live-workout sync & Wear OS pairing', () => {
       (globalThis as { document?: unknown }).document = prevDocument;
     }
   });
+
+  it('regresión: PUT obsoleto no resucita entreno finalizado/descartado ni pisa otra sesión ni sube revision al rechazarse', async () => {
+    const { ctx, token } = createTestApp();
+    const ex = ctx.fitness.createExercise({
+      name: 'Press banca',
+      muscleGroup: 'chest',
+      equipment: 'barbell',
+      loadMode: 'weight',
+    });
+    const headers = { 'X-Petao-Token': token, 'Content-Type': 'application/json' };
+
+    const draftA: SharedActiveWorkoutDraft = {
+      clientRequestId: 'wk_stale_test_A',
+      sessionKind: 'strength',
+      routineId: null,
+      name: 'Sesión A',
+      dateIso: '2026-12-29',
+      startedAt: 1766990000,
+      notes: '',
+      preWorkout: false,
+      blocks: [
+        {
+          exerciseId: ex.id,
+          equipment: 'barbell',
+          targetHint: null,
+          defaultReps: 8,
+          sets: [
+            { uid: 's1', setType: 'normal', weightInput: '60', loadLabel: null, repsInput: '8', rirInput: '2', isCompleted: true },
+          ],
+        },
+      ],
+    };
+
+    // 1. Subir A (rev 1)
+    const put1 = await ctx.app.request('/api/v1/live-workout', {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify({ baseRevision: 0, source: 'wear', forceReplace: true, draft: draftA }),
+    });
+    const state1 = (await put1.json()) as { revision: number };
+    expect(state1.revision).toBe(1);
+
+    // 2. Finalizar A (rev 2, draft = null)
+    const fin = await ctx.app.request('/api/v1/live-workout/finish', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ source: 'web', draft: draftA }),
+    });
+    expect(fin.status).toBe(201);
+
+    const stateAfterFin = ctx.liveWorkout.getState();
+    expect(stateAfterFin.draft).toBeNull();
+    expect(stateAfterFin.revision).toBe(2);
+
+    // 3. Dispositivo offline envía PUT obsoleto de A (baseRevision: 1, forceReplace: false) -> NO resucita ni sube revision
+    const staleRes = await ctx.app.request('/api/v1/live-workout', {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify({ baseRevision: 1, source: 'wear', forceReplace: false, draft: draftA }),
+    });
+    const stateAfterStale = (await staleRes.json()) as { revision: number; draft: SharedActiveWorkoutDraft | null };
+    expect(stateAfterStale.draft).toBeNull();
+    expect(stateAfterStale.revision).toBe(2);
+
+    // 4. Iniciar sesión B (rev 3)
+    const draftB: SharedActiveWorkoutDraft = { ...draftA, clientRequestId: 'wk_stale_test_B', name: 'Sesión B' };
+    const putB = await ctx.app.request('/api/v1/live-workout', {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify({ baseRevision: 2, source: 'wear', forceReplace: true, draft: draftB }),
+    });
+    const stateB = (await putB.json()) as { revision: number };
+    expect(stateB.revision).toBe(3);
+
+    // 5. Clear diferido con expectedClientRequestId de A -> NO borra B ni sube revision
+    const clearOld = await ctx.app.request('/api/v1/live-workout', {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify({
+        baseRevision: 2,
+        source: 'web',
+        forceReplace: true,
+        expectedClientRequestId: 'wk_stale_test_A',
+        draft: null,
+      }),
+    });
+    const stateAfterClearOld = (await clearOld.json()) as {
+      revision: number;
+      draft: SharedActiveWorkoutDraft | null;
+    };
+    expect(stateAfterClearOld.draft?.clientRequestId).toBe('wk_stale_test_B');
+    expect(stateAfterClearOld.revision).toBe(3);
+  });
+
+  it('regresión: finish fusiona ediciones concurrentes del servidor y preserva blockNote si se desmarca la serie 1', async () => {
+    const { ctx, token } = createTestApp();
+    const ex = ctx.fitness.createExercise({
+      name: 'Sentadilla',
+      muscleGroup: 'quads',
+      equipment: 'barbell',
+      loadMode: 'weight',
+    });
+    const headers = { 'X-Petao-Token': token, 'Content-Type': 'application/json' };
+
+    const serverDraft: SharedActiveWorkoutDraft = {
+      clientRequestId: 'wk_finish_merge_1',
+      sessionKind: 'strength',
+      routineId: null,
+      name: 'Pierna',
+      dateIso: '2026-12-29',
+      startedAt: 1766990000,
+      notes: '',
+      preWorkout: false,
+      blocks: [
+        {
+          exerciseId: ex.id,
+          equipment: 'barbell',
+          targetHint: null,
+          defaultReps: 5,
+          blockNote: 'Bajar lento',
+          sets: [
+            { uid: 's1', setType: 'normal', weightInput: '80', loadLabel: null, repsInput: '5', rirInput: '2', isCompleted: false, updatedAtMs: 200 },
+            { uid: 's2', setType: 'normal', weightInput: '80', loadLabel: null, repsInput: '5', rirInput: '1', isCompleted: true, updatedAtMs: 200 },
+          ],
+        },
+      ],
+    };
+    await ctx.app.request('/api/v1/live-workout', {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify({ baseRevision: 0, source: 'web', forceReplace: true, draft: serverDraft }),
+    });
+
+    // Wear envía draft sin la serie s1 (older) ni blockNote -> finish fusiona con serverDraft
+    const wearDraft: SharedActiveWorkoutDraft = {
+      ...serverDraft,
+      blocks: [
+        {
+          exerciseId: ex.id,
+          equipment: 'barbell',
+          targetHint: null,
+          defaultReps: 5,
+          sets: [
+            { uid: 's2', setType: 'normal', weightInput: '80', loadLabel: null, repsInput: '5', rirInput: '1', isCompleted: true, updatedAtMs: 200 },
+            { uid: 's3', setType: 'normal', weightInput: '85', loadLabel: null, repsInput: '5', rirInput: '0', isCompleted: true, updatedAtMs: 300 },
+          ],
+        },
+      ],
+    };
+    const fin = await ctx.app.request('/api/v1/live-workout/finish', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ source: 'wear', draft: wearDraft }),
+    });
+    expect(fin.status).toBe(201);
+    const saved = (await fin.json()) as { sets: Array<{ setNumber: number; blockNote: string | null }> };
+    expect(saved.sets).toHaveLength(2);
+    expect(saved.sets[0]?.setNumber).toBe(1);
+    expect(saved.sets[0]?.blockNote).toBe('Bajar lento');
+  });
+
+  it('regresión: setActiveWorkoutDraft(null) con store vacío no dispara PUT de borrado', async () => {
+    const store = new Map<string, string>();
+    const prevWindow = (globalThis as { window?: unknown }).window;
+    const prevDocument = (globalThis as { document?: unknown }).document;
+    const prevFetch = globalThis.fetch;
+    let putCount = 0;
+
+    globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'PUT') putCount += 1;
+      return new Response(
+        JSON.stringify({ revision: 1, updatedAt: 100, updatedBy: 'web', draft: null, exercises: [] }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }) as typeof fetch;
+    (globalThis as { window?: unknown }).window = {
+      localStorage: {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => store.set(k, v),
+        removeItem: (k: string) => store.delete(k),
+      },
+      location: { pathname: '/' },
+      setTimeout,
+      clearTimeout,
+      setInterval: () => 1,
+      clearInterval: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    };
+    (globalThis as { document?: unknown }).document = {
+      visibilityState: 'visible',
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    };
+
+    try {
+      resetActiveWorkoutDraftStoreForTests();
+      const cleanup = initLiveWorkoutBackgroundSync();
+      setActiveWorkoutDraft(null);
+      await new Promise((r) => setTimeout(r, 20));
+      expect(putCount).toBe(0);
+      cleanup();
+    } finally {
+      globalThis.fetch = prevFetch;
+      (globalThis as { window?: unknown }).window = prevWindow;
+      (globalThis as { document?: unknown }).document = prevDocument;
+    }
+  });
 });

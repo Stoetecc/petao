@@ -243,7 +243,17 @@ export function parseLocalDateTimeIsoToUnixInTz(
     !Number.isInteger(day) ||
     !Number.isInteger(hour) ||
     !Number.isInteger(minute) ||
-    !Number.isInteger(second)
+    !Number.isInteger(second) ||
+    month < 1 ||
+    month > 12 ||
+    day < 1 ||
+    day > 31 ||
+    hour < 0 ||
+    hour > 23 ||
+    minute < 0 ||
+    minute > 59 ||
+    second < 0 ||
+    second > 59
   ) {
     return null;
   }

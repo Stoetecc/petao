@@ -3,7 +3,7 @@
     "id": "acwr",
     "title": "ACWR (Carga Aguda / Crónica)",
     "category": "Carga",
-    "description": "Compara tu carga reciente de los últimos 7 días (aguda) frente a tu media semanal habitual de los últimos 28 días (crónica). Petao calcula uno por sesiones de fuerza/escalada y otro por minutos activos diarios.",
+    "description": "Compara tu carga reciente de los últimos 7 días (aguda) frente a tu media semanal de las 3 semanas previas desacopladas (21 días, sin incluir la semana actual). Petao calcula uno por sesiones de fuerza/escalada y otro por minutos activos diarios.",
     "howToRead": "0,8–1,3×: zona equilibrada; >1,3× (y sobre todo ≥1,5×): pico repentino de carga; <0,8×: semana de descarga o menor actividad."
   },
   "hrv": {
@@ -45,21 +45,21 @@
     "id": "readiness",
     "title": "Readiness (Disponibilidad Diaria)",
     "category": "Coach",
-    "description": "Puntuación de 0 a 100 calculada de forma determinista combinando tu HRV y frecuencia cardíaca en reposo frente a tu base de 30 días, menos la penalización por deuda de sueño (7 días) y hasta −15 pts si hay tensión nocturna (FR z ≥ +2 o ΔTemp ≥ +0,5 °C).",
-    "howToRead": "Alta (≥75): buen margen para apretar; Normal (50–74): entrena según plan; Baja (<50): conviene moderar intensidad o priorizar descanso."
+    "description": "Puntuación de 0 a 100 calculada de forma determinista combinando tu HRV y frecuencia cardíaca en reposo frente a tu base previa de 30 días, menos la penalización por deuda de sueño (7 días) y hasta −20 pts si hay tensión nocturna (FR z ≥ +1,8, ΔTemp ≥ +0,5 °C o ≤ −0,8 °C, o SpO₂ < 94% con −12 pts).",
+    "howToRead": "Alta (≥75 y sin veto de biosensores): buen margen para apretar; Normal (50–74 o con veto de tensión nocturna): entrena según plan con cautela; Baja (<50): conviene moderar intensidad o priorizar descanso."
   },
   "z_score": {
     "id": "z_score",
     "title": "Puntuación Z (z-score)",
     "category": "Estadística",
-    "description": "Indica cuántas desviaciones típicas (σ) se aleja el dato de hoy respecto a tu propia mediana/media de los últimos 30 días.",
+    "description": "Indica cuántas desviaciones robustas (MAD escalada ×1,4826, con mínimos de escala en FC reposo y FR) se aleja el dato de hoy respecto a tu propia mediana de los 30 días estrictamente anteriores (sin incluir hoy).",
     "howToRead": "Entre -1 y +1: dentro de tu rango habitual; ≥1,5 o ≤-1,5: cambio notable; ≥2 o ≤-2: desviación fuerte respecto a tu normalidad."
   },
   "baseline_sigma": {
     "id": "baseline_sigma",
     "title": "Base 30d ± 1σ (Banda de Normalidad)",
     "category": "Estadística",
-    "description": "Tu promedio personal de los últimos 30 días (línea discontinua) junto con la franja sombreada de ±1 desviación típica (σ), que recoge tus oscilaciones diarias normales.",
+    "description": "Tu referencia personal de los 30 días estrictamente anteriores (línea discontinua, sin autocontaminarse con el día actual) junto con la franja sombreada de ±1 desviación típica (σ), que recoge tus oscilaciones diarias normales.",
     "howToRead": "Estar dentro de la banda indica estabilidad; salir por arriba o por abajo señala un cambio real de recuperación o estrés."
   },
   "rhr": {
@@ -150,7 +150,7 @@
     "id": "plateau",
     "title": "Estancamiento / Plateau",
     "category": "Fuerza",
-    "description": "Ejercicio con al menos 3 sesiones recientes en las que el rendimiento estimado (e1RM, unidades o repeticiones) se mantiene plano sin nuevos PRs.",
+    "description": "Ejercicio con al menos 3 sesiones recientes en las que el rendimiento estimado (e1RM, unidades o repeticiones) se mantiene plano (p. ej. |Δ| < 1,5% en peso) sin nuevos PRs en las últimas 2 sesiones.",
     "howToRead": "Puede pedir revisar descanso, ajustar volumen, hacer una descarga o variar el rango de repeticiones."
   },
   "spearman_rho": {
@@ -158,7 +158,7 @@
     "title": "Correlación de Spearman (ρ)",
     "category": "Estadística",
     "description": "Coeficiente entre -1 y +1 que mide si dos métricas tienden a subir o bajar juntas en tus datos, sin exigir que la relación sea lineal ni verse distorsionada por valores extremos.",
-    "howToRead": "Petao solo muestra asociaciones con |ρ| ≥ 0,30. Positivo (+): suben juntas; negativo (-): cuando una sube, la otra baja. Recuerda: correlación no implica causalidad."
+    "howToRead": "En correlaciones multi-lag exige |ρ| ≥ 0,30, n efectivo ≥ 8, permutación por bloques (p ≤ 0,05) y FDR Benjamini-Hochberg (q ≤ 0,15). Positivo (+): suben juntas; negativo (-): se mueven en sentido opuesto. Correlación no implica causalidad."
   },
   "lag": {
     "id": "lag",
@@ -172,7 +172,7 @@
     "title": "Comparativa Condicionada",
     "category": "Estadística",
     "description": "Compara la media de una métrica cuando se cumple una condición concreta (por ejemplo, días con pre-entreno o entreno exigente) frente al grupo contrario en los últimos 90 días.",
-    "howToRead": "Requiere al menos 5 días en cada grupo (y 14 en total) para evitar conclusiones por casualidad."
+    "howToRead": "Requiere al menos 5 días por grupo (14 en total), además de test Mann-Whitney U (p ≤ 0,10) y corrección FDR (q ≤ 0,20) cuando se evalúan ≥ 4 comparativas."
   },
   "sample_size": {
     "id": "sample_size",
@@ -227,7 +227,7 @@
     "id": "nocturnal_strain",
     "title": "Tensión Nocturna (Nocturnal Strain)",
     "category": "Recuperación",
-    "description": "Indicador compuesto de estrés fisiológico nocturno que vigila repuntes en la frecuencia respiratoria (z ≥ +2), temperatura cutánea (+0,5 °C o más) o caídas de saturación de oxígeno (SpO₂ < 94% y z ≤ -2).",
+    "description": "Indicador compuesto de estrés fisiológico nocturno que vigila repuntes en la frecuencia respiratoria (z ≥ +1,8 o +2,0 según la alerta), temperatura cutánea (≥ +0,5 °C o ≤ −0,8 °C) o caídas de saturación de oxígeno (SpO₂ < 94%, incluso sin z-score previo si falta base).",
     "howToRead": "Cuando se activa junto a caída de HRV o subida de FC reposo suele anticipar incubación de infección, estrés agudo o recuperación incompleta."
   },
   "sleep_efficiency": {
@@ -353,7 +353,7 @@
     "id": "muscle_freshness",
     "title": "Frescura Muscular (%)",
     "category": "Carga",
-    "description": "Estimación de recuperación local (0–100%) por grupo muscular según la fatiga reciente (el estímulo secundario impacta menos que el trabajo directo), series efectivas en 7 días (primarios ×1, secundarios ×0,5) y solape de escalada en 48 h.",
+    "description": "Estimación de recuperación local (0–100%) por grupo muscular según la fatiga reciente (el estímulo secundario impacta menos que el trabajo directo), series efectivas en 7 días (primarios ×1, secundarios ×0,5) y escalada reciente convertida en series secundarias en 48 h.",
     "howToRead": "≥75% fresco para progresar · 45–74% en recuperación · <45% fatigado, conviene rotar o moderar volumen."
   },
   "playbook": {
@@ -367,15 +367,15 @@
     "id": "session_load",
     "title": "Carga de Sesión (pts)",
     "category": "Carga",
-    "description": "Puntuación sintética del coste de un entreno a partir de series efectivas y duración en fuerza, o dificultad, encadenes, intentos y minutos en escalada.",
+    "description": "Puntuación sintética del coste de un entreno calculada con series efectivas ponderadas por RIR en fuerza (la duración solo se usa como fallback sin series), o dificultad, encadenes, intentos y minutos en escalada.",
     "howToRead": "Permite comparar el impacto global entre sesiones distintas y alimenta el ACWR de entrenamiento."
   },
   "intra_set_fatigue": {
     "id": "intra_set_fatigue",
     "title": "Fatiga Intra-Serie (%)",
     "category": "Fuerza",
-    "description": "Caída porcentual de repeticiones entre la primera y la última serie efectiva de un ejercicio con carga equivalente (±5%).",
-    "howToRead": "Baja (<15%) buen margen o descanso amplio · Moderada (15–25%) fatiga normal de hipertrofia · Alta (>25%) fatiga local pronunciada o inicio demasiado cerca del fallo."
+    "description": "Caída porcentual de repeticiones entre la primera y la última serie efectiva de un ejercicio con carga equivalente (±5%), excluyendo drop sets.",
+    "howToRead": "Baja (≤10%) buen margen o descanso amplio · Moderada (10–22%) fatiga normal de hipertrofia · Alta (>22%) fatiga local pronunciada o inicio demasiado cerca del fallo."
   },
   "natural_climb": {
     "id": "natural_climb",
@@ -431,7 +431,7 @@
     "title": "Correlación Parcial (ρ parcial)",
     "category": "Estadística",
     "description": "Correlación de Spearman entre dos métricas después de descontar matemáticamente el efecto de una tercera variable de confusión (por ejemplo, aislar la hora de entreno al evaluar pre-entreno vs sueño).",
-    "howToRead": "Si ρ parcial se mantiene fuerte (|ρ| ≥ 0,25), la relación persiste por sí misma; si cae cerca de 0, el efecto original se debía a la variable controlada."
+    "howToRead": "Si ρ parcial se mantiene fuerte (|ρ| ≥ 0,30 con cobertura suficiente y significación estadística), la relación persiste por sí misma; si cae cerca de 0, el efecto original se debía a la variable controlada."
   },
   "climbing_antagonists": {
     "id": "climbing_antagonists",

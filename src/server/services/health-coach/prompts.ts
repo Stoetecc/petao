@@ -24,7 +24,10 @@ export function sanitizeUntrustedPromptText(
       cleaned += ' ';
     }
   }
-  const normalized = cleaned.replace(/[ \t]+/g, ' ').trim();
+  const normalized = cleaned
+    .replace(/<\/?datos_usuario_no_confiables>/gi, '')
+    .replace(/[ \t]+/g, ' ')
+    .trim();
   if (!normalized) return null;
   const chars = Array.from(normalized);
   if (chars.length <= maxLen) return normalized;

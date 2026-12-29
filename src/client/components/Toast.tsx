@@ -143,22 +143,24 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           ref={containerRef}
           aria-live="polite"
           {...({ popover: 'manual' } as Record<string, string>)}
-          className="fixed m-0 p-0 border-0 bg-transparent overflow-visible inset-auto top-3.5 right-3.5 sm:top-4 sm:right-5 z-[80] flex flex-col items-end gap-1.5 pointer-events-none max-w-[calc(100vw-1.75rem)]"
+          className="fixed m-0 p-0 border-0 bg-transparent overflow-visible inset-auto top-[calc(0.875rem+env(safe-area-inset-top))] right-3.5 sm:top-4 sm:right-5 z-[80] flex flex-col items-end gap-1.5 pointer-events-none max-w-[calc(100vw-1.75rem)]"
         >
           {toasts.map((item) => {
             const meta = TOAST_STYLES[item.kind];
             const Icon = meta.Icon;
             return (
-              <div
+              <button
                 key={item.id}
+                type="button"
                 role="status"
+                aria-label={`${item.message}`}
                 onClick={() => dismiss(item.id)}
-                className={`pointer-events-auto max-w-xs sm:max-w-sm px-3 py-1.5 rounded-xl border text-xs font-medium shadow-lg backdrop-blur-md flex items-center gap-2 cursor-pointer transition-all ${meta.container}`}
+                className={`pointer-events-auto text-left max-w-xs sm:max-w-sm px-3 py-1.5 rounded-xl border text-xs font-medium shadow-lg backdrop-blur-md flex items-center gap-2 cursor-pointer transition-all ${meta.container}`}
               >
                 <Icon className={`w-3.5 h-3.5 shrink-0 ${meta.iconClass}`} />
                 <span className="leading-snug">{item.message}</span>
                 <X className="w-3 h-3 shrink-0 opacity-60 hover:opacity-100" />
-              </div>
+              </button>
             );
           })}
         </div>

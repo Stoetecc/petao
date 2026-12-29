@@ -9,15 +9,24 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.wear.ambient.AmbientLifecycleObserver
@@ -53,7 +62,7 @@ class MainActivity : ComponentActivity() {
             }
 
             override fun onUpdateAmbient() {
-                // El estado se refresca sin animaciones de 1 Hz
+                vm.refreshClock()
             }
         }
     )
@@ -118,6 +127,7 @@ class MainActivity : ComponentActivity() {
                     return@PetaoWearTheme
                 }
 
+                Box(modifier = Modifier.fillMaxSize()) {
                 when (val screen = ui.screen) {
                     is WearScreen.Pairing -> PairingScreen(
                         serverUrl = ui.appState.serverUrl,
@@ -130,6 +140,7 @@ class MainActivity : ComponentActivity() {
                         routines = ui.appState.cachedRoutines,
                         pendingFinishCount = ui.appState.pendingFinishQueue.size,
                         isSyncing = ui.isSyncing,
+                        isBusy = ui.isBusy,
                         statusMessage = ui.statusMessage,
                         errorMessage = ui.errorMessage,
                         onStartClimbing = vm::startClimbing,
@@ -152,17 +163,21 @@ class MainActivity : ComponentActivity() {
                             onDiscard = vm::discardDraft
                         )
                     } else {
-                        vm.navigate(WearScreen.Home)
+                        LaunchedEffect(Unit) { vm.navigate(WearScreen.Home) }
                     }
 
                     is WearScreen.EquipmentPicker -> {
                         val block = draft?.blocks?.getOrNull(screen.blockIndex)
-                        val ex = ui.appState.cachedExercises.firstOrNull { it.id == block?.exerciseId }
-                        EquipmentPickerScreen(
-                            exerciseName = ex?.name ?: "Equipamiento",
-                            onSelect = { eq -> vm.selectBlockEquipment(screen.blockIndex, eq) },
-                            onBack = { vm.navigate(WearScreen.StrengthOverview) }
-                        )
+                        if (draft != null && block != null) {
+                            val ex = ui.appState.cachedExercises.firstOrNull { it.id == block.exerciseId }
+                            EquipmentPickerScreen(
+                                exerciseName = ex?.name ?: "Equipamiento",
+                                onSelect = { eq -> vm.selectBlockEquipment(screen.blockIndex, eq) },
+                                onBack = { vm.navigate(WearScreen.StrengthOverview) }
+                            )
+                        } else {
+                            LaunchedEffect(Unit) { vm.navigate(WearScreen.StrengthOverview) }
+                        }
                     }
 
                     is WearScreen.StrengthSet -> {
@@ -187,7 +202,7 @@ class MainActivity : ComponentActivity() {
                                 onCycleRestAlert = vm::cycleRestAlertPreset
                             )
                         } else {
-                            vm.navigate(WearScreen.StrengthOverview)
+                            LaunchedEffect(Unit) { vm.navigate(WearScreen.StrengthOverview) }
                         }
                     }
 
@@ -207,7 +222,7 @@ class MainActivity : ComponentActivity() {
                             onDiscard = vm::discardDraft
                         )
                     } else {
-                        vm.navigate(WearScreen.Home)
+                        LaunchedEffect(Unit) { vm.navigate(WearScreen.Home) }
                     }
 
                     is WearScreen.ClimbingRouteDetail -> {
@@ -222,7 +237,7 @@ class MainActivity : ComponentActivity() {
                                 onDelete = { vm.deleteClimbingRoute(route.uid) }
                             )
                         } else {
-                            vm.navigate(WearScreen.ClimbingSession)
+                            LaunchedEffect(Unit) { vm.navigate(WearScreen.ClimbingSession) }
                         }
                     }
 
@@ -248,8 +263,32 @@ class MainActivity : ComponentActivity() {
                             onConfirmFinish = vm::finishWorkout
                         )
                     } else {
-                        vm.navigate(WearScreen.Home)
+                        LaunchedEffect(Unit) { vm.navigate(WearScreen.Home) }
                     }
+                }
+
+                val showGlobalError =
+                    !ui.errorMessage.isNullOrBlank() &&
+                        ui.screen !is WearScreen.Pairing &&
+                        ui.screen !is WearScreen.Home
+                if (showGlobalError) {
+                    Text(
+                        text = ui.errorMessage.orEmpty(),
+                        color = PetaoColors.TextPrimary,
+                        fontSize = 10.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxWidth(0.82f)
+                            .padding(top = 18.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(PetaoColors.Rose.copy(alpha = 0.9f))
+                            .clickable { vm.clearBanner() }
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
                 }
             }
         }

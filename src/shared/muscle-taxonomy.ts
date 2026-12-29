@@ -826,7 +826,10 @@ export function inferExerciseClassification(params: {
   } else if (group === 'other') {
     if (/(press banca|press de banca|press inclinado|press declinado|apertura|cruce|pec deck|peck deck|flexion|push up)/.test(norm)) {
       group = 'chest';
-    } else if (/(dominada|jalon|remo|pullover|pull over|encogimiento|shrug|hiperextension|lumbar)/.test(norm)) {
+    } else if (
+      /(dominada|jalon|remo|pullover|pull over|encogimiento|shrug|hiperextension|lumbar)/.test(norm) ||
+      (/(peso muerto|deadlift)/.test(norm) && !/(rumano)/.test(norm))
+    ) {
       group = 'back';
     } else if (/(press militar|press hombro|elevacion lateral|elevaciones laterales|face pull|pajaro|rotacion externa|manguito|serrato|arnold)/.test(norm)) {
       group = 'shoulders';

@@ -3,7 +3,7 @@
     "id": "acwr",
     "title": "ACWR (Acute / Chronic Workload Ratio)",
     "category": "Load",
-    "description": "Compares your recent 7-day load (acute) against your usual weekly average over the last 28 days (chronic). Petao computes one for strength/climbing sessions and another for daily active minutes.",
+    "description": "Compares your recent 7-day load (acute) against your weekly average over the prior 3 decoupled weeks (21 days, excluding the current week). Petao computes one for strength/climbing sessions and another for daily active minutes.",
     "howToRead": "0.8–1.3×: balanced zone; >1.3× (especially ≥1.5×): sudden load spike; <0.8×: deload week or lower activity."
   },
   "hrv": {
@@ -45,21 +45,21 @@
     "id": "readiness",
     "title": "Readiness (Daily Availability)",
     "category": "Coach",
-    "description": "Deterministic 0–100 score combining your HRV and resting heart rate vs. your 30-day baseline, minus a 7-day sleep debt penalty and up to −15 pts for nocturnal strain (RR z ≥ +2 or ΔTemp ≥ +0.5 °C).",
-    "howToRead": "High (≥75): good margin to push; Normal (50–74): train as planned; Low (<50): moderate intensity or prioritize recovery."
+    "description": "Deterministic 0–100 score combining your HRV and resting heart rate vs. your strictly prior 30-day baseline, minus a 7-day sleep debt penalty and up to −20 pts for nocturnal strain (RR z ≥ +1.8, ΔTemp ≥ +0.5 °C or ≤ −0.8 °C, or SpO₂ < 94% with −12 pts).",
+    "howToRead": "High (≥75 with no biosensor veto): good margin to push; Normal (50–74 or capped by nocturnal strain veto): train as planned with caution; Low (<50): moderate intensity or prioritize recovery."
   },
   "z_score": {
     "id": "z_score",
     "title": "Z-Score",
     "category": "Statistics",
-    "description": "Shows how many standard deviations (σ) today's reading sits away from your own 30-day median/average.",
+    "description": "Shows how many robust deviations (scaled MAD ×1.4826, with scale floors for RHR and RR) today's reading sits away from your median over the strictly prior 30 days (excluding today).",
     "howToRead": "Between -1 and +1: within normal range; ≥1.5 or ≤-1.5: notable shift; ≥2 or ≤-2: strong deviation from your baseline."
   },
   "baseline_sigma": {
     "id": "baseline_sigma",
     "title": "30d Baseline ± 1σ (Normal Band)",
     "category": "Statistics",
-    "description": "Your personal 30-day average (dashed line) plus the shaded ±1 standard deviation (σ) band capturing your normal day-to-day fluctuation.",
+    "description": "Your personal reference over the strictly prior 30 days (dashed line, excluding today to avoid self-contamination) plus the shaded ±1 standard deviation (σ) band capturing your normal day-to-day fluctuation.",
     "howToRead": "Staying inside the band signals stability; breaking above or below points to a real shift in recovery or stress."
   },
   "rhr": {
@@ -150,7 +150,7 @@
     "id": "plateau",
     "title": "Plateau / Stagnation",
     "category": "Strength",
-    "description": "Exercise with at least 3 recent sessions where estimated performance (e1RM, units, or reps) stays flat with no new PRs.",
+    "description": "Exercise with at least 3 recent sessions where estimated performance (e1RM, units, or reps) stays flat (e.g. |Δ| < 1.5% for weight) with no new PRs in the last 2 sessions.",
     "howToRead": "May call for reviewing rest, adjusting volume, taking a deload, or shifting rep ranges."
   },
   "spearman_rho": {
@@ -158,7 +158,7 @@
     "title": "Spearman Correlation (ρ)",
     "category": "Statistics",
     "description": "Coefficient between -1 and +1 measuring whether two metrics tend to rise or fall together in your data, without requiring linearity or breaking on outliers.",
-    "howToRead": "Petao only shows associations with |ρ| ≥ 0.30. Positive (+): they move together; negative (-): opposite directions. Remember: correlation does not imply causation."
+    "howToRead": "Multi-lag correlations require |ρ| ≥ 0.30, effective n ≥ 8, circular block permutation (p ≤ 0.05), and Benjamini-Hochberg FDR (q ≤ 0.15). Positive (+): move together; negative (-): opposite directions. Correlation does not imply causation."
   },
   "lag": {
     "id": "lag",
@@ -172,7 +172,7 @@
     "title": "Conditioned Comparison",
     "category": "Statistics",
     "description": "Compares the average of a metric when a specific condition holds (e.g., days with pre-workout or hard training) against the opposite group over the last 90 days.",
-    "howToRead": "Requires at least 5 days per group (14 total) to reduce random noise."
+    "howToRead": "Requires at least 5 days per group (14 total), plus Mann-Whitney U (p ≤ 0.10) and FDR correction (q ≤ 0.20) when ≥ 4 comparisons are evaluated."
   },
   "sample_size": {
     "id": "sample_size",
@@ -227,7 +227,7 @@
     "id": "nocturnal_strain",
     "title": "Nocturnal Strain",
     "category": "Recovery",
-    "description": "Composite overnight physiological stress indicator watching spikes in respiratory rate (z ≥ +2), skin temperature (+0.5 °C or more), or SpO₂ drops (< 94% and z ≤ -2).",
+    "description": "Composite overnight physiological stress indicator watching spikes in respiratory rate (z ≥ +1.8 or +2.0 depending on the alert), skin temperature (≥ +0.5 °C or ≤ −0.8 °C), or SpO₂ drops (< 94%, even without a prior z-score if baseline is missing).",
     "howToRead": "Alongside falling HRV or rising RHR, it often precedes illness, acute stress, or incomplete recovery."
   },
   "sleep_efficiency": {
@@ -353,7 +353,7 @@
     "id": "muscle_freshness",
     "title": "Muscle Freshness (%)",
     "category": "Load",
-    "description": "Local recovery estimate (0–100%) per muscle group using recent fatigue (secondary work weighs less than direct work), 7-day effective sets (primary ×1, secondary ×0.5), and 48 h climbing overlap.",
+    "description": "Local recovery estimate (0–100%) per muscle group using recent fatigue (secondary work weighs less than direct work), 7-day effective sets (primary ×1, secondary ×0.5), and recent climbing converted to secondary sets within 48 h.",
     "howToRead": "≥75% fresh to push · 45–74% recovering · <45% fatigued, rotate or moderate volume."
   },
   "playbook": {
@@ -367,15 +367,15 @@
     "id": "session_load",
     "title": "Session Load (pts)",
     "category": "Load",
-    "description": "Composite cost score for a workout built from effective sets and duration in strength, or difficulty, sends, attempts, and minutes in climbing.",
+    "description": "Composite cost score for a workout built strictly from RIR-weighted effective sets in strength (duration is only a fallback when there are no effective sets), or difficulty, sends, attempts, and minutes in climbing.",
     "howToRead": "Lets you compare total impact across different sessions and feeds training ACWR."
   },
   "intra_set_fatigue": {
     "id": "intra_set_fatigue",
     "title": "Intra-Set Fatigue (%)",
     "category": "Strength",
-    "description": "Percentage drop in reps between the first and last effective set of an exercise at equivalent load (±5%).",
-    "howToRead": "Low (<15%) ample margin or rest · Moderate (15–25%) normal hypertrophy fatigue · High (>25%) steep local fatigue or starting too close to failure."
+    "description": "Percentage drop in reps between the first and last effective set of an exercise at equivalent load (±5%), excluding drop sets.",
+    "howToRead": "Low (≤10%) ample margin or rest · Moderate (10–22%) normal hypertrophy fatigue · High (>22%) steep local fatigue or starting too close to failure."
   },
   "natural_climb": {
     "id": "natural_climb",
@@ -431,7 +431,7 @@
     "title": "Partial Correlation (partial ρ)",
     "category": "Statistics",
     "description": "Spearman correlation between two metrics after mathematically removing the influence of a third confounder (e.g., isolating workout time when checking pre-workout vs. sleep).",
-    "howToRead": "If partial ρ stays strong (|ρ| ≥ 0.25), the link holds on its own; if it drops near 0, the controlled variable explained the original effect."
+    "howToRead": "If partial ρ stays strong (|ρ| ≥ 0.30 with sufficient coverage and significance), the link holds on its own; if it drops near 0, the controlled variable explained the original effect."
   },
   "climbing_antagonists": {
     "id": "climbing_antagonists",

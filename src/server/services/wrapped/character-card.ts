@@ -481,7 +481,8 @@ export function collectAnnualLlmAnecdotes(
   for (const r of sleepRows) {
     let bedHhmm: string | null = null;
     let bedNormMin: number | null = null;
-    if (r.sleep_start_at) {
+    const isMainSleep = r.sleep_minutes == null || r.sleep_minutes >= 180;
+    if (r.sleep_start_at && isMainSleep) {
       const u = parseLocalDateTimeIsoToUnixInTz(r.sleep_start_at, timeZone);
       if (u != null) {
         const hm = getLocalHourMinuteInTz(new Date(u * 1000), timeZone);

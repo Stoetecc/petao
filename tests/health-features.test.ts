@@ -173,10 +173,10 @@ describe('health-features deterministic layer', () => {
     expect(input.activity.stepsWeeklyProgress.pctComplete).toBe(125);
     expect(input.activity.stepsWeeklyGoalStreakWeeks).toBe(1);
 
-    // Acute 7d avg = 60, chronic 28d avg = (21*30 + 7*60)/28 = 37.5 -> ACWR = 1.6
+    // Acute 7d avg = 60, chronic decoupled 21d prev ([-27..-7]) avg = 30 -> ACWR = 2.0
     expect(input.activity.acwr.acute7dAvgMin).toBe(60);
-    expect(input.activity.acwr.chronic28dAvgMin).toBe(37.5);
-    expect(input.activity.acwr.ratio).toBe(1.6);
+    expect(input.activity.acwr.chronic28dAvgMin).toBe(30);
+    expect(input.activity.acwr.ratio).toBe(2);
 
     // Readiness should be low because HRV dropped, RHR rose, and 7d sleep debt = 7*(450-390) = 420m
     expect(input.sleep.debt7dMin).toBe(420);

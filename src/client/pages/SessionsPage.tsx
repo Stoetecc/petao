@@ -765,11 +765,13 @@ export function SessionsPage() {
         onClose={() => setDebriefWorkoutId(null)}
       />
 
-      <ExerciseLibraryPickerModal
-        isOpen={showLibrary}
-        onClose={() => setShowLibrary(false)}
-        exercises={exercises}
-      />
+      {showLibrary && (
+        <ExerciseLibraryPickerModal
+          isOpen={showLibrary}
+          onClose={() => setShowLibrary(false)}
+          exercises={exercises}
+        />
+      )}
     </div>
   );
 }

@@ -245,7 +245,7 @@ export class FitnessBannerService {
     const healthLogs35d = this.sqlite
       .prepare(
         `SELECT date_iso, steps, sleep_minutes, resting_hr_bpm, hrv_ms,
-                respiratory_rate_brpm, skin_temp_deviation_c
+                respiratory_rate_brpm, skin_temp_deviation_c, spo2_avg_pct
          FROM health_daily_logs
          WHERE date_iso >= ? AND date_iso <= ?
          ORDER BY date_iso ASC`

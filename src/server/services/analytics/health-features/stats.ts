@@ -145,16 +145,19 @@ export function computeRobustZScore(
   baseline: number[],
   minScale = 0
 ): number | null {
-  if (value === null || baseline.length < 3) return null;
-  const med = median(baseline);
-  if (med === null) return null;
-  const absDevs = baseline.map((v) => Math.abs(v - med));
+  if (value === null || !Number.isFinite(value)) return null;
+  const cleanBaseline = baseline.filter((v) => Number.isFinite(v));
+  if (cleanBaseline.length < 3) return null;
+  const med = median(cleanBaseline);
+  if (med === null || !Number.isFinite(med)) return null;
+  const absDevs = cleanBaseline.map((v) => Math.abs(v - med));
   const mad = median(absDevs) ?? 0;
   const scaledMad = mad * 1.4826;
-  const rawScale = scaledMad > 1e-6 ? scaledMad : (stdDev(baseline) ?? 0);
+  const rawScale = scaledMad > 1e-6 ? scaledMad : (stdDev(cleanBaseline) ?? 0);
   const scale = Math.max(rawScale, minScale);
   if (scale > 1e-6) {
-    return round2((value - med) / scale);
+    const z = round2((value - med) / scale);
+    return Number.isFinite(z) ? z : null;
   }
   return 0;
 }

@@ -261,11 +261,12 @@ export class EpisodeMemoryService {
     const candidateKeys = new Set(candidates.map((d) => d.docKey));
 
     const existingRows = this.sqlite
-      .prepare('SELECT doc_key, content_text, model FROM coach_embeddings')
-      .all() as Array<{ doc_key: string; content_text: string; model: string }>;
+      .prepare('SELECT doc_key, content_text, model, date_iso FROM coach_embeddings')
+      .all() as Array<{ doc_key: string; content_text: string; model: string; date_iso: string }>;
 
+    // Solo purgar claves obsoletas hasta rangeEnd para no borrar embeddings recientes al regenerar un informe histórico
     const staleKeys = existingRows
-      .filter((r) => !candidateKeys.has(r.doc_key))
+      .filter((r) => r.date_iso <= params.rangeEnd && !candidateKeys.has(r.doc_key))
       .map((r) => r.doc_key);
     if (staleKeys.length > 0) {
       const delStmt = this.sqlite.prepare('DELETE FROM coach_embeddings WHERE doc_key = ?');
@@ -295,7 +296,7 @@ export class EpisodeMemoryService {
         const vectors = await this.llm.embed(
           model,
           batch.map((d) => d.contentText),
-          20_000
+          90_000
         );
         for (let j = 0; j < batch.length; j += 1) {
           const vec = vectors[j];

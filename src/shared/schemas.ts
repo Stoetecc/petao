@@ -993,6 +993,7 @@ export const putLiveWorkoutSchema = z.object({
   baseRevision: z.number().int().min(0).optional().default(0),
   source: liveWorkoutUpdatedBySchema.optional().default('web'),
   forceReplace: z.boolean().optional().default(false),
+  expectedClientRequestId: z.string().min(1).max(120).nullable().optional(),
   draft: sharedActiveWorkoutDraftSchema.nullable().optional().default(null),
 });
 

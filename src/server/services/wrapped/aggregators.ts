@@ -606,7 +606,7 @@ export function aggregateCoreWrappedData(
             });
           }
         }
-        if (r.gradeScore >= bestClimbScore) {
+        if (r.gradeScore > 0 && r.gradeScore >= bestClimbScore) {
           bestClimbScore = r.gradeScore;
           bestGradeLabel = r.displayLabel;
         }
@@ -763,12 +763,14 @@ export function aggregateCoreWrappedData(
   });
 
   const favoriteTimeSlot =
-    [...timeSlotCounts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
-  const peakMonthEntry = [...monthCounts.entries()].sort((a, b) => b[1] - a[1])[0] ?? null;
+    [...timeSlotCounts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] ??
+    null;
+  const peakMonthEntry =
+    [...monthCounts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0] ?? null;
 
   const topExerciseEntry =
     [...exerciseAgg.values()].sort(
-      (a, b) => b.setsCount - a.setsCount || b.volumeKg - a.volumeKg
+      (a, b) => b.setsCount - a.setsCount || b.volumeKg - a.volumeKg || a.name.localeCompare(b.name)
     )[0] ?? null;
 
   let biggestE1RmGain: AnnualWrappedPayloadDTO['strength']['biggestE1RmGain'] = null;
@@ -776,7 +778,12 @@ export function aggregateCoreWrappedData(
     if (tl.sessions < 2 || tl.firstE1Rm <= 0) continue;
     const deltaKg = round1(tl.bestE1Rm - tl.firstE1Rm);
     const deltaPct = round1((deltaKg / tl.firstE1Rm) * 100);
-    if (deltaKg > 0 && (!biggestE1RmGain || deltaPct > biggestE1RmGain.deltaPct)) {
+    if (
+      deltaKg > 0 &&
+      (!biggestE1RmGain ||
+        deltaPct > biggestE1RmGain.deltaPct ||
+        (deltaPct === biggestE1RmGain.deltaPct && deltaKg > biggestE1RmGain.deltaKg))
+    ) {
       biggestE1RmGain = {
         name: tl.name,
         startE1RmKg: round1(tl.firstE1Rm),

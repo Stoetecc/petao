@@ -6,10 +6,12 @@ import type {
   CoachRunEdition,
 } from '../../../shared/types.js';
 import {
+  getHourInTz,
   getLocalHourMinuteInTz,
   getTodayIsoMadrid,
   getWeekdayMondayFirstInTz,
   nowUnix,
+  parseLocalDateTimeIsoToUnixInTz,
   shiftDateIso,
 } from '../../utils/time.js';
 import { getPeriodRange } from '../analytics/index.js';
@@ -50,10 +52,16 @@ export function getWakeupSleepSnapshot(
       return null;
     }
     if (row.sleep_end_at) {
-      const m = row.sleep_end_at.match(/T(\d{2}):(\d{2})/);
-      if (m) {
-        const endHour = Number(m[1]);
-        if (Number.isInteger(endHour) && endHour < 4) return null;
+      const endUnix = parseLocalDateTimeIsoToUnixInTz(row.sleep_end_at, deps.timeZone);
+      if (endUnix !== null) {
+        const endHour = getHourInTz(endUnix, deps.timeZone);
+        if (endHour < 4) return null;
+      } else {
+        const m = row.sleep_end_at.match(/T(\d{2}):(\d{2})/);
+        if (m) {
+          const endHour = Number(m[1]);
+          if (Number.isInteger(endHour) && endHour < 4) return null;
+        }
       }
     }
     return { sleepMinutes: row.sleep_minutes, sleepEndAt: row.sleep_end_at };
@@ -223,6 +231,7 @@ export function getTargetDueState(
       }
 
       if (!deps.settings.getInternal().healthModuleEnabled) return 'skip';
+      if (existing.attempts >= MAX_PENDING_ATTEMPTS) return 'skip';
       const { iso: todayIso, hhmm } = getLocalHourMinuteInTz(now, deps.timeZone);
       if (hhmm > SECOND_WAKEUP_WINDOW_END_HHMM) return 'skip';
       if (!isWakeupUpdateEligibleTarget(deps, target, now)) return 'skip';
@@ -256,6 +265,7 @@ export function getTargetDueState(
     }
 
     if (!deps.settings.getInternal().healthModuleEnabled) return 'skip';
+    if (existing.attempts >= MAX_PENDING_ATTEMPTS) return 'skip';
     // status === 'done': regenerate if today's sleep grew meaningfully (second wake-up) within the morning window
     const { iso: todayIso, hhmm } = getLocalHourMinuteInTz(now, deps.timeZone);
     if (hhmm > SECOND_WAKEUP_WINDOW_END_HHMM) return 'skip';

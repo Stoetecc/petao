@@ -41,13 +41,13 @@ function fitSingleLine(ctx: CanvasRenderingContext2D, text: string, maxWidth: nu
   return `${clean.slice(0, end).trimEnd()}…`;
 }
 
-function wrapLines(
+export function wrapLines(
   ctx: CanvasRenderingContext2D,
   text: string,
   maxWidth: number,
   maxLines: number
 ): string[] {
-  const words = text.trim().split(/\s+/);
+  const words = text.trim().split(/\s+/).filter(Boolean);
   const lines: string[] = [];
   let current = '';
 
@@ -61,7 +61,7 @@ function wrapLines(
       lines.push(fitSingleLine(ctx, remaining, maxWidth));
       return lines;
     } else {
-      if (current) lines.push(current);
+      if (current) lines.push(fitSingleLine(ctx, current, maxWidth));
       current = word;
     }
   }
@@ -69,6 +69,32 @@ function wrapLines(
     lines.push(fitSingleLine(ctx, current, maxWidth));
   }
   return lines;
+}
+
+const POSTER_STAT_LABEL_EN: Record<string, string> = {
+  Sesiones: 'Sessions',
+  'Horas activas': 'Active hours',
+  Tonelaje: 'Tonnage',
+  'Récords (PR)': 'Records (PR)',
+  'Vías encadenadas': 'Routes sent',
+  'Pasos anuales': 'Annual steps',
+  'Artista top': 'Top artist',
+  'Mejor racha': 'Best streak',
+};
+
+function localizePosterSubtitle(raw: string, year: number, isPreview: boolean, locale: AppLocale): string {
+  if (locale !== 'en') return raw;
+  return isPreview ? `Preview ${year}` : `Final summary ${year}`;
+}
+
+function localizePosterLabel(raw: string, locale: AppLocale): string {
+  if (locale !== 'en') return raw;
+  return POSTER_STAT_LABEL_EN[raw] ?? raw;
+}
+
+function localizePosterValue(raw: string, locale: AppLocale): string {
+  if (locale !== 'en') return raw;
+  return raw.replace(/\bsem\b/g, 'wks').replace(/\bseries\b/g, 'sets');
 }
 
 export interface PosterVerdictChip {
@@ -212,7 +238,13 @@ export async function renderWrappedPosterBlob(
   // Header badge
   ctx.fillStyle = '#34d399';
   ctx.font = '700 28px system-ui, -apple-system, sans-serif';
-  ctx.fillText(payload.poster.subtitle.toUpperCase(), 96, 148);
+  const subtitleText = localizePosterSubtitle(
+    payload.poster.subtitle,
+    payload.year,
+    payload.isPreview,
+    locale
+  ).toUpperCase();
+  ctx.fillText(fitSingleLine(ctx, subtitleText, width - 192), 96, 148);
 
   // Main title
   ctx.fillStyle = '#fafafa';
@@ -268,13 +300,24 @@ export async function renderWrappedPosterBlob(
 
     ctx.fillStyle = '#a1a1aa';
     ctx.font = '600 24px system-ui, -apple-system, sans-serif';
-    ctx.fillText(fitSingleLine(ctx, st.label.toUpperCase(), cardW - 56), x + 28, y + 84);
+    ctx.fillText(
+      fitSingleLine(ctx, localizePosterLabel(st.label, locale).toUpperCase(), cardW - 56),
+      x + 28,
+      y + 84
+    );
 
+    const valText = localizePosterValue(st.value, locale);
+    const maxValW = cardW - 56;
     ctx.fillStyle = '#fafafa';
-    ctx.font = st.value.length > 14 ? '800 38px system-ui, -apple-system, sans-serif' : '800 54px system-ui, -apple-system, sans-serif';
-    const valLines = wrapLines(ctx, st.value, cardW - 56, 2);
+    ctx.font = '800 54px system-ui, -apple-system, sans-serif';
+    if (ctx.measureText(valText).width > maxValW) {
+      ctx.font = '800 38px system-ui, -apple-system, sans-serif';
+    }
+    const valLines = wrapLines(ctx, valText, maxValW, 2);
+    const valLineHeight = valLines.length >= 2 ? 44 : 52;
+    const valStartY = valLines.length >= 2 ? y + 140 : y + 150;
     valLines.forEach((ln, li) => {
-      ctx.fillText(ln, x + 28, y + 150 + li * 48);
+      ctx.fillText(ln, x + 28, valStartY + li * valLineHeight);
     });
   });
 
@@ -438,7 +481,9 @@ export async function renderWrappedPosterBlob(
   );
   ctx.fillStyle = '#34d399';
   ctx.font = '700 26px system-ui, -apple-system, sans-serif';
-  ctx.fillText(`${payload.year}`, width - 165, 1812);
+  ctx.textAlign = 'right';
+  ctx.fillText(`${payload.year}`, width - 96, 1812);
+  ctx.textAlign = 'left';
 
   return new Promise<Blob>((resolve, reject) => {
     canvas.toBlob((blob) => {

@@ -552,10 +552,13 @@ export function loadCoachBaseDataset(deps: { sqlite: Database.Database; settings
       }
     }
 
-    const climbingHistory: WorkoutLogRow[] = climbHistoryRows.map((w) => {
-      const existing = workoutsById.get(w.id);
-      if (existing) return existing;
-      const hasGhTelemetry = w.source === 'google_health' || w.linked_source === 'google_health';
+    const climbingHistory: WorkoutLogRow[] = climbHistoryRows
+      .filter((w) => cfg.healthModuleEnabled || w.source !== 'google_health')
+      .map((w) => {
+        const existing = workoutsById.get(w.id);
+        if (existing) return existing;
+        const hasGhTelemetry =
+          cfg.healthModuleEnabled && (w.source === 'google_health' || w.linked_source === 'google_health');
       const climbingRoutes = olderRoutesByWorkoutId.get(w.id) ?? [];
       return {
         id: w.id,

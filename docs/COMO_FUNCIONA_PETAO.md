@@ -66,13 +66,13 @@ Guía de referencia en lenguaje natural sobre **cómo interpretan tus datos los 
 | Si hago `60×10` y luego `60×6`, ¿me baja el récord o el e1RM? | **No.** Siempre se toma tu **mejor serie** del día (`60×10`). La de `60×6` aporta volumen, carga y señal de fatiga. | [1.3](#13-fuerza-estimada-e1rm-bruto-vs-ajustado-por-rir), [1.7](#17-ejemplo-resuelto-pirámide-con-aproximación-y-fallo) |
 | ¿Por qué **no me sube el peso** aunque alcancé el techo de reps? | Para subir (`push`) pide semáforo verde, `avgRir >= 1.5`, caída intra-serie `<= 15%`, sin molestia moderada/alta y sin marcar la sesión como *al límite*. | [5.1](#51-qué-te-recomienda-hacer-en-cada-ejercicio-new--push--hold--deload) |
 | ¿Cuentan las medias repeticiones (`½`)? | Sí, se redondean en pasos de `0.5`. Si te quedaste en `9.5`, el Pre-Workout te pide consolidar o completar `10` reps limpias. | [1.2](#12-modos-de-carga-y-equipamiento), [5.1](#51-qué-te-recomienda-hacer-en-cada-ejercicio-new--push--hold--deload) |
-| ¿Se multiplican por 2 las **mancuernas**? | Sí, en el **volumen (kg)** (`peso × 2 × reps`). En el e1RM y en el peso mostrado no se duplica. | [1.2](#12-modos-de-carga-y-equipamiento) |
+| ¿Se multiplican por 2 las **mancuernas**? | Sí, en el **volumen (kg)** (`peso × 2 × reps`) y en **Fuerza Relativa** (`/body`, `e1RM / BW`). En el resto de vistas de e1RM y en el peso mostrado no se duplica. | [1.2](#12-modos-de-carga-y-equipamiento) |
 | ¿Por qué mi **primera sesión** de un ejercicio o escalada nunca marca PR? | Sirve para fijar tu punto de partida (*baseline*). Los PRs empiezan a contar a partir de la segunda sesión. | [1.4](#14-récords-personales-prs), [6](#6-escalada-indoor) |
 | ¿Afecta a la analítica descansar más entre series (`ciclo`)? | **No.** El tiempo de ciclo se muestra en vivo y se guarda el `completed_at`, pero ningún algoritmo ni el Coach lo usa todavía. | [1.5](#15-tiempos-de-ciclo-en-vivo-y-registro-por-lotes) |
 | ¿Por qué una **caminata** no suma carga ni ACWR? | Las caminatas siempre tienen carga `0` para el ACWR, aunque sí pueden contar en pasos, rutas/cardio y eficiencia aeróbica. | [2.2](#22-carga-de-cada-tipo-de-sesión), [7](#7-rutas-y-cardio-gps-y-telemetría) |
 | ¿Por qué desapareció una caminata de Google Health? | Se filtran las caminatas ligeras (< 30 min o sin suficiente ritmo, zona activa, FC, desnivel o distancia). | [7](#7-rutas-y-cardio-gps-y-telemetría) |
 | ¿Por qué el **ACWR** no muestra número? | Necesita al menos `2` sesiones en 28 días y **`3` sesiones en las 3 semanas previas** a la semana actual. | [2.3](#23-acwr-desacoplado-si-vas-pasado-o-corto-de-carga) |
-| ¿Cómo se comparan mis **músculos** si escalo? | La escalada reciente (-48 h) resta frescura (`-18%`) a antebrazos, espalda, bíceps y core, y suma estímulo implícito en la auditoría de rutinas. | [3.1](#31-cómo-cuenta-el-volumen-y-cómo-se-recupera-un-músculo), [6](#6-escalada-indoor) |
+| ¿Cómo se comparan mis **músculos** si escalo? | La escalada reciente (-48 h) se convierte en series secundarias (`equivSets × 0.5`) sobre antebrazos, espalda, bíceps y core (alimentando fatiga aguda y volumen 7d), y activa el indicador `recentSecondaryFromClimbing`. | [3.1](#31-cómo-cuenta-el-volumen-y-cómo-se-recupera-un-músculo), [6](#6-escalada-indoor) |
 | ¿Qué diferencia hay entre *bajón puntual* y *retroceso*? | Una mala sesión aislada es **bajón puntual**. Se vuelve **retroceso** si se repite 2 sesiones seguidas o si coincide con una molestia (≥ 2) en esa zona. | [5.2](#52-tendencias-de-fuerza-progresando-estancado-bajón-puntual-retroceso) |
 | ¿Por qué una **molestia leve (1/3)** no me baja el peso? | Solo las molestias **moderadas (2/3)** y **altas (3/3)** frenan el `push`, activan el semáforo ámbar/rojo o confirman un retroceso. | [4.2](#42-semáforo-de-recuperación-verde--ámbar--rojo), [4.3](#43-check-ins-etiquetas-y-molestias) |
 | ¿Por qué el aviso de **meseta de peso** no salta aunque lleve días igual? | Pide tener meta de peso a ≥ 1 kg, ≥ 6 pesajes recientes sin huecos > 7 días, durar ≥ 14 días y avanzar menos de 0.1% de tu peso por semana. | [8](#8-cuerpo-y-composición) |
@@ -80,7 +80,7 @@ Guía de referencia en lenguaje natural sobre **cómo interpretan tus datos los 
 | ¿Ve el Coach IA si una serie era `F` o `D` al inspeccionar un ejercicio? | **No.** La herramienta `inspect_exercise_deep` solo envía peso, reps, RIR y PR; deduce el fallo si pusiste `RIR 0`. | [9.4](#94-qué-ve-y-qué-no-ve-la-ia-en-cada-flujo-y-herramienta) |
 | ¿Sube Petao mis notas o entrenos públicos a **Hevy**? | **No.** Siempre sube borradores privados, sin notas personales (solo la *obsesión musical* de 7 días si usas Traza) y sin sobrescribir entrenos ya subidos. | [10](#10-comportamientos-transversales-hora-hevy-traza-wrapped-ntfy) |
 | ¿Por qué se fusionaron (o duplicaron) un entreno manual y uno de Google Health? | Solo se enlazan fuerza y escalada si hay ≤ 2 h de separación (o mismo día como último recurso); si el destino ya tenía telemetría, no la sobrescribe. | [10.1](#101-emparejamiento-y-duplicados-con-google-health) |
-| ¿Qué pasa si pierdo conexión en el gimnasio o edito en móvil y reloj a la vez? | Al guardar sin red pasa a una cola offline persistente. Entre móvil y reloj se fusiona por serie individual ganando la última edición; lo borrado no resucita. | [10.2](#102-modo-offline-y-sincronización-con-wear-os) |
+| ¿Qué pasa si pierdo conexión en el gimnasio o edito en móvil y reloj a la vez? | Al guardar sin red pasa a una cola offline persistente. Entre móvil y reloj se fusiona por serie individual ganando la última edición; lo borrado o ya finalizado no resucita y un borrado diferido solo afecta a su misma sesión (`expectedClientRequestId`). | [10.2](#102-modo-offline-y-sincronización-con-wear-os) |
 
 ---
 
@@ -92,7 +92,7 @@ Cada serie que marcas como **Hecha** se trata de forma distinta según su tipo:
 
 - **Calentamiento (`C` / `warmup`):** se **excluye** de series efectivas, volumen semanal, frescura muscular, e1RM, PRs, fatiga intra-serie, carga de sesión (ACWR), tendencias y herramientas del Coach IA. *(Única excepción menor: en la vista histórica cruda de un ejercicio `getExerciseHistory`, `totalVolumeKg` sí suma cualquier serie completada de tipo `weight`.)*
 - **Normal (`S` / `normal`):** cuenta en todo como una serie efectiva completa.
-- **Drop set (`D` / `dropset`):** cuenta como serie efectiva para volumen, frescura, carga y PRs, pero **no recibe el objetivo sugerido** en el prefill automático al empezar la siguiente sesión y no sirve para calcular el peso máximo de trabajo en ese prefill.
+- **Drop set (`D` / `dropset`):** cuenta como serie efectiva para volumen, frescura, carga y PRs, pero **no recibe el objetivo sugerido** en el prefill automático al empezar la siguiente sesión, no sirve para calcular el peso máximo de trabajo en ese prefill y se **excluye** del cálculo de fatiga intra-serie (`repDropPct` y `rirDrop`).
 - **Al fallo (`F` / `failure`):**
   - Cuenta como serie efectiva completa.
   - Se suma al contador `failureSetsCount` del periodo (y a `failureOrDropSets` en el Wrapped anual).
@@ -173,7 +173,7 @@ Para medir cuánto te ha costado sostener el rendimiento dentro de un mismo ejer
   - Fórmula simple: `(reps primera − reps última) / reps primera × 100`.
   - Si haces `60×10`, `60×9`, `60×8` → caída del `20%`.
   - **Punto ciego en pirámides:** si empiezas con `50 kg` (marcada normal) y terminas con `60 kg`, como difieren un `20%`, devuelve **`null`** y no detecta la fatiga entre tus series de `60 kg`.
-- **Caída de RIR (`rirDrop`):** toma solo las series efectivas que **tienen RIR relleno** y resta `primer RIR − último RIR`.
+- **Caída de RIR (`rirDrop`):** toma solo las series efectivas (excluyendo *drop sets*) que **tienen RIR relleno** y carga equivalente (`<= 5%` de diferencia de peso), y resta `primer RIR − último RIR`.
 - En el *Debrief* post-entreno, la caída de reps se clasifica en **baja** (`<= 10%`), **moderada** (`10–22%`) o **alta** (`> 22%`).
 
 ### 2.2. Carga de cada tipo de sesión
@@ -211,7 +211,7 @@ El **ACWR** compara lo que has entrenado esta semana frente a tu media semanal h
 ### 2.4. Monotonía
 
 > [!NOTE]
-> Aunque el evaluador del semáforo pre-entreno reserva una regla de precaución para `monotonía >= 2.2`, la monotonía clásica de Foster (media semanal ÷ desviación estándar) **no se calcula actualmente** en el motor de correlaciones ni en los presets analíticos. En la práctica, el término *strain* que aparece en Readiness y señales se refiere únicamente a estrés fisiológico nocturno (respiración, temperatura cutánea y SpO₂).
+> En el **Pre-Workout (`buildPreWorkoutBriefing`)**, la monotonía de Foster (media de carga diaria 7d ÷ desviación estándar; `10` si hay carga media `> 0` con `sd = 0`) **sí se calcula** y dispara semáforo **ámbar** cuando **`monotonía >= 2.2`**. En el motor de correlaciones y los presets analíticos del Coach no se calcula como serie independiente.
 
 ---
 
@@ -231,7 +231,7 @@ Cada serie efectiva (no calentamiento) suma:
    - `56–84 h`: **`12%`**.
    - Más de `84 h`: **`3%`**.
 2. Además resta una penalización suave por **volumen acumulado en 7 días** (hasta `-25` pts).
-3. Si hiciste **escalada indoor en los últimos 2 días (`<= 48 h`)**, resta **`-18%`** fijo a antebrazos, espalda, bíceps y core.
+3. Si hiciste **escalada indoor en los últimos 2 días (`<= 48 h`)**, la sesión se convierte en **series secundarias (`equivSets × 0.5`)** sobre antebrazos, espalda, bíceps y core (entrando en fatiga aguda y volumen 7d) y activa el flag `recentSecondaryFromClimbing`.
 4. Clasificación:
    - **`>= 75%`:** fresco (`fresh`).
    - **`45–74%`:** recuperándose (`recovering`).
@@ -255,7 +255,7 @@ La auditoría revisa tus últimos **28 días** (ignorando fechas futuras) compar
 - **Qué estados detecta por subgrupo:** *cubierto*, *cubierto por sinergia*, *hueco de adherencia* (está en tu rutina pero no lo hiciste), *hueco estructural* (no está ni directo ni indirecto), *solo indirecto* o *subestimulado* (no llega al mínimo efectivo MEV).
 - **Cómo propone cambios (parches):**
   - Si un subgrupo está **ignorado** por ti, nunca recibe parches.
-  - Una **molestia alta (`3/3`)** bloquea añadir volumen a esa zona; una **moderada (`2/3`)** resta prioridad a esa rutina.
+  - Una **molestia moderada (`2/3`) o alta (`3/3`)** bloquea propuestas de parche sobre esa zona en el optimizador de rutinas.
   - Primero intenta subir series (`adjust_sets`, tope `4` por sesión), luego **sustituir** (`swap`) si hay solapamiento (`>= 7` series y `>= 2` ejercicios del mismo subgrupo en una rutina), y por último **añadir** (`add`) si la rutina no pasa del tope de series.
 - **Señales de evolución que vigila:**
   - *Estancamiento:* ≥ 4 sesiones sin superar en `0.5%` tu mejor e1RM base en las últimas 3 (con RIR medio `<= 2.5`).
@@ -278,7 +278,7 @@ La auditoría revisa tus últimos **28 días** (ignorando fechas futuras) compar
 
 ### 4.1. Puntuación de Readiness (0–100)
 
-Tu línea base personal se calcula de forma robusta con tus días anteriores (necesita al menos `7` días de historial para HRV, FC reposo y respiración):
+Tu línea base personal se calcula de forma robusta con tus días anteriores (necesita al menos **`3`** muestras previas dentro de los últimos 30 días `[hoy − 30d .. hoy − 1d]` para HRV, FC reposo y respiración, y al menos **`3`** días en 7d para deuda de sueño):
 
 - **Parte de `70` puntos.**
 - **Eje autonómico (hasta `±25` pts):** combina HRV (`55%`) y FC de reposo invertida (`45%`). Si solo tienes una de las dos métricas, usa esa al `100%`.
@@ -307,7 +307,7 @@ En el **Pre-Workout** el semáforo combina biometría, carga y check-in. Basta *
   - Energía baja (`<= 2/5`) **y** estrés alto (`>= 4/5`) a la vez.
   - HRV algo baja (`z <= -0.8`), FC de reposo alta (`z >= 1.2`), respiración `z >= 1.2`, temp. `>= +0.3` / `<= -0.5 °C`, o SpO₂ `< 95%`.
   - Sueño justo (`objetivo − 60 min` o menos).
-  - **ACWR `>= 1.3`** (o monotonía `>= 2.2` si está disponible).
+  - **ACWR `>= 1.3`** o **monotonía de Foster `>= 2.2`**.
 - **Verde:** todo en orden para buscar progresión.
 
 > [!TIP]
@@ -358,6 +358,8 @@ flowchart TD
 ```
 
 - **Asistidos:** al alcanzar el techo de reps, quita **`5 kg`** de ayuda (si ayudaba `>= 30 kg`) o **`2.5 kg`** (`< 30 kg`).
+- **Unidades / nivel (`custom_number`):** al alcanzar el techo de reps en `push` sube **`+1` unidad**; en `deload` baja **`-1` unidad** y **`-15%` reps**.
+- **Molestia localizada `3/3`:** pone `trafficLight = 'red'`, pero solo fuerza `deload` en los ejercicios que tocan el músculo afectado (los demás ejercicios de la rutina quedan en `hold`).
 - **Sensación percibida de la sesión (`perceivedDifficulty`):**
   - Si la última sesión fue **`max_effort` (al límite)**, nunca sube en la siguiente: consolida (`hold`).
   - Si llevas **2 sesiones seguidas `easy` (fáciles)** en los últimos 21 días, puede activar `push` aunque la caída de reps fuera algo mayor (siempre que haya margen de RIR).
@@ -372,10 +374,11 @@ Se evalúan sobre el **e1RM ajustado por RIR** en ejercicios de peso (o mejor ca
 3. **Bajón puntual vs retroceso por molestia:** si solo cayó la última sesión (`>= 5%` frente a la mediana previa), comprueba si tienes una **molestia (`>= 2`)** en esa zona entre 3 días antes y 1 día después.
    - Si **sí** hay molestia → **`retroceso (molestia)`**.
    - Si **no** hay molestia → **`bajón puntual`** (aviso suave, no alarma).
-4. **Si no hay retroceso:**
-   - **Peso:** `progresando` si sube `>= 1.5%` o hay PR; `estancado` si hay ≥ 3 sesiones sin PR y variación `< 1.5%`; si no, `estable`.
-   - **Asistido:** mejora si quitas `>= 0.5 kg` de ayuda, sumas `>= 1 rep` o hay PR.
-   - **Peso corporal / opciones:** mejora si sumas `>= 1 rep` o hay PR.
+4. **Si no hay retroceso (evaluado con pendiente robusta Theil-Sen sobre hasta 8 semanas y PRs de las últimas 2 sesiones):**
+   - **Peso:** `progresando` si sube `>= 1.5%` o hay PR en las últimas 2 sesiones; `estancado` si hay ≥ 3 sesiones sin PR reciente y variación `< 1.5%`; si no, `estable`.
+   - **Asistido:** mejora si quitas `>= 0.5 kg` de ayuda, sumas `>= 1 rep` (sin aumentar la ayuda `> 0.5 kg`) o hay PR reciente.
+   - **Unidades (`custom_number`):** mejora si subes `> 0.5` unidades, sumas `>= 1 rep` o hay PR reciente.
+   - **Peso corporal / opciones:** mejora si sumas `>= 1 rep` o hay PR reciente.
 
 ---
 
@@ -401,7 +404,7 @@ Se evalúan sobre el **e1RM ajustado por RIR** en ejercicios de peso (o mejor ca
 - **Subtipos:** se clasifican por orden en `running`, `hiking`, `cycling`, `walking` y `other_cardio`.
 - **Filtro de caminatas ligeras (Google Health):** las sesiones manuales y otros deportes se guardan siempre. Una caminata genérica (`WALKING`) solo se guarda si dura **`>= 30 min`** **Y** cumple al menos una señal: ritmo `<= 10:30 min/km`, `>= 15` min en zona activa, FC media `>= 115` (si no hay minutos de zona activa), desnivel `>= 150 m`, o volumen largo (`>= 60 min` o `>= 5 km`).
 - **Best Efforts (mejores tramos):** busca tus mejores tiempos en **`400 m`, `1 km`, `3 km`, `5 km`, `10 km` y `21.1 km`** (excluye ciclismo). Corta segmentos si hay huecos de GPS `> 120 s` o velocidades imposibles a pie (`> 8.5 m/s`).
-- **Eficiencia aeróbica (`m/latido`):** `metros por minuto ÷ FC media` (requiere `>= 300 m`, `>= 5 min`, `FC >= 50`). La tendencia compara la primera mitad contra la segunda (mín. 4 sesiones de `>= 20 min` y `>= 1 km` del mismo deporte).
+- **Eficiencia aeróbica (`m/latido`):** `metros por minuto ÷ FC media` (requiere `>= 300 m`, `>= 5 min`, `FC >= 50`). La tendencia solo evalúa deportes a pie (`running`, `walking`, `hiking` en ese orden de prioridad), exige `>= 4` sesiones de `>= 20 min`, `>= 1 km` y `FC >= 55`, y en la vista `'all'` acota la tendencia a los últimos **`84` días** (mientras `weeklySeries` cubre hasta 520 semanas desde la primera sesión).
 - **Deriva cardíaca (%):** compara tu eficiencia en la primera mitad vs la segunda de la sesión **saltando los primeros 5 minutos** de calentamiento (requiere `>= 20 min`). Si sube de **`8%`**, indica fatiga aeróbica, calor o deshidratación.
 - **Carga aeróbica:** pondera cada minuto por zona de FC (`ligera ×0.4`, `moderada ×1.0`, `vigorosa ×1.8`, `pico ×2.5`) más un extra por desnivel (`+0.08` por metro subido).
 
@@ -440,7 +443,7 @@ Para no convertirse en un loro, el Coach lee hasta tus **6 informes anteriores**
 
 ### 9.3. Laboratorio de hipótesis y Playbook
 
-- El *Scientist* prueba patrones tuyos en los últimos **120 días** usando **validación walk-forward (70/30)**: comprueba si el efecto aparece en el primer 70% de tus datos **y también** en el 30% más reciente. Solo si ambos coinciden en dirección y el efecto es real lo da por confirmado.
+- El *Scientist* prueba patrones tuyos en los últimos **120 días** usando **validación walk-forward (70/30)** con purga de frontera (`lagDays`) en el 70% de entrenamiento: exige `>= 3` muestras por grupo en train y test, y además de `|Cliff's d| >= 0.25` global requiere acuerdo de dirección y `|Cliff's d| >= 0.10` fuera de muestra en el 30% más reciente.
 - También prueba dinámicamente tus **etiquetas personalizadas** del check-in (con al menos `5` apariciones, excluyendo `pre_workout`).
 - **Ciclo de vida del Playbook:** recalibra tus reglas `active`, `observing` y `drifted` comparando el histórico (`120d`) con los últimos **`45 días`**. Si una regla se debilita pasa a `observing`; si se invierte o desaparece pasa a `drifted`. Las que tú archivas manualmente nunca se reactivan solas.
 - En el **Pre-Workout**, solo se inyectan hasta **`4` reglas `active`** relevantes para la sesión de hoy.
@@ -466,7 +469,7 @@ Para no convertirse en un loro, el Coach lee hasta tus **6 informes anteriores**
 ### 9.5. Chat, verificador, memoria y fallos sin LLM
 
 - **Chat:** recuerda los últimos **`12` mensajes** del hilo, puede encadenar hasta `6` rondas de herramientas y parte con tu readiness, top `8` reglas del Playbook y hasta `12` rutinas activas.
-- **Verificador automático:** antes de dar por bueno un informe, comprueba que las referencias de evidencia citadas existen y que las cifras coinciden con tus datos reales.
+- **Verificador automático:** antes de dar por bueno un informe, comprueba que las referencias de evidencia citadas existen (exige `>= 1` cuando hay catálogo), que las cifras coinciden con tus datos reales en todos los campos (incluyendo `sugerencias`, `metricas` e hipótesis) y rechaza bullets telegráficos (`< 5` palabras) en `logros`, `alertas`, `comparativa` y `diagnostico_cruzado`.
 - **Sin textos falsos si falla la IA:** si LM Studio no está configurado, no responde o devuelve JSON inválido, Petao **muestra un error controlado** y **no inventa** nunca un texto heurístico que finja venir del modelo.
 
 ---
@@ -476,7 +479,7 @@ Para no convertirse en un loro, el Coach lee hasta tus **6 informes anteriores**
 - **Zona horaria y corte de día:** todo se ancla a la zona configurada (por defecto **`Europe/Madrid`**), gestionando correctamente los cambios de hora (DST).
 - **Hevy:** sube sesiones con al menos 1 serie/ruta completada **siempre como borrador privado**, sin notas personales (solo la *obsesión musical* de los últimos 7 días si usas Traza). Nunca sobrescribe entrenos ya subidos salvo que pidas explícitamente una copia nueva.
 - **Traza Music:** analiza ventanas de **`2 h` antes de dormir** para cruzarlas con HRV y sueño, y selecciona la *obsesión reciente de 7 días* sin repetir canción entre posts de Hevy. Cachea datos (7 días para pasado, 5 min para hoy) y si Traza cae usa lo cacheado sin romper nada.
-- **Petao Wrapped y Ficha RPG:** la vista previa se cachea **`6 h`**. Del **1 al 15 de enero** muestra el banner anual y entre el 1 y el 7 de enero congela el resumen definitivo (con push `ntfy`). La ficha RPG acota sus 6 atributos entre **`15` y `99`** y asigna rareza según sesiones totales (`<30` común, `>=30` raro, `>=80` épico, `>=150` legendario).
+- **Petao Wrapped y Ficha RPG:** la vista previa se cachea **`6 h`** (y si cambia el toggle de Salud o llega petición con `useLlm=1` sobre una preview determinista, se actualiza). Del **1 al 15 de enero** muestra el banner anual (solo para años con actividad real; los snapshots vacíos no contaminan el selector ni el banner) y entre el **1 (desde las `09:00` locales) y el 7 de enero** congela el resumen definitivo (con push `ntfy` e idempotencia). Los *Best Efforts* de la slide cardio excluyen ciclismo igual que `/routes`, la escalada sin grado no se etiqueta como «Sin grado», y al re-tirar la Ficha RPG (`reroll`), si LM Studio no está disponible responde error (`503`) conservando la ficha previa sin sobrescribirla. La ficha RPG acota sus 6 atributos entre **`15` y `99`** y asigna rareza según sesiones totales (`<30` común, `>=30` raro, `>=80` épico, `>=150` legendario).
 - **Recordatorio de perímetros (`ntfy`):** avisa el día **anterior** (víspera) y el **mismo día** según tu cadencia configurada; si ya te pasaste de fecha, no reenvía en bucle.
 
 ### 10.1. Emparejamiento y duplicados con Google Health
@@ -493,7 +496,7 @@ Para no convertirse en un loro, el Coach lee hasta tus **6 informes anteriores**
 - **Fusión entre móvil y reloj (Wear OS):**
   - Solo se fusionan borradores que compartan el mismo `clientRequestId` y tipo de sesión (`strength` o `indoor_climbing`).
   - Los conflictos se resuelven **serie a serie / ruta a ruta**: gana la que tenga el `updatedAtMs` más reciente.
-  - Los ítems que borras se guardan en una lista de los últimos **`200`** borrados para que **no «resuciten»** desde el otro dispositivo.
+  - Los ítems que borras se guardan en una lista de los últimos **`200`** borrados para que **no «resuciten»** desde el otro dispositivo, y los presets de aviso de descanso se sincronizan como `[0, 60, 90, 120, 180, 240]` s (`restAlertSec`).
   - La hora de inicio de la sesión siempre conserva la más temprana de ambos.
 
 ---
@@ -501,14 +504,14 @@ Para no convertirse en un loro, el Coach lee hasta tus **6 informes anteriores**
 ## 11. Más ejemplos resueltos paso a paso
 
 ### 11.1. «Escalo hoy y quiero hacer espalda mañana: ¿qué me frena?»
-- Al terminar escalada hoy, antebrazos, espalda, bíceps y core reciben una penalización fija de **`-18%` de frescura** durante las próximas **48 horas**, además de la fatiga propia de la sesión.
+- Al terminar escalada hoy, antebrazos, espalda, bíceps y core reciben las series equivalentes de la sesión convertidas a **series secundarias (`equivSets × 0.5`)** en los últimos **2 días naturales** (alimentando `acuteFatigueByMuscle` y `effectiveSets7d`, y activando `recentSecondaryFromClimbing`).
 - Mañana, si alguno de esos músculos cae por debajo del **`45%`** de frescura, el Pre-Workout marcará **`deload`** para ese ejercicio (`-10%` de carga o `-15%` de reps, RIR 3) aunque tu HRV y tu sueño estén perfectos.
 - En el modo libre por frescura (`free_freshness`), la app restará **`35` pts** por cada músculo fatigado a tu rutina de tirón y probablemente te sugerirá antes una rutina de empuje o pierna.
 
 ### 11.2. «Tengo una molestia leve (1/3) vs moderada (2/3) vs alta (3/3)»
 - **Leve (`1/3`):** se guarda en tu check-in e historial, pero **no** cambia el color del semáforo, **no** frena el `push` y **no** confirma un retroceso de fuerza.
 - **Moderada (`2/3`):** si afecta a la rutina elegida, pone el semáforo en **ámbar** (evita `push`, te pide consolidar con RIR 2–3). Si además caíste `>= 5%` en la última sesión de un ejercicio de esa zona, convierte un *bajón puntual* en **`retroceso (molestia)`**.
-- **Alta (`3/3`):** si afecta a la rutina elegida, pone el semáforo en **rojo** y fuerza **`deload`**. Si afecta a otra zona distinta, deja el semáforo en **ámbar**. En el optimizador de rutinas bloquea cualquier propuesta de añadir volumen a esa zona.
+- **Alta (`3/3`):** si afecta a la rutina elegida, pone el semáforo en **rojo** y fuerza **`deload`** en los ejercicios afectados (los no afectados quedan en `hold`). Si afecta a otra zona distinta, deja el semáforo en **ámbar**. En el optimizador de rutinas, tanto la molestia moderada (`2/3`) como la alta (`3/3`) bloquean propuestas de parche sobre esa zona.
 
 ### 11.3. «Cómo nace, se confirma y se cae una regla del Playbook»
 1. **Descubrimiento:** el *Scientist* detecta un patrón en los últimos **120 días** (por ejemplo, una etiqueta del check-in con `>= 5` apariciones que parece asociarse a peor HRV al día siguiente).

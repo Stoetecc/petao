@@ -1265,11 +1265,13 @@ describe('Wakeup Report, Post-Period Sleep & ntfy', () => {
         ctx.healthCoach.checkEveningAndRun(new Date('2026-12-14T21:10:00+01:00'))
       ).rejects.toThrow();
       const afterFail = ctx.dbCtx.sqlite
-        .prepare(`SELECT edition, status, attempts FROM coach_runs WHERE id = ?`)
-        .get(mRow.id) as { edition: string; status: string; attempts: number };
+        .prepare(`SELECT edition, status, attempts, rating, rating_note FROM coach_runs WHERE id = ?`)
+        .get(mRow.id) as { edition: string; status: string; attempts: number; rating: number | null; rating_note: string | null };
       expect(afterFail.edition).toBe('morning');
       expect(afterFail.status).toBe('done');
       expect(afterFail.attempts).toBe(mRow.attempts + 1);
+      expect(afterFail.rating).toBe(1);
+      expect(afterFail.rating_note).toBe('ok');
 
       // Si llega al tope MAX_PENDING_ATTEMPTS (6), no entra en bucle
       ctx.dbCtx.sqlite

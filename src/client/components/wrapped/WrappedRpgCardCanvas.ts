@@ -84,13 +84,13 @@ function fitSingleLine(ctx: CanvasRenderingContext2D, text: string, maxWidth: nu
   return `${clean.slice(0, end).trimEnd()}…`;
 }
 
-function wrapLines(
+export function wrapLines(
   ctx: CanvasRenderingContext2D,
   text: string,
   maxWidth: number,
   maxLines: number
 ): string[] {
-  const words = text.trim().split(/\s+/);
+  const words = text.trim().split(/\s+/).filter(Boolean);
   const lines: string[] = [];
   let current = '';
 
@@ -104,7 +104,7 @@ function wrapLines(
       lines.push(fitSingleLine(ctx, remaining, maxWidth));
       return lines;
     } else {
-      if (current) lines.push(current);
+      if (current) lines.push(fitSingleLine(ctx, current, maxWidth));
       current = word;
     }
   }
@@ -180,52 +180,53 @@ export async function renderWrappedRpgCardBlob(
   ctx.textBaseline = 'middle';
   ctx.fillText(badgeText, innerX + 22, y + 25);
 
-  const classLabel = fitSingleLine(ctx, card.characterClass, innerW - badgeW - 32);
   ctx.font = '600 22px system-ui, -apple-system, sans-serif';
+  const classLabel = fitSingleLine(ctx, card.characterClass, innerW - badgeW - 32);
   ctx.fillStyle = '#d4d4d8';
   ctx.textAlign = 'right';
   ctx.fillText(classLabel, innerX + innerW, y + 25);
   ctx.textAlign = 'left';
-  y += 88;
+  y += 74;
 
   // Título épico
   ctx.textBaseline = 'top';
-  ctx.font = '900 62px system-ui, -apple-system, sans-serif';
+  ctx.font = '900 58px system-ui, -apple-system, sans-serif';
   ctx.fillStyle = '#ffffff';
   const titleLines = wrapLines(ctx, card.title, innerW, 2);
   for (const line of titleLines) {
     ctx.fillText(line, innerX, y);
-    y += 70;
+    y += 64;
   }
-  y += 10;
+  y += 6;
 
   // Grito de batalla
-  ctx.font = 'italic 500 26px system-ui, -apple-system, sans-serif';
+  ctx.font = 'italic 500 25px system-ui, -apple-system, sans-serif';
   ctx.fillStyle = '#ddd6fe';
   const cryLines = wrapLines(ctx, card.battleCry, innerW, 2);
   for (const line of cryLines) {
     ctx.fillText(line, innerX, y);
-    y += 34;
+    y += 32;
   }
-  y += 34;
+  y += 22;
 
   // Separador
   ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
   ctx.fillRect(innerX, y, innerW, 2);
-  y += 34;
+  y += 24;
 
   // 6 atributos RPG (grid 2x3)
   const colGap = 24;
-  const rowGap = 20;
+  const rowGap = 16;
   const boxW = (innerW - colGap) / 2;
-  const boxH = 92;
+  const boxH = 88;
 
   STAT_META.forEach((st, idx) => {
     const col = idx % 2;
     const row = Math.floor(idx / 2);
     const bx = innerX + col * (boxW + colGap);
     const by = y + row * (boxH + rowGap);
-    const val = Math.max(0, Math.min(99, stats[st.key]));
+    const rawVal = stats[st.key];
+    const val = Number.isFinite(rawVal) ? Math.max(0, Math.min(99, rawVal)) : 0;
 
     drawRoundedRect(ctx, bx, by, boxW, boxH, 20);
     ctx.fillStyle = 'rgba(9, 9, 11, 0.8)';
@@ -260,10 +261,10 @@ export async function renderWrappedRpgCardBlob(
     ctx.fill();
   });
 
-  y += 3 * boxH + 2 * rowGap + 34;
+  y += 3 * boxH + 2 * rowGap + 24;
 
   // Arma y Reliquia (2 columnas)
-  const itemH = 152;
+  const itemH = 144;
   const drawEquipBox = (
     bx: number,
     heading: string,
@@ -360,7 +361,13 @@ export async function renderWrappedRpgCardBlob(
   ctx.fillStyle = '#71717a';
   ctx.textAlign = 'right';
   const sourceText =
-    card.source === 'llm' ? 'Coach IA · Character Card' : isEn ? 'Local Snapshot' : 'Resumen local';
+    card.source === 'llm'
+      ? isEn
+        ? 'AI Coach · Character Card'
+        : 'Coach IA · Ficha RPG'
+      : isEn
+        ? 'Local Snapshot'
+        : 'Resumen local';
   ctx.fillText(sourceText, innerX + innerW, footerY);
   ctx.textAlign = 'left';
 

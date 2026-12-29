@@ -1,11 +1,13 @@
 import { Search } from 'lucide-react';
+import { useI18n } from '../../i18n/index.js';
 
 /**
  * Construye la URL de búsqueda rápida en Google para consultar la ejecución o técnica de un ejercicio.
  */
-export function buildExerciseGoogleSearchUrl(exerciseName: string): string {
+export function buildExerciseGoogleSearchUrl(exerciseName: string, locale: 'es' | 'en' = 'es'): string {
   const trimmed = exerciseName.trim();
-  const query = trimmed ? `${trimmed} ejercicio` : 'ejercicio';
+  const suffix = locale === 'en' ? 'exercise' : 'ejercicio';
+  const query = trimmed ? `${trimmed} ${suffix}` : suffix;
   return `https://www.google.com/search?q=${encodeURIComponent(query)}`;
 }
 
@@ -19,18 +21,23 @@ export function ExerciseSearchButton({
   exerciseName: string;
   className?: string;
 }) {
+  const { locale } = useI18n();
   const trimmed = exerciseName.trim();
   if (!trimmed) return null;
+  const title =
+    locale === 'en' ? `Search "${trimmed}" on Google` : `Buscar "${trimmed}" en Google`;
+  const ariaLabel =
+    locale === 'en' ? `Search ${trimmed} on Google` : `Buscar ${trimmed} en Google`;
 
   return (
     <a
-      href={buildExerciseGoogleSearchUrl(trimmed)}
+      href={buildExerciseGoogleSearchUrl(trimmed, locale)}
       target="_blank"
       rel="noopener noreferrer"
       onClick={(e) => e.stopPropagation()}
-      title={`Buscar "${trimmed}" en Google`}
-      aria-label={`Buscar ${trimmed} en Google`}
-      className={`inline-flex items-center justify-center rounded-lg p-1 text-zinc-500 hover:text-sky-300 hover:bg-zinc-800/80 transition-colors shrink-0 ${className}`}
+      title={title}
+      aria-label={ariaLabel}
+      className={`inline-flex items-center justify-center rounded-lg p-1.5 text-zinc-400 hover:text-sky-300 hover:bg-zinc-800/80 transition-colors shrink-0 ${className}`}
     >
       <Search className="w-3.5 h-3.5" />
     </a>

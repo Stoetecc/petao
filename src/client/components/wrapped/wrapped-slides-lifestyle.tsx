@@ -116,12 +116,12 @@ export function buildLifestyleAndFinaleSlides(
           <div className="flex flex-wrap gap-2 text-xs tabular-nums">
             {data.music.avgWorkoutBpm != null && (
               <span className="px-3 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-amber-200">
-                {data.music.avgWorkoutBpm} BPM medio
+                {tr('wrapped.avgBpm', { bpm: data.music.avgWorkoutBpm })}
               </span>
             )}
             {data.music.avgWorkoutEnergy != null && (
               <span className="px-3 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-emerald-200">
-                Energía {Math.round(data.music.avgWorkoutEnergy * 100)}%
+                {tr('wrapped.energyPct', { pct: Math.round(data.music.avgWorkoutEnergy * 100) })}
               </span>
             )}
             {data.music.dominantMacroGenre && (
@@ -139,7 +139,7 @@ export function buildLifestyleAndFinaleSlides(
           {data.music.topTracks.length > 0 && (
             <div className="rounded-2xl bg-zinc-900/80 border border-zinc-800 p-4 space-y-2">
               <p className="text-[11px] uppercase tracking-wider text-zinc-400">
-                Top temas entrenando
+                {tr('wrapped.topTracks')}
               </p>
               <div className="space-y-1.5">
                 {data.music.topTracks.slice(0, 4).map((t, i) => (
@@ -175,15 +175,15 @@ export function buildLifestyleAndFinaleSlides(
           {data.music.talismanTracks.length > 0 && (
             <div className="rounded-2xl bg-amber-500/10 border border-amber-500/35 p-4 space-y-1.5">
               <p className="text-[11px] uppercase tracking-wider text-amber-300 font-semibold">
-                Canción talismán de PRs
+                {tr('wrapped.talismanTitle')}
               </p>
               <p className="text-sm font-bold text-white">
                 {data.music.talismanTracks[0]!.artistName} — {data.music.talismanTracks[0]!.title}
               </p>
               <p className="text-[11px] text-amber-200/80">
                 {data.music.talismanTracks[0]!.isExactTimestamp
-                  ? `Sonando en el instante exacto de ${data.music.talismanTracks[0]!.hits} PR(s)`
-                  : `Presente en ${data.music.talismanTracks[0]!.hits} sesión(es) con récord`}
+                  ? tr('wrapped.talismanExact', { n: data.music.talismanTracks[0]!.hits })
+                  : tr('wrapped.talismanSession', { n: data.music.talismanTracks[0]!.hits })}
               </p>
             </div>
           )}
@@ -191,7 +191,7 @@ export function buildLifestyleAndFinaleSlides(
           {data.music.bestHrvNightMusic && (
             <div className="rounded-2xl bg-sky-500/10 border border-sky-500/30 p-3.5 space-y-1 text-xs">
               <p className="text-[10px] uppercase tracking-wider text-sky-300 font-semibold">
-                Música previa a tus mejores noches HRV
+                {tr('wrapped.bestHrvMusic')}
               </p>
               <p className="text-zinc-200 tabular-nums">
                 {[
@@ -199,10 +199,10 @@ export function buildLifestyleAndFinaleSlides(
                     ? `${data.music.bestHrvNightMusic.avgBpm} BPM`
                     : null,
                   data.music.bestHrvNightMusic.calmShare !== null
-                    ? `${Math.round(data.music.bestHrvNightMusic.calmShare * 100)}% calma`
+                    ? tr('wrapped.calmPct', { pct: Math.round(data.music.bestHrvNightMusic.calmShare * 100) })
                     : null,
                   data.music.bestHrvNightMusic.avgEnergy !== null
-                    ? `energía ${Math.round(data.music.bestHrvNightMusic.avgEnergy * 100)}%`
+                    ? tr('wrapped.energyLowerPct', { pct: Math.round(data.music.bestHrvNightMusic.avgEnergy * 100) })
                     : null,
                   data.music.bestHrvNightMusic.dominantMood,
                 ]
@@ -271,7 +271,7 @@ export function buildLifestyleAndFinaleSlides(
             <div className="rounded-2xl bg-zinc-900/80 border border-sky-500/30 p-4 space-y-1">
               <p className="text-[11px] uppercase tracking-wider text-sky-300 flex items-center gap-1.5">
                 <Moon className="w-3.5 h-3.5" />
-                Noche récord de recuperación
+                {tr('wrapped.bestNight')}
               </p>
               <p className="text-sm font-bold text-white tabular-nums">
                 {data.health.bestRecoveryNight.dateIso} · HRV {data.health.bestRecoveryNight.hrvMs}{' '}
@@ -285,10 +285,10 @@ export function buildLifestyleAndFinaleSlides(
 
           {(data.health.q1VsQ4.q1Hrv !== null || data.health.q1VsQ4.q4Hrv !== null) && (
             <div className="rounded-2xl bg-zinc-900/80 border border-zinc-800 p-3.5 text-xs text-zinc-300 tabular-nums flex items-center justify-between">
-              <span>Evolución Q1 → Q4</span>
+              <span>{tr('wrapped.q1q4')}</span>
               <span>
                 HRV {data.health.q1VsQ4.q1Hrv ?? '—'} → {data.health.q1VsQ4.q4Hrv ?? '—'} ms · RHR{' '}
-                {data.health.q1VsQ4.q1Rhr ?? '—'} → {data.health.q1VsQ4.q4Rhr ?? '—'} ppm
+                {data.health.q1VsQ4.q1Rhr ?? '—'} → {data.health.q1VsQ4.q4Rhr ?? '—'} {tr('wrapped.bpmUnit')}
               </span>
             </div>
           )}
@@ -308,20 +308,25 @@ export function buildLifestyleAndFinaleSlides(
               )}
               {((data.health.deepSleepHours ?? 0) > 0 || (data.health.remSleepHours ?? 0) > 0) && (
                 <span className="px-2.5 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-zinc-200">
-                  {data.health.deepSleepHours ?? 0} h profundo · {data.health.remSleepHours ?? 0} h REM
+                  {tr('wrapped.sleepStagesChip', {
+                    deep: data.health.deepSleepHours ?? 0,
+                    rem: data.health.remSleepHours ?? 0,
+                  })}
                 </span>
               )}
               {(data.health.totalActiveCaloriesKcal ?? 0) > 0 && (
                 <span className="px-2.5 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-amber-200">
-                  {data.health.totalActiveCaloriesKcal != null
-                    ? formatNumber(data.health.totalActiveCaloriesKcal)
-                    : ''}{' '}
-                  kcal activas
+                  {tr('wrapped.activeKcalChip', {
+                    kcal:
+                      data.health.totalActiveCaloriesKcal != null
+                        ? formatNumber(data.health.totalActiveCaloriesKcal)
+                        : '',
+                  })}
                 </span>
               )}
               {data.health.minRestingHrBpm != null && (
                 <span className="px-2.5 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-emerald-200">
-                  FC mín {data.health.minRestingHrBpm} ppm
+                  {tr('wrapped.minHrChip', { val: data.health.minRestingHrBpm })}
                 </span>
               )}
             </div>
@@ -399,7 +404,7 @@ export function buildLifestyleAndFinaleSlides(
           {data.habitsAndBody.topCorrelation && (
             <div className="rounded-2xl bg-cyan-500/10 border border-cyan-500/30 p-4 space-y-1">
               <p className="text-[10px] uppercase tracking-wider text-cyan-300 font-semibold">
-                Plot Twist del año
+                {tr('wrapped.plotTwist')}
               </p>
               <p className="text-sm font-bold text-white">
                 {data.habitsAndBody.topCorrelation.label}
@@ -421,31 +426,37 @@ export function buildLifestyleAndFinaleSlides(
               {(data.habitsAndBody.avgEnergyScore != null ||
                 data.habitsAndBody.avgStressScore != null) && (
                 <span className="px-2.5 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-cyan-200">
-                  Energía {data.habitsAndBody.avgEnergyScore ?? '—'}/5 · Estrés{' '}
-                  {data.habitsAndBody.avgStressScore ?? '—'}/5
+                  {tr('wrapped.energyStressChip', {
+                    energy: data.habitsAndBody.avgEnergyScore ?? '—',
+                    stress: data.habitsAndBody.avgStressScore ?? '—',
+                  })}
                 </span>
               )}
               {(data.habitsAndBody.disciplinedLowEnergyWorkouts ?? 0) > 0 && (
                 <span className="px-2.5 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-emerald-200">
-                  {data.habitsAndBody.disciplinedLowEnergyWorkouts} días salvados por disciplina
+                  {tr('wrapped.disciplinedDays', { n: data.habitsAndBody.disciplinedLowEnergyWorkouts ?? 0 })}
                 </span>
               )}
               {data.habitsAndBody.topDiscomfort && (
                 <span className="px-2.5 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-orange-200">
-                  Aviso: {data.habitsAndBody.topDiscomfort.label} (
-                  {data.habitsAndBody.topDiscomfort.daysCount}d)
+                  {tr('wrapped.discomfortChip', {
+                    label: data.habitsAndBody.topDiscomfort.label,
+                    days: data.habitsAndBody.topDiscomfort.daysCount,
+                  })}
                 </span>
               )}
               {data.habitsAndBody.bodyFatDeltaPct != null && (
                 <span className="px-2.5 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-zinc-200">
-                  Grasa {data.habitsAndBody.bodyFatDeltaPct > 0 ? '+' : ''}
-                  {data.habitsAndBody.bodyFatDeltaPct}%
+                  {tr('wrapped.fatDeltaChip', {
+                    delta: `${data.habitsAndBody.bodyFatDeltaPct > 0 ? '+' : ''}${data.habitsAndBody.bodyFatDeltaPct}`,
+                  })}
                 </span>
               )}
               {data.habitsAndBody.muscleMassDeltaKg != null && (
                 <span className="px-2.5 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-zinc-200">
-                  Músculo {data.habitsAndBody.muscleMassDeltaKg > 0 ? '+' : ''}
-                  {data.habitsAndBody.muscleMassDeltaKg} kg
+                  {tr('wrapped.muscleDeltaChip', {
+                    delta: `${data.habitsAndBody.muscleMassDeltaKg > 0 ? '+' : ''}${data.habitsAndBody.muscleMassDeltaKg}`,
+                  })}
                 </span>
               )}
             </div>
@@ -519,7 +530,7 @@ export function buildLifestyleAndFinaleSlides(
 
         {(data.coach.coachChatCount ?? 0) > 0 && (
           <p className="text-[11px] text-zinc-400 text-center tabular-nums">
-            {data.coach.coachChatCount} consultas al Coach IA durante {data.year}
+            {tr('wrapped.coachChats', { n: data.coach.coachChatCount ?? 0, year: data.year })}
           </p>
         )}
       </div>
@@ -530,20 +541,20 @@ export function buildLifestyleAndFinaleSlides(
   const characterCard = data.coach.characterCard ?? {
     source: 'deterministic' as const,
     model: null,
-    characterClass: 'Atleta de Petao',
+    characterClass: tr('wrapped.fallbackClass'),
     title: data.coach.archetypeTitle,
     rarity: 'epico' as const,
     battleCry: data.coach.narrative.archetypeTagline,
-    weaponName: data.strength.topExercise?.name ?? 'Barra Olímpica',
-    weaponNote: `${data.strength.volumeTons} t movidas`,
-    relicName: data.music.topArtists[0]?.artistName ?? 'Constancia',
-    relicNote: `${data.overview.bestWeeklyStreak} sem en racha`,
-    passiveBuffTitle: 'Ritmo anual',
+    weaponName: data.strength.topExercise?.name ?? tr('wrapped.fallbackWeapon'),
+    weaponNote: tr('wrapped.fallbackWeaponNote', { tons: data.strength.volumeTons }),
+    relicName: data.music.topArtists[0]?.artistName ?? tr('wrapped.fallbackRelic'),
+    relicNote: tr('wrapped.fallbackRelicNote', { wks: data.overview.bestWeeklyStreak }),
+    passiveBuffTitle: tr('wrapped.fallbackBuffTitle'),
     passiveBuffText: data.coach.narrative.headline,
-    kryptoniteTitle: data.anatomy.neglectedGroup?.label ?? 'Descanso',
+    kryptoniteTitle: data.anatomy.neglectedGroup?.label ?? tr('wrapped.fallbackKryptoniteTitle'),
     kryptoniteText: data.anatomy.neglectedGroup
-      ? `${data.anatomy.neglectedGroup.effectiveSets} series efectivas`
-      : 'Mantener el equilibrio de carga',
+      ? tr('wrapped.fallbackKryptoniteSets', { n: data.anatomy.neglectedGroup.effectiveSets })
+      : tr('wrapped.fallbackKryptoniteDefault'),
     epicLore: data.coach.archetypeReason,
     dmRoast: data.coach.narrative.archetypeTagline,
   };

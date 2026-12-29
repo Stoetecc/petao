@@ -32,7 +32,8 @@ import type {
   SubgroupCoverageStatus,
   SubgroupRoutineReferenceDTO,
 } from '../../../shared/types.js';
-import { shiftDateIso } from '../../utils/time.js';
+import { daysDistanceIso, shiftDateIso } from '../../utils/time.js';
+import { computeSetCapacityScore } from '../analytics/health-features/workout-summary.js';
 import { normalizeExerciseName } from './shared.js';
 
 export interface AuditWorkoutSetInput {
@@ -123,10 +124,7 @@ function getSecondarySynergyWeight(
 }
 
 function daysBetweenDates(earlierIso: string, laterIso: string): number {
-  const a = Date.parse(`${earlierIso}T12:00:00Z`);
-  const b = Date.parse(`${laterIso}T12:00:00Z`);
-  if (!Number.isFinite(a) || !Number.isFinite(b)) return 0;
-  return Math.max(0, Math.round((b - a) / 86_400_000));
+  return Math.max(0, daysDistanceIso(earlierIso, laterIso));
 }
 
 function resolveItemSubgroups(
@@ -374,24 +372,27 @@ export function computeSubgroupAndRoutineAudit(
     }
 
     for (const s of completedSets) {
-      if (
-        s.weightKg != null &&
-        Number.isFinite(s.weightKg) &&
-        s.weightKg > 0 &&
-        s.reps != null &&
-        Number.isFinite(s.reps) &&
-        s.reps > 0
-      ) {
-        const e1rm = s.weightKg * (1 + s.reps / 30);
-        const byDate = exerciseDailyStats.get(s.exerciseId) ?? new Map();
-        const prev = byDate.get(w.dateIso) ?? { bestE1rm: 0, rirSum: 0, rirCount: 0 };
-        if (e1rm > prev.bestE1rm) prev.bestE1rm = e1rm;
-        if (s.rir != null && Number.isFinite(s.rir)) {
-          prev.rirSum += s.rir;
-          prev.rirCount += 1;
+      if (s.reps != null && Number.isFinite(s.reps) && s.reps > 0) {
+        const exMeta = exerciseById.get(s.exerciseId);
+        const loadMode = exMeta?.loadMode ?? 'weight';
+        const capScore = computeSetCapacityScore({
+          loadMode,
+          weightKg: s.weightKg ?? 0,
+          reps: s.reps,
+          rir: s.rir,
+          setType: s.setType as 'normal' | 'warmup' | 'dropset' | 'failure',
+        });
+        if (capScore > 0) {
+          const byDate = exerciseDailyStats.get(s.exerciseId) ?? new Map();
+          const prev = byDate.get(w.dateIso) ?? { bestE1rm: 0, rirSum: 0, rirCount: 0 };
+          if (capScore > prev.bestE1rm) prev.bestE1rm = capScore;
+          if (s.rir != null && Number.isFinite(s.rir)) {
+            prev.rirSum += s.rir;
+            prev.rirCount += 1;
+          }
+          byDate.set(w.dateIso, prev);
+          exerciseDailyStats.set(s.exerciseId, byDate);
         }
-        byDate.set(w.dateIso, prev);
-        exerciseDailyStats.set(s.exerciseId, byDate);
       }
 
       const { primary, secondary } = resolveItemSubgroups(s, exerciseById);
@@ -680,6 +681,9 @@ export function computeSubgroupAndRoutineAudit(
   const addedNormNamesByRoutine = new Map<number, Set<string>>();
   const patchCountByRoutine = new Map<number, number>();
   const subgroupById = new Map(subgroups.map((s) => [s.subgroup, s]));
+  const simulatedDirectWeeklyBySubgroup = new Map<MuscleSubgroup, number>(
+    subgroups.map((s) => [s.subgroup, s.plannedDirectWeeklySets])
+  );
 
   const deficitCandidates = subgroups
     .filter((s) => {
@@ -704,7 +708,7 @@ export function computeSubgroupAndRoutineAudit(
 
     const def = MUSCLE_SUBGROUP_BY_ID[sg.subgroup];
     const disc = getDiscomfortPenaltyForSubgroup(def, discomforts);
-    if (disc.blocked) continue; // Respect active severity-3 discomforts
+    if (disc.blocked || disc.maxSeverity >= 2) continue; // Respect active moderate/severe discomforts
 
     // Choose best routine
     const scoredRoutines = internalRoutines
@@ -860,7 +864,7 @@ export function computeSubgroupAndRoutineAudit(
         const replaceable = [...ovItems].reverse().find((entry) => {
           if (usedSwapItemIds.has(entry.item.id)) return false;
           const remaining =
-            (ovCov?.plannedDirectWeeklySets ?? 0) -
+            (simulatedDirectWeeklyBySubgroup.get(ovSg) ?? ovCov?.plannedDirectWeeklySets ?? 0) -
             entry.item.targetSets * targetRt.templateWeeklyFreq;
           return remaining >= MUSCLE_SUBGROUP_BY_ID[ovSg].mevWeeklySets;
         });
@@ -889,12 +893,12 @@ export function computeSubgroupAndRoutineAudit(
     if (swapCandidate) {
       usedSwapItemIds.add(swapCandidate.id);
       if (swapSubgroupId) {
-        const swCov = subgroupById.get(swapSubgroupId);
-        if (swCov) {
-          const deltaWeekly = swapCandidate.targetSets * targetRt.templateWeeklyFreq;
-          swCov.plannedDirectWeeklySets = Math.max(0, round1(swCov.plannedDirectWeeklySets - deltaWeekly));
-          swCov.plannedEffectiveWeeklySets = Math.max(0, round1(swCov.plannedEffectiveWeeklySets - deltaWeekly));
-        }
+        const curSim = simulatedDirectWeeklyBySubgroup.get(swapSubgroupId) ?? 0;
+        const deltaWeekly = swapCandidate.targetSets * targetRt.templateWeeklyFreq;
+        simulatedDirectWeeklyBySubgroup.set(
+          swapSubgroupId,
+          Math.max(0, round1(curSim - deltaWeekly))
+        );
       }
       recordAddedExerciseToRoutine();
       const targetSets = swapCandidate.targetSets;

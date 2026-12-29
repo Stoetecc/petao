@@ -12,6 +12,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -178,8 +180,14 @@ class PetaoApiClient {
             }
         }
 
-    private fun extractError(body: String, code: Int): String {
-        val match = Regex("\"error\"\\s*:\\s*\"([^\"]+)\"").find(body)
-        return match?.groupValues?.getOrNull(1) ?: "Error HTTP $code"
+    internal fun extractError(body: String, code: Int): String {
+        return try {
+            val obj = json.parseToJsonElement(body).jsonObject
+            obj["error"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
+                ?: obj["message"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
+                ?: "Error HTTP $code"
+        } catch (_: Exception) {
+            "Error HTTP $code"
+        }
     }
 }

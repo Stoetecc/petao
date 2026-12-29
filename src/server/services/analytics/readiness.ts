@@ -63,8 +63,8 @@ export function computeUnifiedReadinessBreakdown(params: {
 }): UnifiedReadinessBreakdown {
   const { hrvZ, rhrZ, sleepDebt7dMin, respiratoryZ, skinTempDeltaC, spo2AvgPct } = params;
 
-  const hrvClamped = hrvZ !== null ? clamp(hrvZ, -2.5, 2.5) : null;
-  const rhrInverted = rhrZ !== null ? clamp(-rhrZ, -2.5, 2.5) : null;
+  const hrvClamped = hrvZ !== null && Number.isFinite(hrvZ) ? clamp(hrvZ, -2.5, 2.5) : null;
+  const rhrInverted = rhrZ !== null && Number.isFinite(rhrZ) ? clamp(-rhrZ, -2.5, 2.5) : null;
 
   let combinedAxis = 0;
   let hrvDeltaPts = 0;
@@ -84,7 +84,7 @@ export function computeUnifiedReadinessBreakdown(params: {
   const autonomicAxisPts = round1(10 * combinedAxis);
 
   const sleepDebtPenaltyPts =
-    sleepDebt7dMin !== null
+    sleepDebt7dMin !== null && Number.isFinite(sleepDebt7dMin)
       ? round1(-Math.min(18, (Math.max(0, sleepDebt7dMin) / 60) * 2))
       : 0;
 

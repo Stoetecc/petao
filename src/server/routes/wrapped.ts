@@ -1,7 +1,10 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { zJsonValidator } from '../utils/validation.js';
-import type { WrappedService } from '../services/wrapped.js';
+import {
+  WrappedRerollUnavailableError,
+  type WrappedService,
+} from '../services/wrapped/service.js';
 
 const generateWrappedBodySchema = z
   .object({
@@ -46,7 +49,14 @@ export function createWrappedRoutes(wrapped: WrappedService): Hono {
     if (year === null) {
       return c.json({ error: 'Año inválido (usa YYYY)' }, 400);
     }
-    return c.json(await wrapped.rerollCharacterCard(year));
+    try {
+      return c.json(await wrapped.rerollCharacterCard(year));
+    } catch (err) {
+      if (err instanceof WrappedRerollUnavailableError) {
+        return c.json({ error: err.message }, 503);
+      }
+      throw err;
+    }
   });
 
   return app;

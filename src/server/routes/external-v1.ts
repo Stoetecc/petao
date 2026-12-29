@@ -320,6 +320,7 @@ export function createExternalV1Routes(
             baseRevision: body.baseRevision,
             source: body.source,
             forceReplace: body.forceReplace,
+            expectedClientRequestId: body.expectedClientRequestId ?? null,
           })
         );
       } catch (err) {

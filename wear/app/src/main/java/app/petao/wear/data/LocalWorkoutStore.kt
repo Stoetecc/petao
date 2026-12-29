@@ -6,19 +6,19 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
 
-class LocalWorkoutStore(context: Context) {
+class LocalWorkoutStore internal constructor(private val stateFile: File) {
+    constructor(context: Context) : this(File(context.filesDir, STATE_FILE_NAME))
+
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
     }
 
-    private val stateFile = File(context.filesDir, "petao_wear_state_v1.json")
-    private val tmpFile = File(context.filesDir, "petao_wear_state_v1.json.tmp")
+    private val tmpFile = File(stateFile.parentFile, "${stateFile.name}.tmp")
 
-    @Synchronized
-    fun load(): PersistedAppState {
+    fun load(): PersistedAppState = synchronized(STORE_LOCK) {
         return try {
-            if (!stateFile.exists()) return PersistedAppState()
+            if (!stateFile.exists()) return@synchronized PersistedAppState()
             val text = stateFile.readText(Charsets.UTF_8)
             json.decodeFromString<PersistedAppState>(text)
         } catch (_: Exception) {
@@ -26,9 +26,9 @@ class LocalWorkoutStore(context: Context) {
         }
     }
 
-    @Synchronized
-    fun save(state: PersistedAppState) {
+    fun save(state: PersistedAppState) = synchronized(STORE_LOCK) {
         try {
+            stateFile.parentFile?.mkdirs()
             val encoded = json.encodeToString(state)
             tmpFile.writeText(encoded, Charsets.UTF_8)
             if (!tmpFile.renameTo(stateFile)) {
@@ -38,5 +38,10 @@ class LocalWorkoutStore(context: Context) {
         } catch (_: Exception) {
             // No bloquear la UI de gimnasio si hay un fallo puntual de disco
         }
+    }
+
+    companion object {
+        private const val STATE_FILE_NAME = "petao_wear_state_v1.json"
+        private val STORE_LOCK = Any()
     }
 }

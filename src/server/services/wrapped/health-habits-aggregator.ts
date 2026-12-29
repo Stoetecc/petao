@@ -118,6 +118,7 @@ export function aggregateAnnualHealthAndHabits(
   const q1Rhr: number[] = [];
   const q4Rhr: number[] = [];
   let bestRecoveryNight: AnnualWrappedPayloadDTO['health']['bestRecoveryNight'] = null;
+  let bestRecoveryHrvRaw = -Infinity;
 
   for (const r of healthLogsForAnalytics) {
     if (r.steps != null && r.steps > 0) {
@@ -132,21 +133,24 @@ export function aggregateAnnualHealthAndHabits(
     if (r.sleepMinutes != null && r.sleepMinutes > 0) {
       totalSleepMin += r.sleepMinutes;
       totalSleepDays += 1;
-      if (r.sleepDeepMinutes != null && r.sleepDeepMinutes > 0) deepSleepMin += r.sleepDeepMinutes;
-      if (r.sleepRemMinutes != null && r.sleepRemMinutes > 0) remSleepMin += r.sleepRemMinutes;
+      const safeDeep = r.sleepDeepMinutes != null && r.sleepDeepMinutes > 0 ? r.sleepDeepMinutes : 0;
+      const safeRem = r.sleepRemMinutes != null && r.sleepRemMinutes > 0 ? r.sleepRemMinutes : 0;
+      deepSleepMin += safeDeep;
+      remSleepMin += safeRem;
       if (r.sleepDeepMinutes != null && r.sleepRemMinutes != null) {
-        deepPlusRemMin += r.sleepDeepMinutes + r.sleepRemMinutes;
+        deepPlusRemMin += safeDeep + safeRem;
         stagesTotalMin += r.sleepMinutes;
       }
     }
-    if (r.sleepStartAt) {
+    const isMainSleep = r.sleepMinutes == null || r.sleepMinutes >= 180;
+    if (r.sleepStartAt && isMainSleep) {
       const bedUnix = parseLocalDateTimeIsoToUnixInTz(r.sleepStartAt, timeZone);
       if (bedUnix != null) {
         const hm = getLocalHourMinuteInTz(new Date(bedUnix * 1000), timeZone);
         bedtimeMinutes.push(hm.hour * 60 + hm.minute);
       }
     }
-    if (r.sleepEndAt) {
+    if (r.sleepEndAt && isMainSleep) {
       const wakeUnix = parseLocalDateTimeIsoToUnixInTz(r.sleepEndAt, timeZone);
       if (wakeUnix != null) {
         const hm = getLocalHourMinuteInTz(new Date(wakeUnix * 1000), timeZone);
@@ -164,8 +168,9 @@ export function aggregateAnnualHealthAndHabits(
       if (m >= 10) q4Hrv.push(r.hrvMs);
       if (
         (r.sleepMinutes == null || r.sleepMinutes >= 240) &&
-        (!bestRecoveryNight || r.hrvMs > bestRecoveryNight.hrvMs)
+        (!bestRecoveryNight || r.hrvMs > bestRecoveryHrvRaw)
       ) {
+        bestRecoveryHrvRaw = r.hrvMs;
         bestRecoveryNight = {
           dateIso: r.dateIso,
           hrvMs: round1(r.hrvMs),
@@ -282,12 +287,14 @@ export function aggregateAnnualHealthAndHabits(
   const fatTrend = extractTrend(bodyRows.map((b) => b.body_fat_pct));
   const muscleTrend = extractTrend(bodyRows.map((b) => b.muscle_mass_kg));
 
+  const yearNum = Number(yearStart.slice(0, 4));
+  const isLeapYear = (yearNum % 4 === 0 && yearNum % 100 !== 0) || yearNum % 400 === 0;
   const corrs = computeMultiLagCorrelations({
     dailyLogs: healthLogsForAnalytics,
     workouts: hydratedWorkoutsForAnalytics,
     dailyCheckins: checkins,
     rangeEnd: yearEnd,
-    windowDays: 365,
+    windowDays: isLeapYear ? 366 : 365,
     timeZone,
   });
 
@@ -301,7 +308,10 @@ export function aggregateAnnualHealthAndHabits(
       avgDailySteps: stepsDays > 0 ? Math.round(totalSteps / stepsDays) : null,
       totalSleepHours: Math.round(totalSleepMin / 60),
       totalSleepDays,
-      deepAndRemPct: stagesTotalMin > 0 ? Math.round((deepPlusRemMin / stagesTotalMin) * 100) : null,
+      deepAndRemPct:
+        stagesTotalMin > 0
+          ? Math.min(100, Math.max(0, Math.round((deepPlusRemMin / stagesTotalMin) * 100)))
+          : null,
       avgHrvMs: avgOf(hrvVals),
       avgRestingHrBpm: avgOf(rhrVals),
       bestRecoveryNight,

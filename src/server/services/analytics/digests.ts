@@ -282,7 +282,7 @@ export function buildCoachLlmDigest(params: {
           trainingAcwr: a.trainingAcwr,
           hrvBaseline30d: a.hrvBaseline30d,
           rhrBaseline30d: a.rhrBaseline30d,
-          conditioned: a.conditioned.map(slimConditioned),
+          conditioned: a.conditioned.filter((c) => c.highlight).map(slimConditioned),
           recentDays: periodPoints,
           ...(analytics.checkinsSummary
             ? { checkinsSummary: slimCheckinsSummary(analytics.checkinsSummary) }
@@ -322,7 +322,7 @@ export function buildCoachLlmDigest(params: {
             delta: input.sleep.durationMin.delta,
             avg4p: input.sleep.durationMin.avg4p,
           }),
-          conditioned: sa.conditioned.map(slimConditioned),
+          conditioned: sa.conditioned.filter((c) => c.highlight).map(slimConditioned),
           recentNights: periodNights,
           ...(analytics.checkinsSummary
             ? { checkinsSummary: slimCheckinsSummary(analytics.checkinsSummary) }
@@ -390,7 +390,7 @@ export function buildCoachLlmDigest(params: {
         ...base,
         windowDays: syn.windowDays,
         correlations: syn.correlations.map(slimCorrelation),
-        conditioned: syn.conditioned.map(slimConditioned),
+        conditioned: syn.conditioned.filter((c) => c.highlight).map(slimConditioned),
         ...(analytics.v2?.partialCorrelations?.length
           ? { partialCorrelations: analytics.v2.partialCorrelations.slice(0, 6) }
           : {}),
@@ -477,39 +477,44 @@ export function buildCoachLlmDigest(params: {
       goals: compactRecord(input.goals),
       dataQuality: {
         daysWithAnyData: input.dataQuality.daysWithAnyData,
-        ...(input.dataQuality.lowCoverageMetrics.length > 0
+        hasBiometrics: input.dataQuality.daysWithAnyData > 0,
+        ...(input.dataQuality.daysWithAnyData > 0 && input.dataQuality.lowCoverageMetrics.length > 0
           ? { lowCoverageMetrics: input.dataQuality.lowCoverageMetrics }
           : {}),
       },
       topSignals,
       ...(compactEditorialGuidance ? { editorialGuidance: compactEditorialGuidance } : {}),
       readiness: analytics.readiness,
-      recovery: (() => {
-        const compactRecMetric = (
-          m: CoachInput['recovery']['hrvMs'],
-          includeDeltaPct = false
-        ) =>
-          compactRecord({
-            current: m.current,
-            previous: m.previous,
-            delta: m.delta,
-            ...(includeDeltaPct ? { deltaPct: m.deltaPct } : {}),
-            avg7d: m.avg7d,
-            baseline30d: m.baseline30d,
-            zScore30d: m.zScore30d,
-            flags: m.flags,
-          });
-        const spo2 = compactRecMetric(input.recovery.spo2AvgPct);
-        const resp = compactRecMetric(input.recovery.respiratoryRateBrpm);
-        const skinTemp = compactRecMetric(input.recovery.skinTempDeviationC);
-        return {
-          hrvMs: compactRecMetric(input.recovery.hrvMs, true),
-          restingHrBpm: compactRecMetric(input.recovery.restingHrBpm),
-          ...(Object.keys(spo2).length > 0 ? { spo2AvgPct: spo2 } : {}),
-          ...(Object.keys(resp).length > 0 ? { respiratoryRateBrpm: resp } : {}),
-          ...(Object.keys(skinTemp).length > 0 ? { skinTempDeviationC: skinTemp } : {}),
-        };
-      })(),
+      ...(input.dataQuality.daysWithAnyData > 0
+        ? {
+            recovery: (() => {
+              const compactRecMetric = (
+                m: CoachInput['recovery']['hrvMs'],
+                includeDeltaPct = false
+              ) =>
+                compactRecord({
+                  current: m.current,
+                  previous: m.previous,
+                  delta: m.delta,
+                  ...(includeDeltaPct ? { deltaPct: m.deltaPct } : {}),
+                  avg7d: m.avg7d,
+                  baseline30d: m.baseline30d,
+                  zScore30d: m.zScore30d,
+                  flags: m.flags,
+                });
+              const spo2 = compactRecMetric(input.recovery.spo2AvgPct);
+              const resp = compactRecMetric(input.recovery.respiratoryRateBrpm);
+              const skinTemp = compactRecMetric(input.recovery.skinTempDeviationC);
+              return {
+                hrvMs: compactRecMetric(input.recovery.hrvMs, true),
+                restingHrBpm: compactRecMetric(input.recovery.restingHrBpm),
+                ...(Object.keys(spo2).length > 0 ? { spo2AvgPct: spo2 } : {}),
+                ...(Object.keys(resp).length > 0 ? { respiratoryRateBrpm: resp } : {}),
+                ...(Object.keys(skinTemp).length > 0 ? { skinTempDeviationC: skinTemp } : {}),
+              };
+            })(),
+          }
+        : {}),
       sleep: compactRecord({
         durationMin: compactRecord(input.sleep.durationMin),
         deepPct: sa.kpis.deepPct,

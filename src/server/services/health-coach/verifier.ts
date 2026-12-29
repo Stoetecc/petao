@@ -63,7 +63,12 @@ export function verifyCoachOutputV2(params: {
   }
 
   const telegraphicTexts: string[] = [];
-  for (const item of [...output.logros, ...output.alertas, ...output.comparativa]) {
+  for (const item of [
+    ...output.logros,
+    ...output.alertas,
+    ...output.comparativa,
+    ...(output.diagnostico_cruzado ?? []),
+  ]) {
     const words = item.texto.trim().split(/\s+/).filter(Boolean);
     if (words.length > 0 && words.length < 5) {
       telegraphicTexts.push(`"${item.texto.trim()}"`);

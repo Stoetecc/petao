@@ -4,6 +4,7 @@ import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.round
@@ -12,7 +13,7 @@ object WorkoutDomainLogic {
 
     val SET_TYPE_ORDER = listOf("normal", "warmup", "dropset", "failure")
     val RIR_CYCLE = listOf("", "0", "1", "2", "3", "4")
-    val REST_ALERT_PRESETS = listOf(120, 180, 240, 0, 60, 90)
+    val REST_ALERT_PRESETS = listOf(0, 60, 90, 120, 180, 240)
 
     private val dotFormat = DecimalFormat("0.##", DecimalFormatSymbols(Locale.US))
 
@@ -94,17 +95,45 @@ object WorkoutDomainLogic {
         return String.format(Locale.US, "%d:%02d", m, rem)
     }
 
+    fun effectiveStepperWeight(row: DraftSetRow, prevSet: ExercisePreviousSet?): String {
+        return row.weightInput.ifBlank { prevSet?.let { formatKg(it.weightKg) } ?: "0" }
+    }
+
+    fun effectiveStepperReps(
+        row: DraftSetRow,
+        prevSet: ExercisePreviousSet?,
+        defaultReps: Double?
+    ): String {
+        return row.repsInput.ifBlank {
+            when {
+                prevSet != null && prevSet.reps > 0.0 -> formatReps(prevSet.reps)
+                defaultReps != null && defaultReps > 0.0 -> formatReps(defaultReps)
+                else -> "8"
+            }
+        }
+    }
+
+    fun computeDefaultReps(minReps: Int, maxReps: Int?): Double {
+        return if (maxReps != null && maxReps > minReps) {
+            floor((minReps + maxReps) / 2.0 + 0.5)
+        } else {
+            minReps.toDouble()
+        }
+    }
+
     fun copyableWeightForSet(
         sets: List<DraftSetRow>,
         setIndex: Int,
-        prevSet: ExercisePreviousSet?
+        prevSet: ExercisePreviousSet?,
+        loadMode: String = "weight"
     ): Double? {
+        if (loadMode !in setOf("weight", "assisted", "custom_number")) return null
         if (prevSet != null) return null
         val target = sets.getOrNull(setIndex) ?: return null
         if (target.weightInput.trim().isNotEmpty()) return null
         for (i in setIndex - 1 downTo 0) {
             val w = parseDecimal(sets[i].weightInput)
-            if (w != null && w > 0.0) return w
+            if (w != null && (w > 0.0 || (loadMode == "assisted" && w >= 0.0))) return w
         }
         return null
     }
@@ -120,10 +149,14 @@ object WorkoutDomainLogic {
         nowSec: Long,
         nowMs: Long
     ): DraftSetRow {
-        val autoWeight = if (nextCompleted && row.weightInput.trim().isEmpty() && copyableWeight != null) {
-            formatKg(copyableWeight)
-        } else if (nextCompleted && row.weightInput.trim().isEmpty() && prevSet != null && prevSet.weightKg > 0.0) {
-            formatKg(prevSet.weightKg)
+        val supportsNumericWeight = loadMode in setOf("weight", "assisted", "custom_number")
+        val autoWeight = if (nextCompleted && supportsNumericWeight && row.weightInput.trim().isEmpty()) {
+            when {
+                copyableWeight != null -> formatKg(copyableWeight)
+                prevSet != null && (prevSet.weightKg > 0.0 || (loadMode == "assisted" && prevSet.weightKg >= 0.0)) ->
+                    formatKg(prevSet.weightKg)
+                else -> row.weightInput
+            }
         } else {
             row.weightInput
         }
@@ -230,8 +263,9 @@ object WorkoutDomainLogic {
             val matchIdx = if (idx < server.blocks.size && idx !in usedServerBlocks && server.blocks[idx].exerciseId == locBlock.exerciseId) {
                 idx
             } else {
-                server.blocks.indexOfFirst { it.exerciseId == locBlock.exerciseId }
-                    .takeIf { it >= 0 && it !in usedServerBlocks } ?: -1
+                server.blocks.indices.firstOrNull { si ->
+                    si !in usedServerBlocks && server.blocks[si].exerciseId == locBlock.exerciseId
+                } ?: -1
             }
             if (matchIdx == -1) {
                 locBlock.copy(sets = locBlock.sets.filterNot { it.uid in deletedSet })
@@ -265,7 +299,7 @@ object WorkoutDomainLogic {
         server.blocks.forEachIndexed { idx, srvBlock ->
             if (idx !in usedServerBlocks) {
                 val filtered = srvBlock.sets.filterNot { it.uid in deletedSet }
-                if (filtered.isNotEmpty() || srvBlock.sets.isEmpty()) {
+                if (filtered.isNotEmpty()) {
                     mergedBlocks.add(srvBlock.copy(sets = filtered))
                 }
             }
@@ -285,13 +319,17 @@ object WorkoutDomainLogic {
             mergedRoutes.add(sr)
         }
 
+        val validStartedAt = listOf(server.startedAt, local.startedAt).filter { it > 0L }
+        val resolvedStartedAt = if (validStartedAt.isNotEmpty()) validStartedAt.min() else max(server.startedAt, local.startedAt)
+
         return metaWinner.copy(
             clientRequestId = local.clientRequestId,
             sessionKind = local.sessionKind,
-            startedAt = min(server.startedAt, local.startedAt),
+            routineId = metaWinner.routineId ?: server.routineId ?: local.routineId,
+            startedAt = resolvedStartedAt,
             climbingPlan = local.climbingPlan ?: server.climbingPlan,
             tacticalBriefing = local.tacticalBriefing ?: server.tacticalBriefing,
-            restAlertSec = metaWinner.restAlertSec ?: server.restAlertSec ?: local.restAlertSec,
+            restAlertSec = metaWinner.restAlertSec ?: local.restAlertSec ?: server.restAlertSec,
             blocks = mergedBlocks,
             climbingRoutes = mergedRoutes,
             deletedItemUids = deletedList.ifEmpty { null },

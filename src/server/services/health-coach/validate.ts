@@ -1,7 +1,7 @@
 import type { CoachNumberCheckDTO, CoachOutputDTO } from '../../../shared/types.js';
 
 const INLINE_EVIDENCE_REF_RE =
-  /\s*[\(\[]\s*(?:ref\s*:\s*)?(?:wakeup|sig|day|week|month|climb|workout|tool|mem|play|corr|cond|pcorr|mat2x2|mrv|ex|body|quality|checkin|music):[^\)\]]*[\)\]]/gi;
+  /\s*[\(\[]\s*(?:ref\s*:\s*)?(?:wakeup|sig|day|week|month|climb|cardio|workout|tool|mem|play|corr|cond|pcorr|mat2x2|mrv|ex|body|quality|checkin|music):[^\)\]]*[\)\]]/gi;
 
 /**
  * Cleans stray inline evidence-ID references and dangling Markdown markers from coach prose.
@@ -53,6 +53,15 @@ export function sanitizeCoachOutput(output: CoachOutputDTO): CoachOutputDTO {
       ...item,
       texto: sanitizeCoachProse(item.texto),
     })),
+    ...(output.hipotesis_ejecutables
+      ? {
+          hipotesis_ejecutables: output.hipotesis_ejecutables.map((item) => ({
+            ...item,
+            titulo: sanitizeCoachProse(item.titulo),
+            texto: sanitizeCoachProse(item.texto),
+          })),
+        }
+      : {}),
   };
 }
 
@@ -149,11 +158,13 @@ function addDerivedMinuteEquivalents(minuteValues: Set<number>, out: Set<number>
 }
 
 function parseSpanishNumberToken(raw: string): number | null {
-  let cleaned = raw.replace(/%$/, '').trim();
-  // Thousand separator in Spanish: 1.234 or 10.000 (dot followed by exact 3 digits)
-  if (/^\d{1,3}(\.\d{3})+$/.test(cleaned)) {
+  let cleaned = raw
+    .replace(/(?:ms|kg|km|min|bpm|ppm|kcal|cm|h|m|d|s|%)$/i, '')
+    .trim();
+  // Thousand separator: 1.234 or 10.000 (never 0.125 which is a decimal)
+  if (/^[1-9]\d{0,2}(\.\d{3})+$/.test(cleaned)) {
     cleaned = cleaned.replace(/\./g, '');
-  } else if (/^\d{1,3}(,\d{3})+$/.test(cleaned)) {
+  } else if (/^[1-9]\d{0,2}(,\d{3})+$/.test(cleaned)) {
     cleaned = cleaned.replace(/,/g, '');
   } else {
     cleaned = cleaned.replace(',', '.');
@@ -176,11 +187,27 @@ function isAllowedCandidate(num: number, allowed: Set<number>): boolean {
  */
 export function flattenCoachOutputText(output: CoachOutputDTO): string {
   const parts: string[] = [output.titular, output.resumen];
-  for (const item of output.logros) parts.push(item.texto);
-  for (const item of output.alertas) parts.push(item.texto);
-  for (const item of output.comparativa) parts.push(item.texto);
-  for (const item of output.diagnostico_cruzado ?? []) parts.push(item.texto);
+  for (const item of output.logros) {
+    parts.push(item.texto);
+    if (item.metricas?.length) parts.push(item.metricas.join(' '));
+  }
+  for (const item of output.alertas) {
+    parts.push(item.texto);
+    if (item.metricas?.length) parts.push(item.metricas.join(' '));
+  }
+  for (const item of output.comparativa) {
+    parts.push(item.texto);
+    if (item.metricas?.length) parts.push(item.metricas.join(' '));
+  }
+  for (const item of output.diagnostico_cruzado ?? []) {
+    parts.push(item.texto);
+  }
   for (const item of output.sugerencias) parts.push(item.texto);
+  for (const item of output.hipotesis_nuevas ?? []) parts.push(item.texto);
+  for (const item of output.hipotesis_revisadas ?? []) parts.push(item.texto);
+  for (const item of output.hipotesis_ejecutables ?? []) {
+    parts.push(item.titulo, item.texto);
+  }
   return parts.join(' ');
 }
 
@@ -189,7 +216,7 @@ export function flattenCoachOutputText(output: CoachOutputDTO): string {
  * (allowing rounding tolerance, standard constants like 100/7/30, and minutes <-> h:min conversions).
  */
 export function numberCheck(outputText: string, input: unknown): CoachNumberCheckDTO {
-  const allowed = new Set<number>([0, 1, 2, 3, 4, 7, 14, 28, 30, 60, 100]);
+  const allowed = new Set<number>([0, 1, 2, 3, 4, 5, 7, 8, 14, 24, 28, 30, 48, 60, 100]);
   const minuteValues = new Set<number>();
   collectNumbers(input, allowed, minuteValues);
   addDerivedMinuteEquivalents(minuteValues, allowed);
@@ -209,7 +236,8 @@ export function numberCheck(outputText: string, input: unknown): CoachNumberChec
   // Strip ISO dates (YYYY-MM-DD) or clock times (HH:MM) after extracting hours/minutes or ignoring pure dates
   textToScan = textToScan.replace(/\b\d{4}-\d{2}-\d{2}\b/g, ' ');
 
-  const numRegex = /(?<![A-Za-zÀ-ÿ_])\d+(?:[.,]\d+)?%?(?![A-Za-zÀ-ÿ_])/g;
+  const numRegex =
+    /(?<![A-Za-zÀ-ÿ_])\d+(?:[.,]\d+)?(?:%|ms|kg|km|min|bpm|ppm|kcal|cm|h|m|d|s)?(?![A-Za-zÀ-ÿ_])/gi;
   let match: RegExpExecArray | null;
   while ((match = numRegex.exec(textToScan)) !== null) {
     const raw = match[0]!;

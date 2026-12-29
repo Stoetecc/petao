@@ -333,6 +333,9 @@ describe('Health Telemetry Lab (/api/fitness/health-telemetry)', () => {
       expect(tel.circadianSummary.sleepDebt7dMinutes).toBeNull();
       expect(tel.autonomicSnapshot.nocturnalStrain.status).toBe('watch');
       expect(tel.autonomicSnapshot.nocturnalStrain.triggeredMetrics.some((m) => m.includes('SpO₂'))).toBe(true);
+      expect(tel.autonomicSnapshot.readiness.score).toBe(58);
+      expect(tel.autonomicSnapshot.readiness.label).toBe('normal');
+      expect(tel.autonomicSnapshot.readiness.breakdown.strainPenaltyPts).toBe(-12);
     } finally {
       ctx.dbCtx.sqlite.close();
     }

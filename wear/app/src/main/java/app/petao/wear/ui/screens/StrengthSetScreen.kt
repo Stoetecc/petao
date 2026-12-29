@@ -94,11 +94,17 @@ fun StrengthSetScreen(
             .onRotaryScrollEvent { event ->
                 if (loadMode == "weight" || loadMode == "assisted") {
                     val delta = if (event.verticalScrollPixels > 0f) 2.5 else -2.5
-                    onUpdateSet { it.copy(weightInput = WorkoutDomainLogic.stepWeightInput(it.weightInput, delta)) }
+                    onUpdateSet {
+                        val baseW = WorkoutDomainLogic.effectiveStepperWeight(it, prevSet)
+                        it.copy(weightInput = WorkoutDomainLogic.stepWeightInput(baseW, delta))
+                    }
                     true
                 } else if (loadMode == "custom_number") {
                     val delta = if (event.verticalScrollPixels > 0f) 1.0 else -1.0
-                    onUpdateSet { it.copy(weightInput = WorkoutDomainLogic.stepWeightInput(it.weightInput, delta)) }
+                    onUpdateSet {
+                        val baseW = WorkoutDomainLogic.effectiveStepperWeight(it, prevSet)
+                        it.copy(weightInput = WorkoutDomainLogic.stepWeightInput(baseW, delta))
+                    }
                     true
                 } else {
                     false
@@ -302,10 +308,16 @@ fun StrengthSetScreen(
                             .border(1.dp, PetaoColors.Border, RoundedCornerShape(10.dp))
                             .combinedClickable(
                                 onClick = {
-                                    onUpdateSet { it.copy(weightInput = WorkoutDomainLogic.stepWeightInput(it.weightInput, -step)) }
+                                    onUpdateSet {
+                                        val baseW = WorkoutDomainLogic.effectiveStepperWeight(it, prevSet)
+                                        it.copy(weightInput = WorkoutDomainLogic.stepWeightInput(baseW, -step))
+                                    }
                                 },
                                 onLongClick = {
-                                    onUpdateSet { it.copy(weightInput = WorkoutDomainLogic.stepWeightInput(it.weightInput, -longStep)) }
+                                    onUpdateSet {
+                                        val baseW = WorkoutDomainLogic.effectiveStepperWeight(it, prevSet)
+                                        it.copy(weightInput = WorkoutDomainLogic.stepWeightInput(baseW, -longStep))
+                                    }
                                 }
                             ),
                         contentAlignment = Alignment.Center
@@ -322,10 +334,16 @@ fun StrengthSetScreen(
                             .border(1.dp, PetaoColors.Emerald.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
                             .combinedClickable(
                                 onClick = {
-                                    onUpdateSet { it.copy(weightInput = WorkoutDomainLogic.stepWeightInput(it.weightInput, step)) }
+                                    onUpdateSet {
+                                        val baseW = WorkoutDomainLogic.effectiveStepperWeight(it, prevSet)
+                                        it.copy(weightInput = WorkoutDomainLogic.stepWeightInput(baseW, step))
+                                    }
                                 },
                                 onLongClick = {
-                                    onUpdateSet { it.copy(weightInput = WorkoutDomainLogic.stepWeightInput(it.weightInput, longStep)) }
+                                    onUpdateSet {
+                                        val baseW = WorkoutDomainLogic.effectiveStepperWeight(it, prevSet)
+                                        it.copy(weightInput = WorkoutDomainLogic.stepWeightInput(baseW, longStep))
+                                    }
                                 }
                             ),
                         contentAlignment = Alignment.Center
@@ -337,18 +355,17 @@ fun StrengthSetScreen(
         }
 
         // Reps row: -1 | reps (tap toggles +1/2) | +1
-        val displayReps = row.repsInput.ifBlank {
-            prevSet?.let { WorkoutDomainLogic.formatReps(it.reps) }
-                ?: block.defaultReps?.let { WorkoutDomainLogic.formatReps(it) }
-                ?: "8"
-        }
+        val displayReps = WorkoutDomainLogic.effectiveStepperReps(row, prevSet, block.defaultReps)
         Row(
             modifier = Modifier.fillMaxWidth(0.90f),
             horizontalArrangement = Arrangement.spacedBy(5.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             StepButton("-1", Modifier.weight(1f)) {
-                onUpdateSet { it.copy(repsInput = WorkoutDomainLogic.stepRepsInput(it.repsInput, -1.0)) }
+                onUpdateSet {
+                    val baseR = WorkoutDomainLogic.effectiveStepperReps(it, prevSet, block.defaultReps)
+                    it.copy(repsInput = WorkoutDomainLogic.stepRepsInput(baseR, -1.0))
+                }
             }
             Box(
                 modifier = Modifier
@@ -362,7 +379,10 @@ fun StrengthSetScreen(
                         RoundedCornerShape(10.dp)
                     )
                     .clickable {
-                        onUpdateSet { it.copy(repsInput = WorkoutDomainLogic.toggleHalfRepInput(it.repsInput)) }
+                        onUpdateSet {
+                            val baseR = WorkoutDomainLogic.effectiveStepperReps(it, prevSet, block.defaultReps)
+                            it.copy(repsInput = WorkoutDomainLogic.toggleHalfRepInput(baseR))
+                        }
                     },
                 contentAlignment = Alignment.Center
             ) {
@@ -374,7 +394,10 @@ fun StrengthSetScreen(
                 )
             }
             StepButton("+1", Modifier.weight(1f), accent = true) {
-                onUpdateSet { it.copy(repsInput = WorkoutDomainLogic.stepRepsInput(it.repsInput, 1.0)) }
+                onUpdateSet {
+                    val baseR = WorkoutDomainLogic.effectiveStepperReps(it, prevSet, block.defaultReps)
+                    it.copy(repsInput = WorkoutDomainLogic.stepRepsInput(baseR, 1.0))
+                }
             }
         }
 

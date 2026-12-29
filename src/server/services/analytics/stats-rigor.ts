@@ -25,8 +25,9 @@ function medianOfSorted(sorted: ReadonlyArray<number>): number {
 }
 
 export function medianOf(values: ReadonlyArray<number>): number | null {
-  if (values.length === 0) return null;
-  const sorted = [...values].sort((a, b) => a - b);
+  const finite = values.filter((v) => Number.isFinite(v));
+  if (finite.length === 0) return null;
+  const sorted = finite.sort((a, b) => a - b);
   return medianOfSorted(sorted);
 }
 
@@ -34,20 +35,22 @@ export function medianOf(values: ReadonlyArray<number>): number | null {
  * Autocorrelación muestral de orden 1 (lag-1).
  */
 export function lag1Autocorrelation(values: ReadonlyArray<number>): number {
-  const n = values.length;
+  const finite = values.filter((v) => Number.isFinite(v));
+  const n = finite.length;
   if (n < 6) return 0;
-  const mean = values.reduce((acc, v) => acc + v, 0) / n;
+  const mean = finite.reduce((acc, v) => acc + v, 0) / n;
   let num = 0;
   let den = 0;
   for (let i = 0; i < n; i += 1) {
-    const d = values[i]! - mean;
+    const d = finite[i]! - mean;
     den += d * d;
     if (i > 0) {
-      num += d * (values[i - 1]! - mean);
+      num += d * (finite[i - 1]! - mean);
     }
   }
-  if (den <= 1e-12) return 0;
-  return Math.max(-0.95, Math.min(0.95, num / den));
+  if (!Number.isFinite(den) || den <= 1e-12) return 0;
+  const rho = num / den;
+  return Number.isFinite(rho) ? Math.max(-0.95, Math.min(0.95, rho)) : 0;
 }
 
 /**
@@ -59,6 +62,23 @@ export function effectiveSampleSize(values: ReadonlyArray<number>): number {
   if (n <= 1) return n;
   const r1 = Math.max(0, lag1Autocorrelation(values));
   const raw = n * ((1 - r1) / (1 + r1));
+  return Math.max(1, Math.min(n, raw));
+}
+
+/**
+ * Tamaño muestral efectivo conjunto (Bartlett/Quenouille) para la correlación entre dos series AR(1):
+ *   N_eff = N * (1 - r1_x * r1_y) / (1 + r1_x * r1_y)
+ */
+export function effectiveCorrelationSampleSize(
+  xs: ReadonlyArray<number>,
+  ys: ReadonlyArray<number>
+): number {
+  const n = Math.min(xs.length, ys.length);
+  if (n <= 1) return n;
+  const rx = Math.max(0, lag1Autocorrelation(xs));
+  const ry = Math.max(0, lag1Autocorrelation(ys));
+  const prod = Math.min(0.95, rx * ry);
+  const raw = n * ((1 - prod) / (1 + prod));
   return Math.max(1, Math.min(n, raw));
 }
 
@@ -128,6 +148,18 @@ export function circularBlockPermutationTest(params: {
   const numBlocks = Math.ceil(n / blockSize);
   const permutedY = new Array<number>(n);
 
+  // Precalcular rangos centrados de xs y su norma fuera del bucle
+  const rx = assignAverageRanks(xs);
+  const mx = (n + 1) / 2;
+  const dxArr = new Array<number>(n);
+  let dx2 = 0;
+  for (let i = 0; i < n; i += 1) {
+    const dx = rx[i]! - mx;
+    dxArr[i] = dx;
+    dx2 += dx * dx;
+  }
+  if (dx2 <= 1e-12) return { observedRho: round4(observed), pValue: 1 };
+
   let exceed = 0;
   for (let p = 0; p < permutations; p += 1) {
     let cursor = 0;
@@ -138,7 +170,16 @@ export function circularBlockPermutationTest(params: {
         cursor += 1;
       }
     }
-    const r = fastSpearmanRho(xs, permutedY);
+    const ry = assignAverageRanks(permutedY);
+    let num = 0;
+    let dy2 = 0;
+    for (let i = 0; i < n; i += 1) {
+      const dy = ry[i]! - mx;
+      num += dxArr[i]! * dy;
+      dy2 += dy * dy;
+    }
+    const den = Math.sqrt(dx2 * dy2);
+    const r = den > 1e-12 ? num / den : null;
     if (r !== null && Math.abs(r) >= absObs - 1e-12) {
       exceed += 1;
     }
@@ -230,9 +271,10 @@ export function mannWhitneyUTest(
   if (variance <= 1e-12) return { u, z: 0, pValue: 1 };
 
   const sd = Math.sqrt(variance);
-  const z = (u1 - mu) / sd;
-  const pValue = Math.max(0, Math.min(1, 2 * (1 - normalCdf(Math.abs(z)))));
-  return { u, z: round4(z), pValue: round4(pValue) };
+  const diffAbs = Math.max(0, Math.abs(u1 - mu) - 0.5); // corrección de continuidad
+  const zSigned = (u1 >= mu ? 1 : -1) * (diffAbs / sd);
+  const pValue = Math.max(0, Math.min(1, 2 * (1 - normalCdf(Math.abs(zSigned)))));
+  return { u, z: round4(zSigned), pValue: round4(pValue) };
 }
 
 /**
@@ -295,7 +337,14 @@ export function theilSenSlope(points: ReadonlyArray<{ x: number; y: number }>): 
   if (slopes.length === 0) return null;
   slopes.sort((a, b) => a - b);
   const slope = medianOfSorted(slopes);
-  const spanX = points[n - 1]!.x - points[0]!.x;
+  let minX = points[0]!.x;
+  let maxX = points[0]!.x;
+  for (let i = 1; i < n; i += 1) {
+    const x = points[i]!.x;
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+  }
+  const spanX = maxX - minX;
   return {
     slope: round4(slope),
     estimatedDelta: round4(slope * spanX),

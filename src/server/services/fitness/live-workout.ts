@@ -169,6 +169,7 @@ export class LiveWorkoutService {
     baseRevision?: number;
     source: LiveWorkoutUpdatedBy;
     forceReplace?: boolean;
+    expectedClientRequestId?: string | null;
   }): LiveWorkoutStateDTO {
     if (params.draft?.editingWorkoutId != null) {
       throw new LiveWorkoutValidationError(
@@ -189,35 +190,69 @@ export class LiveWorkoutService {
         }
       : null;
 
+    let skippedWrite = false;
     this.sqlite.transaction(() => {
       const current = this.readRow();
       const currentRevision = current?.revision ?? 0;
       const currentDraft = safeParseDraft(current?.draft_json);
       const baseRevision = params.baseRevision ?? 0;
       const ts = nowUnix();
+      const expectedClearId = params.expectedClientRequestId?.trim() || null;
 
       let nextDraft: SharedActiveWorkoutDraft | null;
       if (normalizedIncoming === null) {
+        if (
+          expectedClearId &&
+          currentDraft !== null &&
+          currentDraft.clientRequestId !== expectedClearId
+        ) {
+          // No borrar una sesión distinta más nueva en el servidor
+          skippedWrite = true;
+          return;
+        }
         if (
           !params.forceReplace &&
           baseRevision < currentRevision &&
           currentDraft !== null &&
           currentDraft.clientRequestId
         ) {
-          // Mantener sesión más reciente si el cliente llevaba una revisión antigua
-          nextDraft = currentDraft;
-        } else {
-          nextDraft = null;
+          // Mantener sesión más reciente si el cliente llevaba una revisión antigua sin incrementar revision
+          skippedWrite = true;
+          return;
         }
-      } else if (
-        !params.forceReplace &&
-        currentDraft &&
-        currentDraft.clientRequestId === normalizedIncoming.clientRequestId &&
-        baseRevision < currentRevision
-      ) {
-        nextDraft = mergeLiveWorkoutDrafts(currentDraft, normalizedIncoming);
+        nextDraft = null;
       } else {
-        nextDraft = normalizedIncoming;
+        if (!params.forceReplace && normalizedIncoming.clientRequestId) {
+          const alreadySaved = this.sqlite
+            .prepare('SELECT 1 FROM fitness_workouts WHERE client_request_id = ? LIMIT 1')
+            .get(normalizedIncoming.clientRequestId);
+          if (alreadySaved) {
+            // No resucitar una sesión que ya fue guardada en fitness_workouts
+            skippedWrite = true;
+            return;
+          }
+        }
+        if (!params.forceReplace && baseRevision < currentRevision) {
+          if (currentDraft === null) {
+            // La sesión se cerró/descartó en el servidor; evitar resurrección por PUT obsoleto
+            skippedWrite = true;
+            return;
+          }
+          if (currentDraft.clientRequestId !== normalizedIncoming.clientRequestId) {
+            // Hay otra sesión activa distinta más reciente; no sobrescribir
+            skippedWrite = true;
+            return;
+          }
+          nextDraft = mergeLiveWorkoutDrafts(currentDraft, normalizedIncoming);
+        } else if (
+          !params.forceReplace &&
+          currentDraft &&
+          currentDraft.clientRequestId === normalizedIncoming.clientRequestId
+        ) {
+          nextDraft = mergeLiveWorkoutDrafts(currentDraft, normalizedIncoming);
+        } else {
+          nextDraft = normalizedIncoming;
+        }
       }
 
       const nextRevision = currentRevision + 1;
@@ -238,6 +273,7 @@ export class LiveWorkoutService {
         .run(nextClientReqId, nextRevision, nextJson, ts, params.source);
     })();
 
+    void skippedWrite;
     return this.getState();
   }
 
@@ -434,7 +470,13 @@ export class LiveWorkoutService {
   ): CreateWorkoutInput {
     const currentRow = this.readRow();
     const currentDraft = safeParseDraft(currentRow?.draft_json);
-    const draft = draftOverride ?? currentDraft;
+    const draft =
+      draftOverride &&
+      currentDraft &&
+      currentDraft.clientRequestId &&
+      currentDraft.clientRequestId === draftOverride.clientRequestId
+        ? mergeLiveWorkoutDrafts(currentDraft, draftOverride)
+        : (draftOverride ?? currentDraft);
 
     if (!draft) {
       throw new LiveWorkoutValidationError('No hay ningún entrenamiento activo para guardar');
@@ -518,6 +560,7 @@ export class LiveWorkoutService {
     );
 
     const allCandidateSets: Array<{
+      blockIdx: number;
       exerciseId: number;
       equipment: ExerciseEquipment | null;
       setNumber: number;
@@ -528,10 +571,10 @@ export class LiveWorkoutService {
       rir: number | null;
       isCompleted: boolean;
       completedAt: number | null;
-      blockNote: string | null;
+      blockNoteNorm: string | null;
     }> = [];
 
-    for (const block of draft.blocks) {
+    draft.blocks.forEach((block, blockIdx) => {
       const ex = exerciseMap.get(block.exerciseId);
       const loadMode = ex?.loadMode ?? 'weight';
       const resolvedEquipment = block.equipment ?? ex?.equipment ?? null;
@@ -551,6 +594,7 @@ export class LiveWorkoutService {
         const loadLabel =
           loadMode === 'options' ? (s.loadLabel ?? ex?.loadOptions[0] ?? null) : null;
         allCandidateSets.push({
+          blockIdx,
           exerciseId: block.exerciseId,
           equipment: resolvedEquipment,
           setNumber: idx + 1,
@@ -561,22 +605,33 @@ export class LiveWorkoutService {
           rir: rir !== null ? Math.max(0, Math.min(10, rir)) : null,
           isCompleted: s.isCompleted,
           completedAt: keepTimestamps && s.isCompleted ? (s.completedAt ?? null) : null,
-          blockNote: idx === 0 ? blockNoteNorm : null,
+          blockNoteNorm,
         });
       });
-    }
+    });
 
     const completedSets = allCandidateSets.filter((s) => s.isCompleted && s.reps > 0);
-    const fallbackSets =
+    const rawFallbackSets =
       completedSets.length > 0
         ? completedSets
         : allCandidateSets
             .filter((s) => s.reps > 0)
             .map((s) => ({ ...s, isCompleted: true }));
 
-    if (fallbackSets.length === 0) {
+    if (rawFallbackSets.length === 0) {
       throw new LiveWorkoutValidationError('Registra al menos una serie con repeticiones antes de guardar');
     }
+
+    const blockCounters = new Map<number, number>();
+    const fallbackSets = rawFallbackSets.map(({ blockIdx, blockNoteNorm, ...rest }) => {
+      const idxInBlock = blockCounters.get(blockIdx) ?? 0;
+      blockCounters.set(blockIdx, idxInBlock + 1);
+      return {
+        ...rest,
+        setNumber: idxInBlock + 1,
+        blockNote: idxInBlock === 0 ? blockNoteNorm : null,
+      };
+    });
 
     return {
       sessionKind: 'strength',

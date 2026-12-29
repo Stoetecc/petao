@@ -309,13 +309,18 @@ export async function runInvestigatorV2(
 
     for (const tc of turn.toolCalls) {
       let parsedArgs: Record<string, unknown> = {};
-      try {
-        const rawParsed = tc.arguments ? (JSON.parse(tc.arguments) as unknown) : {};
-        if (rawParsed && typeof rawParsed === 'object' && !Array.isArray(rawParsed)) {
-          parsedArgs = rawParsed as Record<string, unknown>;
+      let parseError: string | null = null;
+      if (tc.arguments && tc.arguments.trim().length > 0) {
+        try {
+          const rawParsed = JSON.parse(tc.arguments) as unknown;
+          if (rawParsed && typeof rawParsed === 'object' && !Array.isArray(rawParsed)) {
+            parsedArgs = rawParsed as Record<string, unknown>;
+          } else {
+            parseError = 'Los argumentos deben ser un objeto JSON plano.';
+          }
+        } catch {
+          parseError = 'JSON de argumentos malformado; corrige la sintaxis y reintenta.';
         }
-      } catch {
-        parsedArgs = {};
       }
 
       trace.push({
@@ -327,15 +332,23 @@ export async function runInvestigatorV2(
       ctx.onToolCall?.({ round, toolName: tc.name, args: parsedArgs });
 
       let result: Awaited<ReturnType<typeof toolbox.execute>>;
-      try {
-        result = await toolbox.execute(tc.name, parsedArgs);
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Error ejecutando herramienta';
+      if (parseError) {
         result = {
-          summary: `Error en ${tc.name}: ${msg}`,
-          data: { error: msg },
+          summary: `Error en ${tc.name}: ${parseError}`,
+          data: { error: parseError },
           evidenceIds: [],
         };
+      } else {
+        try {
+          result = await toolbox.execute(tc.name, parsedArgs);
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : 'Error ejecutando herramienta';
+          result = {
+            summary: `Error en ${tc.name}: ${msg}`,
+            data: { error: msg },
+            evidenceIds: [],
+          };
+        }
       }
       toolOutputsForGrounding.push(result.data);
 
@@ -466,9 +479,10 @@ export async function runInvestigatorV2(
       model: ctx.model,
     });
 
+    const cleanSynthRaw = synthRes.raw.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
     const repairMessages: LlmMessage[] = [
       ...synthMessages,
-      { role: 'assistant', content: synthRes.raw },
+      { role: 'assistant', content: cleanSynthRaw || synthRes.raw },
       { role: 'user', content: getRepairUserPrompt(verification, validEvidenceIds, { locale: ctx.locale }) },
     ];
 
@@ -496,16 +510,24 @@ export async function runInvestigatorV2(
     steps.push(repairStep);
     ctx.onStep?.(repairStep);
 
-    finalOutput = sanitizeCoachOutput(repairRes.data);
+    const repairedCandidate = sanitizeCoachOutput(repairRes.data);
     const reVerified = verifyCoachOutputV2({
-      output: finalOutput,
+      output: repairedCandidate,
       evidenceById,
       groundingData,
     });
-    verification = {
-      ...reVerified,
-      repaired: true,
-    };
+    if (reVerified.passed || reVerified.issues.length <= verification.issues.length) {
+      finalOutput = repairedCandidate;
+      verification = {
+        ...reVerified,
+        repaired: true,
+      };
+    } else {
+      verification = {
+        ...verification,
+        repaired: true,
+      };
+    }
     trace.push({
       round: ctx.maxToolRounds + 3,
       type: 'repair',

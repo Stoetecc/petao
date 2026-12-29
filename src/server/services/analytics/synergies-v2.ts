@@ -289,16 +289,22 @@ export function computePartialCorrelations(params: {
       }
     }
 
-    if (xs.length < 14) continue;
+    if (xs.length < 20) continue;
     const denom = spec.workoutDaysOnly
-      ? Math.max(14, workoutDaysCount)
+      ? Math.max(20, workoutDaysCount)
       : Math.max(20, spanDays - Math.max(0, spec.lagDays));
     const coverage = round2(Math.min(1, xs.length / denom));
     if (coverage < 0.6) continue;
 
     const rawRho = spearmanRho(xs, ys);
     const partialRho = partialSpearmanRho(xs, ys, zs);
-    if (rawRho === null || partialRho === null || Math.abs(partialRho) < 0.25) continue;
+    if (rawRho === null || partialRho === null || Math.abs(partialRho) < 0.3) continue;
+
+    // Aproximación t-Student para correlación parcial (df = n - 3), exigiendo |t| >= 2.09 (p <= ~0.05)
+    const df = xs.length - 3;
+    const denomR = Math.max(1e-9, 1 - partialRho * partialRho);
+    const tStat = Math.abs(partialRho) * Math.sqrt(df / denomR);
+    if (tStat < 2.09) continue;
 
     results.push({
       id: spec.id,
@@ -352,10 +358,10 @@ function buildMatrix2x2(params: {
 }): CoachInteractionMatrix2x2DTO | null {
   const { highA_highB, highA_lowB, lowA_highB, lowA_lowB } = params.buckets;
   if (
-    highA_highB.length < 3 ||
-    highA_lowB.length < 3 ||
-    lowA_highB.length < 3 ||
-    lowA_lowB.length < 3
+    highA_highB.length < 5 ||
+    highA_lowB.length < 5 ||
+    lowA_highB.length < 5 ||
+    lowA_lowB.length < 5
   ) {
     return null;
   }
@@ -367,14 +373,14 @@ function buildMatrix2x2(params: {
     lowA_lowB: summarizeCell(lowA_lowB, roundFn),
   };
   const effect =
-    cells.highA_lowB.mean != null &&
-    cells.lowA_lowB.mean != null &&
-    cells.highA_highB.mean != null &&
-    cells.lowA_highB.mean != null
+    cells.highA_lowB.median != null &&
+    cells.lowA_lowB.median != null &&
+    cells.highA_highB.median != null &&
+    cells.lowA_highB.median != null
       ? roundFn(
-          cells.highA_lowB.mean -
-            cells.lowA_lowB.mean -
-            (cells.highA_highB.mean - cells.lowA_highB.mean)
+          cells.highA_lowB.median -
+            cells.lowA_lowB.median -
+            (cells.highA_highB.median - cells.lowA_highB.median)
         )
       : null;
 
@@ -643,7 +649,7 @@ export function computeMuscleVolumeCurves(params: {
       if (!rec || rec.direct + rec.indirect <= 0) continue;
 
       const weekEnd = shiftDateIso(weekStart, 6);
-      const nextEnd = shiftDateIso(weekEnd, 14);
+      const nextEnd = shiftDateIso(weekEnd, 7);
       const deltas: number[] = [];
 
       for (const exKey of rec.exerciseKeys) {
@@ -688,7 +694,7 @@ export function computeMuscleVolumeCurves(params: {
 
     const withProg = entries.filter((e) => e.progPct !== null).sort((a, b) => a.total - b.total);
     if (entries.length >= 6 && withProg.length >= 6) {
-      const third = Math.max(1, Math.floor(withProg.length / 3));
+      const third = Math.max(2, Math.floor(withProg.length / 3));
       const lowBand = withProg.slice(0, third);
       const midBand = withProg.slice(third, Math.max(third + 1, withProg.length - third));
       const highBand = withProg.slice(Math.max(third + 1, withProg.length - third));
@@ -705,12 +711,13 @@ export function computeMuscleVolumeCurves(params: {
         { band: lowBand, rate: lowRate },
         { band: midBand, rate: midRate },
         { band: highBand, rate: highRate },
-      ].filter((b): b is { band: typeof lowBand; rate: number } => b.band.length > 0 && b.rate !== null);
+      ].filter((b): b is { band: typeof lowBand; rate: number } => b.band.length >= 2 && b.rate !== null);
 
-      if (bands.length > 0) {
+      if (bands.length >= 2) {
         bands.sort((a, b) => b.rate - a.rate);
         const best = bands[0]!;
-        if (best.rate > 0) {
+        const second = bands[1]!;
+        if (best.rate > 0.5 && best.rate - second.rate >= 0.5) {
           sweetSpotMinSets = round1(Math.min(...best.band.map((e) => e.total)));
           sweetSpotMaxSets = round1(Math.max(...best.band.map((e) => e.total)));
           if (currentWeeklySets > 0) {

@@ -645,15 +645,35 @@ export function detectCoachSignals(params: {
     });
   }
 
-  // 7. Muscle volume shift (drop or jump vs 4w average)
+  // 7. Muscle volume shift (drop or jump vs 4w average, scaled to elapsed days in incomplete periods)
+  const expectedPeriodDays =
+    input.period === 'week' ? 7 : input.period === 'month' ? 28 : 1;
+  const elapsedDays = Math.max(1, input.daysCount);
+  const elapsedFraction =
+    input.period === 'day'
+      ? 1
+      : Math.min(1, elapsedDays / expectedPeriodDays);
+  const canDetectDrop =
+    input.period === 'day' ||
+    (input.period === 'week' && elapsedDays >= 4) ||
+    (input.period === 'month' && elapsedDays >= 10);
+
   const volumeShifts = strengthVolume.muscleGroups
     .filter((m) => m.avg4wSets >= 3)
     .map((m) => {
-      const diff = round1(m.currentSets - m.avg4wSets);
-      const diffPct = Math.round((diff / m.avg4wSets) * 100);
-      return { ...m, diff, diffPct };
+      const expectedSets = round1(m.avg4wSets * elapsedFraction);
+      if (expectedSets < 2) return null;
+      const diff = round1(m.currentSets - expectedSets);
+      const diffPct = Math.round((diff / expectedSets) * 100);
+      return { ...m, expectedSets, diff, diffPct };
     })
-    .filter((m) => Math.abs(m.diff) >= 3 && Math.abs(m.diffPct) >= 40)
+    .filter(
+      (m): m is NonNullable<typeof m> =>
+        m !== null &&
+        Math.abs(m.diff) >= 3 &&
+        Math.abs(m.diffPct) >= 40 &&
+        (m.diffPct > 0 || canDetectDrop)
+    )
     .sort((a, b) => Math.abs(b.diffPct) - Math.abs(a.diffPct));
 
   if (volumeShifts.length > 0 && strengthVolume.kpis.workoutsCount > 0) {
@@ -933,7 +953,7 @@ export function detectCoachSignals(params: {
   );
   const hasRealStressor =
     (debt7d !== null && debt7d >= 180) ||
-    (Number.isFinite(maxAcwr) && maxAcwr >= 1.05);
+    (Number.isFinite(maxAcwr) && maxAcwr >= 1.25);
   if (
     !hasAutonomicOrIllnessSignal &&
     hasRealStressor &&
@@ -1089,8 +1109,8 @@ export function detectCoachSignals(params: {
       });
     } else if (
       input.period === 'week' &&
-      ((curSteps !== null && curSteps >= stepsDailyGoal) ||
-        (bodyEnergy.kpis.stepsPctComplete !== null && bodyEnergy.kpis.stepsPctComplete >= 100))
+      bodyEnergy.kpis.stepsPctComplete !== null &&
+      bodyEnergy.kpis.stepsPctComplete >= 100
     ) {
       const streakTxt =
         input.activity.stepsWeeklyGoalStreakWeeks >= 2

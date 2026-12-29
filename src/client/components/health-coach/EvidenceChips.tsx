@@ -134,7 +134,7 @@ export function EvidenceDetailModal({
       mobilePlacement="bottom"
       closeOnBackdropClick
       dialogClassName="sm:max-w-lg"
-      panelClassName="w-full rounded-t-2xl sm:rounded-2xl bg-zinc-900 border border-violet-500/30 p-5 space-y-4 shadow-2xl"
+      panelClassName="w-full rounded-t-2xl sm:rounded-2xl bg-zinc-900 border border-violet-500/30 p-5 space-y-4 shadow-2xl max-h-[90dvh] overflow-y-auto"
     >
         <div className="flex items-start justify-between gap-3">
           <div className="space-y-1 min-w-0">

@@ -95,13 +95,17 @@ export function buildWorkoutSubmissionFromDraft(
         ? currentDraft.frozenFinishedAt
         : nowUnixSec;
     const parsedManualDur = parseDecimal(currentDraft.manualDurationInput ?? '');
+    const safeStartedAt =
+      typeof currentDraft.startedAt === 'number' && Number.isFinite(currentDraft.startedAt)
+        ? currentDraft.startedAt
+        : nowUnixSec;
     const durationMinutes =
       parsedManualDur != null && parsedManualDur >= 0
         ? Math.min(1440, Math.max(0, Math.round(parsedManualDur)))
         : typeof currentDraft.frozenDurationMinutes === 'number' &&
             Number.isFinite(currentDraft.frozenDurationMinutes)
           ? Math.min(1440, Math.max(0, Math.round(currentDraft.frozenDurationMinutes)))
-          : Math.min(1440, Math.max(1, Math.round((resolvedFinishedAt - currentDraft.startedAt) / 60)));
+          : Math.min(1440, Math.max(1, Math.round((resolvedFinishedAt - safeStartedAt) / 60)));
 
     const name = currentDraft.name.trim() || t('queue.defaultClimbingName');
     const completedRoutes = climbingRoutes.filter((r) => r.isCompleted).length;
@@ -164,6 +168,7 @@ export function buildWorkoutSubmissionFromDraft(
   }
 
   const allCandidateSets: Array<{
+    blockIdx: number;
     exerciseId: number;
     equipment: ExerciseEquipment | null;
     setNumber: number;
@@ -174,10 +179,10 @@ export function buildWorkoutSubmissionFromDraft(
     rir: number | null;
     isCompleted: boolean;
     completedAt: number | null;
-    blockNote: string | null;
+    blockNoteNorm: string | null;
   }> = [];
 
-  for (const block of currentDraft.blocks) {
+  currentDraft.blocks.forEach((block, blockIdx) => {
     const ex = exerciseMap.get(block.exerciseId);
     const loadMode = ex?.loadMode ?? 'weight';
     const resolvedEquipment = block.equipment ?? ex?.equipment ?? null;
@@ -197,6 +202,7 @@ export function buildWorkoutSubmissionFromDraft(
       const loadLabel =
         loadMode === 'options' ? (s.loadLabel ?? ex?.loadOptions[0] ?? null) : null;
       allCandidateSets.push({
+        blockIdx,
         exerciseId: block.exerciseId,
         equipment: resolvedEquipment,
         setNumber: idx + 1,
@@ -210,35 +216,50 @@ export function buildWorkoutSubmissionFromDraft(
           currentDraft.recordItemTimestamps !== false && s.isCompleted
             ? (s.completedAt ?? null)
             : null,
-        blockNote: idx === 0 ? blockNoteNorm : null,
+        blockNoteNorm,
       });
     });
-  }
+  });
 
   const completedSets = allCandidateSets.filter((s) => s.isCompleted && s.reps > 0);
-  const fallbackSets =
+  const rawFallbackSets =
     completedSets.length > 0
       ? completedSets
       : allCandidateSets
           .filter((s) => s.reps > 0)
           .map((s) => ({ ...s, isCompleted: true }));
 
-  if (fallbackSets.length === 0) {
+  if (rawFallbackSets.length === 0) {
     throw new Error(t('queue.errNoSet'));
   }
+
+  const blockCounters = new Map<number, number>();
+  const fallbackSets = rawFallbackSets.map(({ blockIdx, blockNoteNorm, ...rest }) => {
+    const idxInBlock = blockCounters.get(blockIdx) ?? 0;
+    blockCounters.set(blockIdx, idxInBlock + 1);
+    return {
+      ...rest,
+      setNumber: idxInBlock + 1,
+      blockNote: idxInBlock === 0 ? blockNoteNorm : null,
+    };
+  });
 
   const resolvedFinishedAt =
     typeof currentDraft.frozenFinishedAt === 'number' && Number.isFinite(currentDraft.frozenFinishedAt)
       ? currentDraft.frozenFinishedAt
       : nowUnixSec;
   const parsedManualDur = parseDecimal(currentDraft.manualDurationInput ?? '');
+  const safeStartedAt =
+    typeof currentDraft.startedAt === 'number' && Number.isFinite(currentDraft.startedAt)
+      ? currentDraft.startedAt
+      : nowUnixSec;
   const durationMinutes =
     parsedManualDur != null && parsedManualDur >= 0
       ? Math.min(1440, Math.max(0, Math.round(parsedManualDur)))
       : typeof currentDraft.frozenDurationMinutes === 'number' &&
           Number.isFinite(currentDraft.frozenDurationMinutes)
         ? Math.min(1440, Math.max(1, Math.round(currentDraft.frozenDurationMinutes)))
-        : Math.min(1440, Math.max(1, Math.round((resolvedFinishedAt - currentDraft.startedAt) / 60)));
+        : Math.min(1440, Math.max(1, Math.round((resolvedFinishedAt - safeStartedAt) / 60)));
   const name = currentDraft.name.trim() || t('queue.defaultStrengthName');
   const totalVolumeKg = fallbackSets.reduce((acc, s) => {
     const ex = exerciseMap.get(s.exerciseId);
@@ -349,9 +370,12 @@ function normalizeQueueItem(raw: unknown): QueuedWorkoutItem | null {
       payload: req.payload as Record<string, unknown>,
     },
     draftSnapshot: obj.draftSnapshot as ActiveWorkoutDraft,
-    queuedAt: typeof obj.queuedAt === 'number' ? obj.queuedAt : Date.now(),
-    attempts: typeof obj.attempts === 'number' ? obj.attempts : 0,
-    lastAttemptAt: typeof obj.lastAttemptAt === 'number' ? obj.lastAttemptAt : null,
+    queuedAt: typeof obj.queuedAt === 'number' && Number.isFinite(obj.queuedAt) ? obj.queuedAt : Date.now(),
+    attempts: typeof obj.attempts === 'number' && Number.isFinite(obj.attempts) ? obj.attempts : 0,
+    lastAttemptAt:
+      typeof obj.lastAttemptAt === 'number' && Number.isFinite(obj.lastAttemptAt)
+        ? obj.lastAttemptAt
+        : null,
     lastError: typeof obj.lastError === 'string' ? obj.lastError : null,
     status,
   };
@@ -512,11 +536,14 @@ function ensureInitialized(): void {
   if (initialized) return;
   initialized = true;
   currentQueue = loadQueueFromLocalStorage();
-  if (currentQueue.length === 0 && typeof indexedDB !== 'undefined') {
+  if (typeof indexedDB !== 'undefined') {
     void readAllFromIndexedDb().then((idbItems) => {
-      if (mutatedLocally || currentQueue.length > 0 || idbItems.length === 0) return;
-      currentQueue = idbItems;
-      saveQueueToLocalStorage(idbItems);
+      if (mutatedLocally || idbItems.length === 0) return;
+      const existingIds = new Set(currentQueue.map((it) => it.queueId));
+      const missingFromLs = idbItems.filter((it) => !existingIds.has(it.queueId));
+      if (missingFromLs.length === 0) return;
+      currentQueue = [...currentQueue, ...missingFromLs].sort((a, b) => a.queuedAt - b.queuedAt);
+      saveQueueToLocalStorage(currentQueue);
       notifyListeners();
     });
   }
@@ -622,20 +649,23 @@ export function flushOfflineWorkoutQueue(options?: {
 
   inFlightFlush = (async (): Promise<FlushQueueResult> => {
     const synced: FitnessWorkoutDTO[] = [];
-    const candidateIds = currentQueue
-      .filter((item) => item.status === 'pending')
-      .map((item) => item.queueId);
+    const attemptedIds = new Set<string>();
+    let abortedTransient = false;
 
-    for (const queueId of candidateIds) {
-      const currentItem = currentQueue.find((it) => it.queueId === queueId);
-      if (!currentItem || currentItem.status !== 'pending') continue;
+    while (!abortedTransient) {
+      const nextItem = currentQueue.find(
+        (item) => item.status === 'pending' && !attemptedIds.has(item.queueId)
+      );
+      if (!nextItem) break;
+      const queueId = nextItem.queueId;
+      attemptedIds.add(queueId);
 
       updateQueueItem(queueId, (it) => ({ ...it, status: 'syncing' }));
 
       try {
-        const saved = await fetchFn(currentItem.request.endpoint, {
-          method: currentItem.request.method,
-          body: JSON.stringify(currentItem.request.payload),
+        const saved = await fetchFn(nextItem.request.endpoint, {
+          method: nextItem.request.method,
+          body: JSON.stringify(nextItem.request.payload),
           timeoutMs: 12_000,
         });
         synced.push(saved);
@@ -650,10 +680,16 @@ export function flushOfflineWorkoutQueue(options?: {
             lastError: t('queue.sessionExpired'),
           }));
           options?.onUnauthorized?.();
+          abortedTransient = true;
           break;
         }
 
-        if (isOfflineOrTransientNetworkError(err)) {
+        const isRetryable429OrLock =
+          err instanceof ApiError &&
+          (err.status === 429 ||
+            (err.status === 500 && /SQLITE_BUSY|database is locked/i.test(err.message)));
+
+        if (isOfflineOrTransientNetworkError(err) || isRetryable429OrLock) {
           const msg = err instanceof Error ? err.message : t('queue.noConnection');
           updateQueueItem(queueId, (it) => ({
             ...it,
@@ -662,6 +698,7 @@ export function flushOfflineWorkoutQueue(options?: {
             lastAttemptAt: nowMs,
             lastError: msg,
           }));
+          abortedTransient = true;
           break;
         }
 

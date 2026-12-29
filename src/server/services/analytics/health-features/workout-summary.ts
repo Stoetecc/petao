@@ -88,6 +88,35 @@ export interface ComputedWorkoutSummary {
   exercises: AggregatedExerciseInWorkout[];
 }
 
+export function computeSetCapacityScore(params: {
+  loadMode: WorkoutSetRow['loadMode'];
+  weightKg: number;
+  reps: number;
+  rir?: number | null;
+  setType?: WorkoutSetRow['setType'];
+}): number {
+  const { loadMode, weightKg, reps, rir, setType } = params;
+  if (!Number.isFinite(reps) || reps <= 0) return 0;
+  const effectiveRir =
+    setType === 'failure'
+      ? 0
+      : rir != null && Number.isFinite(rir)
+        ? clamp(rir, 0, RIR_ADJUST_CAP)
+        : 0;
+  if (loadMode === 'assisted') {
+    const assistVal = Number.isFinite(weightKg) ? Math.max(0, round1(weightKg)) : 0;
+    return computeAssistedPerformanceScore(assistVal, reps + effectiveRir);
+  }
+  if (loadMode === 'weight') {
+    if (!Number.isFinite(weightKg) || weightKg <= 0) return 0;
+    return computeRirAdjustedEstimated1Rm(weightKg, reps, effectiveRir);
+  }
+  if (loadMode === 'custom_number') {
+    return Number.isFinite(weightKg) && weightKg > 0 ? weightKg : 0;
+  }
+  return reps + effectiveRir;
+}
+
 export function summarizeWorkout(w: WorkoutLogRow): ComputedWorkoutSummary {
   const completed = w.sets.filter((s) => s.isCompleted);
   const effective = completed.filter((s) => s.setType !== 'warmup');
@@ -127,6 +156,9 @@ export function summarizeWorkout(w: WorkoutLogRow): ComputedWorkoutSummary {
     let exPrs = 0;
     const exRirs: number[] = [];
 
+    let bestAssistedSetWeight = Number.POSITIVE_INFINITY;
+    let bestAssistedSetReps = 0;
+
     for (const s of sets) {
       totalReps += s.reps;
       const effectiveRir =
@@ -135,37 +167,50 @@ export function summarizeWorkout(w: WorkoutLogRow): ComputedWorkoutSummary {
           : s.rir != null && Number.isFinite(s.rir)
             ? clamp(s.rir, 0, RIR_ADJUST_CAP)
             : 0;
-      if (s.reps > bestReps) {
-        bestReps = s.reps;
-        if (s.loadMode === 'options' && s.loadLabel) {
-          bestLoadLabel = s.loadLabel;
-        }
-      }
+      const setCap = computeSetCapacityScore({
+        loadMode: s.loadMode,
+        weightKg: s.weightKg,
+        reps: s.reps,
+        rir: s.rir,
+        setType: s.setType,
+      });
       if (s.loadMode === 'assisted') {
         const assistVal = Math.max(0, round1(s.weightKg));
-        if (assistVal < bestWeight) {
-          bestWeight = assistVal;
+        if (
+          setCap > bestCapacity ||
+          (setCap === bestCapacity && assistVal < bestAssistedSetWeight) ||
+          (setCap === bestCapacity && assistVal === bestAssistedSetWeight && s.reps > bestAssistedSetReps)
+        ) {
+          bestCapacity = setCap;
+          bestAssistedSetWeight = assistVal;
+          bestAssistedSetReps = s.reps;
         }
-        const cap = computeAssistedPerformanceScore(assistVal, s.reps + effectiveRir);
-        if (cap > bestCapacity) bestCapacity = cap;
-      } else if ((s.loadMode === 'weight' || s.loadMode === 'custom_number') && s.weightKg > bestWeight) {
-        bestWeight = round1(s.weightKg);
-      }
-      if (s.loadMode === 'weight') {
-        exVolume += computeEffectiveSetVolumeKg(s.loadMode, s.weightKg, s.reps, s.equipment);
-        const est = computeEstimated1Rm(s.weightKg, s.reps);
-        if (est > best1Rm) best1Rm = est;
-        const adj = computeRirAdjustedEstimated1Rm(s.weightKg, s.reps, effectiveRir);
-        if (adj > bestRirAdj1Rm) bestRirAdj1Rm = adj;
-        if (adj > bestCapacity) bestCapacity = adj;
-      } else if (s.loadMode === 'custom_number') {
-        if (s.weightKg > bestCapacity) bestCapacity = s.weightKg;
-      } else if (s.loadMode !== 'assisted') {
-        const effReps = s.reps + effectiveRir;
-        if (effReps > bestCapacity) bestCapacity = effReps;
+      } else {
+        if (s.reps > bestReps) {
+          bestReps = s.reps;
+          if (s.loadMode === 'options' && s.loadLabel) {
+            bestLoadLabel = s.loadLabel;
+          }
+        }
+        if ((s.loadMode === 'weight' || s.loadMode === 'custom_number') && s.weightKg > bestWeight) {
+          bestWeight = round1(s.weightKg);
+        }
+        if (s.loadMode === 'weight') {
+          exVolume += computeEffectiveSetVolumeKg(s.loadMode, s.weightKg, s.reps, s.equipment);
+          const est = computeEstimated1Rm(s.weightKg, s.reps);
+          if (est > best1Rm) best1Rm = est;
+          const adj = computeRirAdjustedEstimated1Rm(s.weightKg, s.reps, effectiveRir);
+          if (adj > bestRirAdj1Rm) bestRirAdj1Rm = adj;
+        }
+        if (setCap > bestCapacity) bestCapacity = setCap;
       }
       if (s.isPr) exPrs += 1;
       if (s.rir != null && Number.isFinite(s.rir)) exRirs.push(s.rir);
+    }
+
+    if (first.loadMode === 'assisted') {
+      bestWeight = bestAssistedSetWeight;
+      bestReps = bestAssistedSetReps;
     }
 
     exercises.push({

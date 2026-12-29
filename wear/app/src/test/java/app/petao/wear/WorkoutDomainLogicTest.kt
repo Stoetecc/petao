@@ -4,6 +4,7 @@ import app.petao.wear.model.ActiveWorkoutDraft
 import app.petao.wear.model.DraftClimbingRoute
 import app.petao.wear.model.DraftExerciseBlock
 import app.petao.wear.model.DraftSetRow
+import app.petao.wear.model.ExercisePreviousSet
 import app.petao.wear.model.WorkoutDomainLogic
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -151,5 +152,89 @@ class WorkoutDomainLogicTest {
         assertEquals("1/2 series", WorkoutDomainLogic.formatTileSubtitle(server, "Torso"))
         assertEquals("Torso", WorkoutDomainLogic.formatTileSubtitle(null, "Torso"))
         assertEquals("Listo para entrenar", WorkoutDomainLogic.formatTileSubtitle(null, null))
+    }
+
+    @Test
+    fun mergeDraftsDoesNotDuplicateBlocksWithSameExerciseIdAndGuardsStartedAt() {
+        val server = ActiveWorkoutDraft(
+            clientRequestId = "wk_dup_1",
+            sessionKind = "strength",
+            routineId = 7,
+            name = "Torso",
+            dateIso = "2026-12-26",
+            startedAt = 1700000100L,
+            blocks = listOf(
+                DraftExerciseBlock(
+                    exerciseId = 10,
+                    sets = listOf(DraftSetRow(uid = "a1", isCompleted = true, updatedAtMs = 100L))
+                ),
+                DraftExerciseBlock(
+                    exerciseId = 10,
+                    sets = listOf(DraftSetRow(uid = "b1", isCompleted = false, updatedAtMs = 100L))
+                )
+            )
+        )
+        val local = server.copy(
+            routineId = null,
+            startedAt = 0L,
+            blocks = listOf(
+                DraftExerciseBlock(
+                    exerciseId = 10,
+                    sets = listOf(DraftSetRow(uid = "a1", isCompleted = true, updatedAtMs = 200L))
+                ),
+                DraftExerciseBlock(
+                    exerciseId = 10,
+                    sets = listOf(DraftSetRow(uid = "b1", isCompleted = true, updatedAtMs = 200L))
+                )
+            )
+        )
+        val merged = WorkoutDomainLogic.mergeDrafts(server, local)!!
+        assertEquals(2, merged.blocks.size)
+        assertEquals(7, merged.routineId)
+        assertEquals(1700000100L, merged.startedAt)
+        assertTrue(merged.blocks[1].sets[0].isCompleted)
+    }
+
+    @Test
+    fun effectiveStepperAndAssistedZeroKgAndDefaultRepsWork() {
+        val blankRow = DraftSetRow(uid = "s1", weightInput = "", repsInput = "")
+        val prev = ExercisePreviousSet(weightKg = 80.0, reps = 10.0)
+        assertEquals("80", WorkoutDomainLogic.effectiveStepperWeight(blankRow, prev))
+        assertEquals("10", WorkoutDomainLogic.effectiveStepperReps(blankRow, prev, 8.0))
+        assertEquals("82.5", WorkoutDomainLogic.stepWeightInput(WorkoutDomainLogic.effectiveStepperWeight(blankRow, prev), 2.5))
+        assertEquals("11", WorkoutDomainLogic.stepRepsInput(WorkoutDomainLogic.effectiveStepperReps(blankRow, prev, 8.0), 1.0))
+
+        // Bodyweight must not auto-fill numeric weight
+        val bwCompleted = WorkoutDomainLogic.completeSetWithAutoFill(
+            row = blankRow,
+            nextCompleted = true,
+            loadMode = "bodyweight",
+            defaultLoadLabel = null,
+            copyableWeight = 50.0,
+            prevSet = ExercisePreviousSet(weightKg = 50.0, reps = 12.0),
+            defaultReps = 10.0,
+            nowSec = 100L,
+            nowMs = 1000L
+        )
+        assertEquals("", bwCompleted.weightInput)
+        assertEquals("12", bwCompleted.repsInput)
+
+        // Assisted 0 kg is valid and preserved
+        val assistedZero = WorkoutDomainLogic.completeSetWithAutoFill(
+            row = blankRow,
+            nextCompleted = true,
+            loadMode = "assisted",
+            defaultLoadLabel = null,
+            copyableWeight = null,
+            prevSet = ExercisePreviousSet(weightKg = 0.0, reps = 8.0),
+            defaultReps = 8.0,
+            nowSec = 100L,
+            nowMs = 1000L
+        )
+        assertEquals("0", assistedZero.weightInput)
+
+        // Default reps rounds cleanly (8-9 -> 9, matching TS)
+        assertEquals(9.0, WorkoutDomainLogic.computeDefaultReps(8, 9), 0.001)
+        assertEquals(listOf(0, 60, 90, 120, 180, 240), WorkoutDomainLogic.REST_ALERT_PRESETS)
     }
 }

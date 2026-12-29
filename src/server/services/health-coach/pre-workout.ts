@@ -279,7 +279,7 @@ export function buildPreWorkoutBriefing(params: {
   const routineItemsRows = sqlite
     .prepare(
       `SELECT ri.routine_id, ri.exercise_id, e.name AS exercise_name, e.muscle_group,
-              e.secondary_muscles_json, e.load_mode, ri.target_sets, ri.target_reps_min, ri.target_reps_max
+              e.secondary_muscles_json, e.load_mode, e.equipment, ri.target_sets, ri.target_reps_min, ri.target_reps_max
        FROM fitness_routine_items ri
        JOIN fitness_exercises e ON e.id = ri.exercise_id
        ORDER BY ri.routine_id ASC, ri.sort_order ASC, ri.id ASC`
@@ -654,6 +654,7 @@ export function buildPreWorkoutBriefing(params: {
           workouts: boundedWorkouts,
           todayIso,
           trafficLight: traffic.light,
+          systemicRed: traffic.systemicRed,
           freshnessByMuscle,
           discomfortByMuscle,
         });

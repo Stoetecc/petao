@@ -1422,4 +1422,189 @@ describe('Petao Wrapped Anual + Trigger 1 de enero', () => {
       await ctx.wrapped.checkNewYearTriggerAndNotify(new Date('2027-01-01T09:00:00+01:00'))
     ).toEqual({ triggered: true, year: 2026, notified: false });
   });
+
+  it('regresión: año vacío sin NaN, snapshots vacíos no contaminan availableYears ni banner', async () => {
+    const ctx = createTestContext();
+    const res = await ctx.wrapped.getOrGenerateWrapped(2099, { useLlm: false });
+    expect(res.payload.cardioRoutes).toBeNull();
+    expect(res.payload.climbing.bestGradeLabel).toBeNull();
+    expect(buildPosterVerdictChips(res.payload)).toEqual([]);
+    for (const val of Object.values(res.payload.coach.rpgStats ?? {})) {
+      expect(Number.isFinite(val)).toBe(true);
+      expect(val).toBeGreaterThanOrEqual(15);
+      expect(val).toBeLessThanOrEqual(99);
+    }
+
+    const status = ctx.wrapped.getStatus(new Date('2100-01-05T10:00:00+01:00'));
+    expect(status.availableYears).not.toContain(2099);
+    expect(status.showNewYearBanner).toBe(false);
+    expect(status.bannerTargetYear).toBeNull();
+  });
+
+  it('regresión: rerollCharacterCard devuelve 503 y conserva tarjeta LLM si LM Studio falla', async () => {
+    const ctx = createTestContext(async () => {
+      throw new Error('LM Studio offline');
+    });
+    const cookie = await loginCookie(ctx);
+
+    const base = await ctx.wrapped.generateWrapped(2025, { force: true, useLlm: false });
+    const llmPayload: AnnualWrappedPayloadDTO = {
+      ...base.payload,
+      coach: {
+        ...base.payload.coach,
+        archetypeTitle: 'Titán de Hierro',
+        characterCard: {
+          ...base.payload.coach.characterCard!,
+          source: 'llm',
+          model: 'test-model',
+          title: 'Titán de Hierro',
+        },
+      },
+    };
+    ctx.dbCtx.sqlite
+      .prepare('UPDATE annual_wrapped_snapshots SET payload_json = ? WHERE year = 2025')
+      .run(JSON.stringify(llmPayload));
+
+    const res = await ctx.app.request('/api/wrapped/2025/reroll-character', {
+      method: 'POST',
+      headers: { Cookie: cookie },
+    });
+    expect(res.status).toBe(503);
+
+    const after = await ctx.wrapped.getOrGenerateWrapped(2025, { useLlm: false });
+    expect(after.payload.coach.characterCard?.source).toBe('llm');
+    expect(after.payload.coach.characterCard?.title).toBe('Titán de Hierro');
+  });
+
+  it('regresión: ciclismo no contamina Best Efforts a pie y escalada sin grado devuelve null', async () => {
+    const ctx = createTestContext();
+    const t0 = Math.floor(Date.parse('2025-05-10T10:00:00Z') / 1000);
+    const ins = ctx.dbCtx.sqlite.prepare(
+      `INSERT INTO fitness_workouts (name, date_iso, started_at, duration_minutes, source, exercise_type, distance_meters, avg_hr_bpm, created_at, updated_at)
+       VALUES (?, '2025-05-10', ?, ?, 'google_health', ?, ?, 145, ?, ?)`
+    );
+    const bikeId = Number(ins.run('Ruta bici', t0, 60, 'BIKING', 25000, t0, t0).lastInsertRowid);
+    const runId = Number(ins.run('Rodaje 5k', t0 + 7200, 30, 'RUNNING', 5000, t0, t0).lastInsertRowid);
+
+    // Bici a ~25 km/h (< 8.5 m/s) que contaminaría 1km si no se excluyera cycling
+    const bikeSeries = Array.from({ length: 6 }, (_, i) => ({
+      tSec: i * 30,
+      distMeters: i * 210,
+      lat: 40.4 + i * 0.001,
+      lon: -3.7,
+      eleM: 600,
+      hrBpm: 145,
+      cadenceSpm: null,
+      speedMps: 7,
+    }));
+    const runSeries = Array.from({ length: 11 }, (_, i) => ({
+      tSec: i * 30,
+      distMeters: i * 100,
+      lat: 40.4 + i * 0.0009,
+      lon: -3.7,
+      eleM: 600,
+      hrBpm: 155,
+      cadenceSpm: 170,
+      speedMps: 3.33,
+    }));
+    ctx.dbCtx.sqlite
+      .prepare(
+        `INSERT INTO fitness_workout_telemetry (workout_id, has_gps_track, series_json, summary_json, fetched_at, updated_at)
+         VALUES (?, 1, ?, '{}', ?, ?)`
+      )
+      .run(bikeId, JSON.stringify(bikeSeries), t0, t0);
+    ctx.dbCtx.sqlite
+      .prepare(
+        `INSERT INTO fitness_workout_telemetry (workout_id, has_gps_track, series_json, summary_json, fetched_at, updated_at)
+         VALUES (?, 1, ?, '{}', ?, ?)`
+      )
+      .run(runId, JSON.stringify(runSeries), t0, t0);
+
+    // Escalada sin grado ni color
+    const climbId = Number(
+      ctx.dbCtx.sqlite
+        .prepare(
+          `INSERT INTO fitness_workouts (name, date_iso, started_at, duration_minutes, source, exercise_type, created_at, updated_at)
+           VALUES ('Bloque sin grado', '2025-05-11', ?, 40, 'manual', 'climbing', ?, ?)`
+        )
+        .run(t0 + 86400, t0, t0).lastInsertRowid
+    );
+    ctx.dbCtx.sqlite
+      .prepare(
+        `INSERT INTO fitness_climbing_routes (workout_id, colors_json, manual_grade, is_completed, attempts, is_pr, created_at)
+         VALUES (?, '[]', NULL, 1, 1, 0, ?)`
+      )
+      .run(climbId, t0);
+
+    const wrapped = await ctx.wrapped.generateWrapped(2025, { force: true, useLlm: false });
+    const best1k = wrapped.payload.cardioRoutes?.bestEfforts.find((b) => b.distanceId === '1k');
+    expect(best1k).toBeDefined();
+    expect(best1k?.workoutName).toBe('Rodaje 5k');
+    expect(best1k?.durationSec).toBe(300);
+    expect(wrapped.payload.climbing.bestGradeLabel).toBeNull();
+  });
+
+  it('regresión: bestRecoveryNight usa HRV sin redondear y filtra siestas diurnas de cronotipo', async () => {
+    const ctx = createTestContext();
+    ctx.settings.update({ healthModuleEnabled: true });
+    ctx.dbCtx.sqlite
+      .prepare(
+        `INSERT INTO health_daily_logs (date_iso, sleep_minutes, sleep_start_at, sleep_end_at, hrv_ms, resting_hr_bpm, updated_at)
+         VALUES
+           ('2025-03-01', 420, '2025-02-28T23:30:00', '2025-03-01T06:30:00', 80.14, 52, 1000),
+           ('2025-03-02', 420, '2025-03-01T23:30:00', '2025-03-02T06:30:00', 80.12, 52, 1000),
+           ('2025-03-03', 90, '2025-03-03T11:50:00', '2025-03-03T13:20:00', 60, 55, 1000)`
+      )
+      .run();
+
+    const wrapped = await ctx.wrapped.generateWrapped(2025, { force: true, useLlm: false });
+    expect(wrapped.payload.health.bestRecoveryNight?.dateIso).toBe('2025-03-01');
+    expect(wrapped.payload.health.medianBedtime).toBe('23:30');
+  });
+
+  it('regresión: límites 1-7 y 8 de enero + reintento ntfy tras error', async () => {
+    let failNtfy = true;
+    const ctx = createTestContext(async (input) => {
+      if (String(input).includes('ntfy')) {
+        if (failNtfy) throw new Error('ntfy temporalmente caído');
+        return new Response(JSON.stringify({ id: 'ok' }), { status: 200 });
+      }
+      throw new Error('unexpected');
+    });
+    ctx.settings.update({
+      ntfyEnabled: true,
+      ntfyBaseUrl: 'https://ntfy.example.local',
+      ntfyTopic: 'petao-test',
+    });
+    ctx.dbCtx.sqlite
+      .prepare(
+        `INSERT INTO fitness_workouts (name, date_iso, started_at, duration_minutes, source, created_at, updated_at)
+         VALUES ('Sesión 2026', '2026-06-01', 1780300000, 45, 'manual', 1780300000, 1780300000)`
+      )
+      .run();
+
+    expect(
+      (await ctx.wrapped.checkNewYearTriggerAndNotify(new Date('2027-01-08T00:05:00+01:00')))
+        .triggered
+    ).toBe(false);
+
+    // Primer intento el 7 ene 23:55 falla ntfy -> notified=false, no marca notified_at
+    const first = await ctx.wrapped.checkNewYearTriggerAndNotify(
+      new Date('2027-01-07T23:55:00+01:00')
+    );
+    expect(first).toEqual({ triggered: true, year: 2026, notified: false });
+
+    // Segundo intento cuando ntfy vuelve -> notified=true
+    failNtfy = false;
+    const second = await ctx.wrapped.checkNewYearTriggerAndNotify(
+      new Date('2027-01-07T23:58:00+01:00')
+    );
+    expect(second).toEqual({ triggered: true, year: 2026, notified: true });
+
+    // Tercer intento -> idempotente (no reenvía)
+    const third = await ctx.wrapped.checkNewYearTriggerAndNotify(
+      new Date('2027-01-07T23:59:00+01:00')
+    );
+    expect(third).toEqual({ triggered: false, year: 2026, notified: false });
+  });
 });

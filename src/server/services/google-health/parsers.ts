@@ -73,11 +73,26 @@ export function toCivilDateTimeObject(dateIso: string): {
   return { date: { year: y!, month: m!, day: d! } };
 }
 
+function isValidCivilDate(year: number, month: number, day: number): boolean {
+  if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return false;
+  if (year < 1901 || year > 2100 || month < 1 || month > 12 || day < 1 || day > 31) return false;
+  const dt = new Date(Date.UTC(year, month - 1, day));
+  return (
+    dt.getUTCFullYear() === year &&
+    dt.getUTCMonth() === month - 1 &&
+    dt.getUTCDate() === day
+  );
+}
+
 export function extractDateIsoFromCivil(raw: unknown): string | null {
   if (!raw) return null;
   if (typeof raw === 'string') {
-    const match = raw.match(/^(\d{4}-\d{2}-\d{2})/);
-    return match ? match[1]! : null;
+    const match = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (!match) return null;
+    const y = Number(match[1]);
+    const m = Number(match[2]);
+    const d = Number(match[3]);
+    return isValidCivilDate(y, m, d) ? `${match[1]!}-${match[2]!}-${match[3]!}` : null;
   }
   if (typeof raw === 'object') {
     const obj = raw as Record<string, unknown>;
@@ -87,7 +102,7 @@ export function extractDateIsoFromCivil(raw: unknown): string | null {
     const year = Number(obj.year);
     const month = Number(obj.month);
     const day = Number(obj.day);
-    if (Number.isInteger(year) && Number.isInteger(month) && Number.isInteger(day) && year > 1900) {
+    if (isValidCivilDate(year, month, day)) {
       return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
     }
   }
@@ -97,16 +112,28 @@ export function extractDateIsoFromCivil(raw: unknown): string | null {
 export function extractRollupValue(dataType: string, item: Record<string, unknown>): number | null {
   if (dataType === 'steps') {
     const steps = item.steps as Record<string, unknown> | undefined;
-    if (steps?.countSum != null) return Number(steps.countSum);
+    if (steps?.countSum != null) {
+      const v = Number(steps.countSum);
+      return Number.isFinite(v) ? v : null;
+    }
   } else if (dataType === 'distance') {
     const distance = item.distance as Record<string, unknown> | undefined;
-    if (distance?.millimetersSum != null) return Number(distance.millimetersSum) / 1000;
+    if (distance?.millimetersSum != null) {
+      const v = Number(distance.millimetersSum) / 1000;
+      return Number.isFinite(v) ? v : null;
+    }
   } else if (dataType === 'active-energy-burned') {
     const activeEnergy = item.activeEnergyBurned as Record<string, unknown> | undefined;
-    if (activeEnergy?.kcalSum != null) return Number(activeEnergy.kcalSum);
+    if (activeEnergy?.kcalSum != null) {
+      const v = Number(activeEnergy.kcalSum);
+      return Number.isFinite(v) ? v : null;
+    }
   } else if (dataType === 'total-calories') {
     const totalCal = item.totalCalories as Record<string, unknown> | undefined;
-    if (totalCal?.kcalSum != null) return Number(totalCal.kcalSum);
+    if (totalCal?.kcalSum != null) {
+      const v = Number(totalCal.kcalSum);
+      return Number.isFinite(v) ? v : null;
+    }
   } else if (dataType === 'active-zone-minutes') {
     const azm = item.activeZoneMinutes as Record<string, unknown> | undefined;
     if (azm) {
@@ -138,7 +165,8 @@ export function extractRollupValue(dataType: string, item: Record<string, unknow
   return extractNumericValue(item.value ?? item);
 }
 
-export function extractNumericValue(raw: unknown): number | null {
+export function extractNumericValue(raw: unknown, depth = 0): number | null {
+  if (depth > 5) return null;
   if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
   if (typeof raw === 'string' && raw.trim() !== '') {
     const n = Number(raw);
@@ -176,14 +204,14 @@ export function extractNumericValue(raw: unknown): number | null {
 
   for (const key of directKeys) {
     if (obj[key] !== undefined) {
-      const nested = extractNumericValue(obj[key]);
+      const nested = extractNumericValue(obj[key], depth + 1);
       if (nested !== null) return nested;
     }
   }
 
   for (const val of Object.values(obj)) {
     if (val && typeof val === 'object' && !Array.isArray(val)) {
-      const nested = extractNumericValue(val);
+      const nested = extractNumericValue(val, depth + 1);
       if (nested !== null) return nested;
     }
   }
@@ -224,8 +252,17 @@ export function extractLocalDateTimeIso(
     const h = Number(timeObj.hours ?? timeObj.hour);
     const min = Number(timeObj.minutes ?? timeObj.minute ?? 0);
     const s = Number(timeObj.seconds ?? timeObj.second ?? 0);
-    if (dateIso && Number.isInteger(h) && h >= 0 && h <= 23 && Number.isInteger(min)) {
-      return `${dateIso}T${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}:${String(Number.isInteger(s) ? s : 0).padStart(2, '0')}`;
+    if (
+      dateIso &&
+      Number.isInteger(h) &&
+      h >= 0 &&
+      h <= 23 &&
+      Number.isInteger(min) &&
+      min >= 0 &&
+      min <= 59
+    ) {
+      const safeS = Number.isInteger(s) && s >= 0 && s <= 59 ? s : 0;
+      return `${dateIso}T${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}:${String(safeS).padStart(2, '0')}`;
     }
   }
   return null;

@@ -46,8 +46,10 @@ export function AddStrengthExerciseModal({
         open={open}
         onClose={() => onClose()}
         ariaLabel={t('workout.strength.addModalAria')}
+        dialogClassName="max-w-lg"
+        panelClassName="w-full rounded-2xl bg-zinc-950 border border-zinc-800 shadow-2xl overflow-hidden"
       >
-        <div className="p-4 sm:p-5 space-y-3 max-h-[80vh] flex flex-col">
+        <div className="p-4 sm:p-5 space-y-3 max-h-[85dvh] flex flex-col">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-sm font-semibold text-zinc-100">{t('workout.strength.addModalTitle')}</h3>
             <button

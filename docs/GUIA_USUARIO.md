@@ -62,7 +62,7 @@ Manual completo de referencia de **Petao**: qué hace cada botón, interruptor, 
 
 ### 2.1. Cabecera y lanzador rápido
 
-- **`Entreno libre`**: crea un borrador de fuerza vacío con la fecha de hoy (según zona horaria `Europe/Madrid`).
+- **`Entreno libre`**: crea un borrador de fuerza vacío con la fecha de hoy (según tu zona horaria configurada, por defecto `Europe/Madrid`).
 - **`Sesión de escalada`**: consulta el briefing pre-entreno de escalada (si hay red, con límite de 1,8 s) y abre un borrador con tu plan de calentamiento y bloques sugeridos.
 - **En curso · `<reloj>` / `Editando escalada`**: sustituye a los botones anteriores mientras hay un borrador abierto y te lleva a la sesión activa.
 - **Select `Ordenar rutinas por` + botón dirección (↑/↓)**: ordena las tarjetas por *Alfabético*, *Fecha de creación* o *Última fecha*. La preferencia se guarda en el navegador y en el servidor.
@@ -343,6 +343,7 @@ Desplegable colapsado por defecto (**`Revisión de rutinas y evolución · Abrir
 
 ![Pantalla de Ajustes, integraciones y backups](./guia/10-ajustes.png)
 
+0. **Idioma y formato regional (`ES`/`EN`)**: selector de idioma de interfaz, formato de fecha y reloj 12 h/24 h.
 1. **Salud y Wearables (`#google-health`)**:
    - Switch **`Activar módulo de Salud y Wearables`** (guardado inmediato; muestra/oculta Salud y Rutas y controla el sync automático).
    - Switch **`Temporizador automático entre series y rutas`** (guardado inmediato).
@@ -356,7 +357,7 @@ Desplegable colapsado por defecto (**`Revisión de rutinas y evolución · Abrir
 3. **Música (Traza / Last.fm)**: activar integración, URL, token, **`Probar conexión`** y **`Guardar música`**.
 4. **Hevy (`#hevy`)**: activar integración, subida automática como borrador privado, API key, **`Correspondencia de ejercicios (X/Y)`** (abre modal de mapeo con *Confirmar sugerencias claras*, buscador en Hevy y *Crear custom*), **`Publicar rutinas en "Petao"`**, **`Probar y sincronizar catálogo`** y **`Guardar Hevy`**.
 5. **Mapas y Rutas GPS (`#maps`)**: clave API de CARTO (con botón ojo para mostrar/ocultar, `Quitar clave` y `Guardar clave`) y checkbox **`Nombre automático de zona (Nominatim)`**.
-6. **API Externa (`/api/v1`)**: **`Generar token` / `Rotar token`** (visible una sola vez) y **`Revocar`**.
+6. **API Externa (`/api/v1`) y Wear OS**: **`Generar token` / `Rotar token`** (visible una sola vez), **`Revocar`**, y emparejamiento del reloj **Wear OS** mediante código temporal de **6 dígitos** (5 min de validez).
 7. **Seguridad y Backups**: **`Actualizar contraseña`**, **`Cerrar sesión`**, **`Crear backup ahora`** (copia SQLite en caliente; mantiene las 10 últimas) y enlace **`Descargar`** por cada backup.
 
 ---
@@ -368,7 +369,7 @@ Desplegable colapsado por defecto (**`Revisión de rutinas y evolución · Abrir
 - **Barras superiores de progreso**: pulsa cualquiera para saltar a esa diapositiva.
 - **Barra de control**: selector de **año**, **`Recalcular Wrapped`** (regenera datos y narrativa IA), **`Pausar` / `Reanudar`** (avance automático cada 9 s; se pausa solo en la tarjeta RPG y la final) y **`×`** (vuelve a `/`).
 - **Gestos y teclado**: mantener pulsado pausa; tap izquierda/derecha o swipe horizontal retrocede/avanza; teclas `←` / `→`, `Espacio` y `Escape`.
-- **Tarjeta RPG**: cambia entre **`Ficha & Equipo`** y **`Crónica & Roast`** (`Crónica Épica` | `Roast sin piedad`), y botón **`Re-tirar dados`** (genera una nueva ficha con IA).
+- **Tarjeta RPG**: cambia entre **`Ficha & Equipo`** y **`Crónica & Roast`** (`Crónica Épica` | `Roast sin piedad`), y botón **`Re-tirar dados`** (genera una nueva ficha con IA; si LM Studio no está disponible devuelve error `503` y conserva la ficha anterior).
 - **Tarjeta final (póster 1080×1920)**: **`Descargar PNG`** y **`Compartir`** (Web Share API en móvil o descarga).
 
 ---

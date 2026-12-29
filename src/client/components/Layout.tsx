@@ -19,7 +19,7 @@ import {
 import { apiFetch } from '../lib/api.js';
 import {
   initLiveWorkoutBackgroundSync,
-  useActiveWorkoutDraft,
+  useActiveWorkoutSummary,
 } from '../lib/active-workout-store.js';
 import {
   consumePreAuthLocaleDirty,
@@ -128,6 +128,35 @@ const NAV_ITEMS: NavItem[] = [
   },
 ];
 
+function FloatingActiveWorkoutPill() {
+  const { t } = useI18n();
+  const summary = useActiveWorkoutSummary();
+  const location = useLocation();
+  if (!summary || location.pathname === '/') return null;
+
+  return (
+    <NavLink
+      to="/"
+      className={`fixed z-40 left-1/2 -translate-x-1/2 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] md:bottom-5 inline-flex items-center gap-2 px-4 py-2 rounded-full border shadow-xl backdrop-blur-md text-xs font-semibold ${
+        summary.sessionKind === 'indoor_climbing'
+          ? 'bg-amber-950/90 border-amber-500/50 text-amber-200'
+          : 'bg-emerald-950/90 border-emerald-500/50 text-emerald-200'
+      }`}
+    >
+      <span
+        className={`w-2 h-2 rounded-full animate-pulse ${
+          summary.sessionKind === 'indoor_climbing' ? 'bg-amber-400' : 'bg-emerald-400'
+        }`}
+      />
+      <span className="truncate max-w-[200px]">
+        {t('layout.returnToWorkout', {
+          name: summary.name || t('layout.activeWorkoutFallback'),
+        })}
+      </span>
+    </NavLink>
+  );
+}
+
 export function Layout({ username, onLoggedOut }: LayoutProps) {
   const location = useLocation();
   const qc = useQueryClient();
@@ -137,7 +166,8 @@ export function Layout({ username, onLoggedOut }: LayoutProps) {
   const { items: offlineItems, pendingCount, syncingCount, failedCount } = useOfflineWorkoutQueue();
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(readInitialSidebarCollapsed);
   const settingsQ = useSettings();
-  const [activeDraft] = useActiveWorkoutDraft();
+  const activeSummary = useActiveWorkoutSummary();
+  const hasFloatingPill = Boolean(activeSummary) && location.pathname !== '/';
 
   useEffect(() => {
     return initLiveWorkoutBackgroundSync();
@@ -341,12 +371,16 @@ export function Layout({ username, onLoggedOut }: LayoutProps) {
 
       {/* Main Content */}
       <main
-        className={`flex-1 min-w-0 pb-[calc(5.25rem+env(safe-area-inset-bottom))] md:pb-6 transition-[padding] duration-200 ${
+        className={`flex-1 min-w-0 ${
+          hasFloatingPill
+            ? 'pb-[calc(8.5rem+env(safe-area-inset-bottom))] md:pb-20'
+            : 'pb-[calc(5.25rem+env(safe-area-inset-bottom))] md:pb-6'
+        } transition-[padding] duration-200 ${
           sidebarCollapsed ? 'md:pl-[68px]' : 'md:pl-56'
         }`}
       >
         {/* Mobile compact top bar with brand + Settings gear */}
-        <header className="md:hidden sticky top-0 z-30 bg-zinc-950/90 backdrop-blur-md border-b border-zinc-800/80 px-4 h-12 flex items-center justify-between gap-2">
+        <header className="md:hidden sticky top-0 z-30 bg-zinc-950/90 backdrop-blur-md border-b border-zinc-800/80 px-4 pt-[env(safe-area-inset-top)] min-h-12 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <div
               className={`w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 transition-colors ${activeNavItem.brandBadgeClass}`}
@@ -440,27 +474,7 @@ export function Layout({ username, onLoggedOut }: LayoutProps) {
       </main>
 
       {/* Píldora flotante global de entreno activo fuera de / */}
-      {activeDraft && location.pathname !== '/' && (
-        <NavLink
-          to="/"
-          className={`fixed z-40 left-1/2 -translate-x-1/2 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] md:bottom-5 inline-flex items-center gap-2 px-4 py-2 rounded-full border shadow-xl backdrop-blur-md text-xs font-semibold ${
-            activeDraft.sessionKind === 'indoor_climbing'
-              ? 'bg-amber-950/90 border-amber-500/50 text-amber-200'
-              : 'bg-emerald-950/90 border-emerald-500/50 text-emerald-200'
-          }`}
-        >
-          <span
-            className={`w-2 h-2 rounded-full animate-pulse ${
-              activeDraft.sessionKind === 'indoor_climbing' ? 'bg-amber-400' : 'bg-emerald-400'
-            }`}
-          />
-          <span className="truncate max-w-[200px]">
-            {t('layout.returnToWorkout', {
-              name: activeDraft.name || t('layout.activeWorkoutFallback'),
-            })}
-          </span>
-        </NavLink>
-      )}
+      <FloatingActiveWorkoutPill />
 
       {/* Mobile Bottom Nav (fixed 5 tabs without horizontal scroll) */}
       <nav
@@ -474,12 +488,18 @@ export function Layout({ username, onLoggedOut }: LayoutProps) {
             to={to}
             end={to === '/'}
             aria-label={t(labelKey)}
+            aria-current={
+              (to === '/' ? location.pathname === '/' : location.pathname.startsWith(to)) ||
+              (to === '/health' && location.pathname.startsWith('/routes'))
+                ? 'page'
+                : undefined
+            }
             className={({ isActive }) => {
               const isHealthOrRoutes =
                 to === '/health' && location.pathname.startsWith('/routes');
               const active = isActive || isHealthOrRoutes;
               return `min-w-0 flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl text-[10px] font-medium transition-colors ${
-                active ? activeMobileClass : 'text-zinc-500 hover:text-zinc-200'
+                active ? activeMobileClass : 'text-zinc-400 hover:text-zinc-200'
               }`;
             }}
           >

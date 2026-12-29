@@ -271,24 +271,24 @@ export function buildPostWorkoutDebrief(params: {
              FROM fitness_workouts w
              JOIN fitness_workout_sets s ON s.workout_id = w.id
              JOIN fitness_exercises e ON e.id = s.exercise_id
-             WHERE w.routine_id = ? AND w.id != ? AND w.date_iso <= ? AND w.source = 'manual'
+             WHERE w.routine_id = ? AND w.id != ? AND (w.date_iso < ? OR (w.date_iso = ? AND w.id < ?)) AND w.source = 'manual'
                AND s.is_completed = 1 AND s.set_type != 'warmup'
              GROUP BY w.id
              HAVING vol > 0`
           )
-          .all(workoutRow.routine_id, workoutId, workoutRow.date_iso)
+          .all(workoutRow.routine_id, workoutId, workoutRow.date_iso, workoutRow.date_iso, workoutId)
       : sqlite
           .prepare(
             `SELECT SUM(CASE WHEN e.load_mode = 'weight' THEN s.weight_kg * (CASE WHEN COALESCE(s.equipment, e.equipment) = 'dumbbell' THEN 2 ELSE 1 END) * s.reps ELSE 0 END) AS vol
              FROM fitness_workouts w
              JOIN fitness_workout_sets s ON s.workout_id = w.id
              JOIN fitness_exercises e ON e.id = s.exercise_id
-             WHERE w.name = ? AND w.id != ? AND w.date_iso <= ? AND w.source = 'manual'
+             WHERE w.name = ? AND w.id != ? AND (w.date_iso < ? OR (w.date_iso = ? AND w.id < ?)) AND w.source = 'manual'
                AND s.is_completed = 1 AND s.set_type != 'warmup'
              GROUP BY w.id
              HAVING vol > 0`
           )
-          .all(workoutRow.name, workoutId, workoutRow.date_iso)
+          .all(workoutRow.name, workoutId, workoutRow.date_iso, workoutRow.date_iso, workoutId)
   ) as Array<{ vol: number }>;
 
   const avgPriorVol =
@@ -366,19 +366,25 @@ export function buildPostWorkoutDebrief(params: {
     estimated1RmGains.sort((a, b) => b.deltaPct - a.deltaPct);
   }
 
+  const boundedDailyLogs = dataset.dailyLogs.filter((d) => d.dateIso <= workoutRow.date_iso);
+  const boundedWorkouts = dataset.workouts.filter(
+    (w) => w.dateIso < workoutRow.date_iso || (w.dateIso === workoutRow.date_iso && w.id <= workoutId)
+  );
+  const boundedCheckins = (dataset.dailyCheckins ?? []).filter((c) => c.dateIso <= workoutRow.date_iso);
+
   const analyticsAfter = buildCoachPresetsAnalytics({
     period: 'day',
     rangeStart: workoutRow.date_iso,
     window: '30d',
-    dailyLogs: dataset.dailyLogs,
+    dailyLogs: boundedDailyLogs,
     bodyMetrics: dataset.bodyMetrics,
-    workouts: dataset.workouts,
-    dailyCheckins: dataset.dailyCheckins,
+    workouts: boundedWorkouts,
+    dailyCheckins: boundedCheckins,
     tagLabels: dataset.tagLabels,
     goals: dataset.goals,
     profile: dataset.profile,
     timeZone,
-    todayIso: dataset.todayIso || getTodayIsoMadrid(new Date(), timeZone),
+    todayIso: workoutRow.date_iso,
   });
 
   const rawAcwrAfter =
@@ -403,10 +409,10 @@ export function buildPostWorkoutDebrief(params: {
         `SELECT COUNT(*) AS cnt
          FROM fitness_climbing_routes r
          JOIN fitness_workouts w ON w.id = r.workout_id
-         WHERE w.id != ? AND w.date_iso <= ? AND r.is_completed = 1
+         WHERE w.id != ? AND (w.date_iso < ? OR (w.date_iso = ? AND w.id < ?)) AND r.is_completed = 1
          GROUP BY w.id`
       )
-      .all(workoutId, workoutRow.date_iso) as Array<{ cnt: number }>;
+      .all(workoutId, workoutRow.date_iso, workoutRow.date_iso, workoutId) as Array<{ cnt: number }>;
     const avgPriorRoutes =
       priorRouteCounts.length > 0
         ? priorRouteCounts.reduce((a, b) => a + b.cnt, 0) / priorRouteCounts.length

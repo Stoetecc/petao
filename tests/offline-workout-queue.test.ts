@@ -759,4 +759,61 @@ describe('Cola offline persistente de sesiones (offline-workout-queue)', () => {
     const sets = sub.request.payload.sets as Array<{ blockNote: string | null }>;
     expect(sets[0]?.blockNote).toBe('Asiento 3, bien controlado');
   });
+
+  it('regresión: preserva blockNote cuando se desmarca la serie 1 y renumera setNumber desde 1', () => {
+    const exMap = new Map<number, FitnessExerciseDTO>([[1, makeExercise()]]);
+    const base = makeStrengthDraft({ startedAt: Number.NaN });
+    base.blocks = [
+      {
+        ...base.blocks[0]!,
+        blockNote: 'Pausa 2s',
+        sets: [
+          { uid: 's1', setType: 'normal', weightInput: '60', loadLabel: null, repsInput: '8', rirInput: '', isCompleted: false },
+          { uid: 's2', setType: 'normal', weightInput: '60', loadLabel: null, repsInput: '8', rirInput: '', isCompleted: true },
+        ],
+      },
+    ];
+    const sub = buildWorkoutSubmissionFromDraft(base, exMap, 1_700_003_600);
+    expect(Number.isFinite(sub.request.payload.durationMinutes)).toBe(true);
+    const sets = sub.request.payload.sets as Array<{ setNumber: number; blockNote: string | null }>;
+    expect(sets).toHaveLength(1);
+    expect(sets[0]?.setNumber).toBe(1);
+    expect(sets[0]?.blockNote).toBe('Pausa 2s');
+  });
+
+  it('regresión: HTTP 429 es reintentable en cola offline y un flush recoge ítems encolados durante la ejecución', async () => {
+    installMockStorage();
+    resetOfflineWorkoutQueueForTests();
+    const exMap = new Map<number, FitnessExerciseDTO>([[1, makeExercise()]]);
+    const d1 = makeStrengthDraft({ clientRequestId: 'wreq_429_1' });
+    const d2 = makeStrengthDraft({ clientRequestId: 'wreq_429_2' });
+    enqueueWorkoutSubmission(buildWorkoutSubmissionFromDraft(d1, exMap, 1_700_003_600), d1);
+
+    // 429 mantiene el item en pending
+    const r429 = await flushOfflineWorkoutQueue({
+      fetchFn: async () => {
+        throw new ApiError('Demasiadas peticiones', 429);
+      },
+    });
+    expect(r429.remainingPending).toBe(1);
+    expect(r429.permanentFailures).toBe(0);
+
+    // Ítem encolado durante el flush se envía en la misma pasada
+    let calls = 0;
+    const rBoth = await flushOfflineWorkoutQueue({
+      fetchFn: async (_url, init) => {
+        calls += 1;
+        if (calls === 1) {
+          enqueueWorkoutSubmission(buildWorkoutSubmissionFromDraft(d2, exMap, 1_700_003_600), d2);
+        }
+        return {
+          id: calls,
+          name: JSON.parse(String(init?.body ?? '{}')).name ?? 'ok',
+        } as FitnessWorkoutDTO;
+      },
+    });
+    expect(calls).toBe(2);
+    expect(rBoth.synced).toHaveLength(2);
+    expect(rBoth.remainingPending).toBe(0);
+  });
 });

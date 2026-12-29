@@ -363,12 +363,17 @@ export function evaluateHypothesisRule(params: {
   const cliffsDelta = computeCliffsDelta(valsA, valsB);
   const effectSizeLabel = classifyEffectSize(cliffsDelta);
 
-  // Validación walk-forward temporal estricta (70% descubrimiento -> 30% out-of-sample)
+  // Validación walk-forward temporal estricta (70% descubrimiento -> 30% out-of-sample con purging de frontera lagDays)
   const allDates = [...samplesA, ...samplesB].map((s) => s.dateIso).sort();
   const splitIdx = Math.max(1, Math.min(allDates.length - 1, Math.floor(allDates.length * 0.7)));
   const splitIso = allDates[splitIdx]!;
-  const aTrain = samplesA.filter((s) => s.dateIso < splitIso).map((s) => s.value);
-  const bTrain = samplesB.filter((s) => s.dateIso < splitIso).map((s) => s.value);
+  const outcomeLag = Math.max(0, params.rule.outcome.lagDays);
+  const aTrain = samplesA
+    .filter((s) => s.dateIso < splitIso && (outcomeLag === 0 || shiftDateIso(s.dateIso, outcomeLag) < splitIso))
+    .map((s) => s.value);
+  const bTrain = samplesB
+    .filter((s) => s.dateIso < splitIso && (outcomeLag === 0 || shiftDateIso(s.dateIso, outcomeLag) < splitIso))
+    .map((s) => s.value);
   const aTest = samplesA.filter((s) => s.dateIso >= splitIso).map((s) => s.value);
   const bTest = samplesB.filter((s) => s.dateIso >= splitIso).map((s) => s.value);
 
@@ -380,12 +385,16 @@ export function evaluateHypothesisRule(params: {
     const expectedSign = params.rule.outcome.expectedDirection === 'up' ? 1 : -1;
     const sTrain = Math.abs(dTrain) < 1e-6 ? 0 : Math.sign(dTrain);
     const sTest = Math.abs(dTest) < 1e-6 ? 0 : Math.sign(dTest);
-    if (sTrain === expectedSign && sTest === expectedSign) {
+    const cliffsTest = computeCliffsDelta(aTest, bTest);
+    const oosMinEffectOk =
+      cliffsTest !== null &&
+      (expectedSign > 0 ? cliffsTest >= 0.1 : cliffsTest <= -0.1);
+    if (sTrain === expectedSign && sTest === expectedSign && oosMinEffectOk) {
       temporalConsistency = 1;
       oosConfirmed = true;
     } else if (sTrain === -expectedSign && sTest === -expectedSign) {
       temporalConsistency = 0;
-    } else if ((sTrain === expectedSign && sTest === 0) || (sTest === expectedSign && sTrain === 0)) {
+    } else if ((sTrain === expectedSign && (sTest === 0 || !oosMinEffectOk)) || (sTest === expectedSign && sTrain === 0)) {
       temporalConsistency = 0.5;
     } else {
       temporalConsistency = 0;

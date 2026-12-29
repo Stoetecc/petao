@@ -415,12 +415,12 @@ export function applyHypothesesFromOutput(
         .run(runId, runId, ...createdHypothesisIds);
     }
 
-    // Expire stale open hypotheses (> 60 days)
+    // Expire stale open narrative hypotheses (> 60 days); keep executable rules managed by Scientist
     const expireBefore = ts - HYPOTHESIS_TTL_DAYS * 86_400;
     deps.sqlite
       .prepare(
         `UPDATE coach_hypotheses SET status = 'expired', updated_at = ?
-         WHERE status = 'open' AND created_at < ?`
+         WHERE status = 'open' AND rule_json IS NULL AND created_at < ?`
       )
       .run(ts, expireBefore);
 

@@ -112,8 +112,9 @@ export function WrappedRpgCard({
             files: [file],
           });
           return;
-        } catch {
-          // Usuario canceló o falló share; fallback descarga
+        } catch (err) {
+          if (err instanceof Error && err.name === 'AbortError') return;
+          // Fallback descarga si falla share por otro motivo
         }
       }
       const url = URL.createObjectURL(blob);
@@ -152,7 +153,9 @@ export function WrappedRpgCard({
             </span>
           </div>
           <span className="text-[10px] text-zinc-400">
-            {card.source === 'llm' ? `Coach IA${modelLabel ? ` · ${modelLabel}` : ''}` : t('rpg.offline')}
+            {card.source === 'llm'
+              ? `${t('rpg.coachLabel')}${modelLabel ? ` · ${modelLabel}` : ''}`
+              : t('rpg.offline')}
           </span>
         </div>
 

@@ -1,5 +1,6 @@
 import { Timer } from 'lucide-react';
-import { useActiveWorkoutClock } from '../../../lib/active-workout-store.js';
+import { useI18n } from '../../../i18n/index.js';
+import { useSharedClockSec } from '../../../lib/active-workout-store.js';
 import { CADENCE_MAX_CYCLE_SEC, formatCycleDuration } from '../../../lib/active-workout.js';
 
 export interface InterSetCadenceTimerProps {
@@ -9,7 +10,7 @@ export interface InterSetCadenceTimerProps {
 }
 
 /**
- * Componente hoja que aísla el tick de 1 s del cronómetro automático entre checks verdes.
+ * Componente hoja conectado al reloj compartido de 1s del cronómetro automático entre checks verdes.
  * Mientras el usuario descansa mide tiempo transcurrido desde el último check; si supera
  * 15 min pasa a estado neutro "En pausa".
  */
@@ -18,8 +19,9 @@ export function InterSetCadenceTimer({
   itemLabel,
   accent = 'emerald',
 }: InterSetCadenceTimerProps) {
+  const { locale } = useI18n();
   const enabled = anchorCompletedAt !== null && anchorCompletedAt > 0;
-  const nowSec = useActiveWorkoutClock(enabled);
+  const nowSec = useSharedClockSec(enabled);
 
   if (!enabled || anchorCompletedAt === null) return null;
 
@@ -32,13 +34,19 @@ export function InterSetCadenceTimer({
       ? 'bg-amber-500/10 text-amber-200 border-amber-500/30'
       : 'bg-sky-500/10 text-sky-200 border-sky-500/30';
 
+  const title =
+    locale === 'en'
+      ? `Time since your last completed ${itemLabel} (rest in progress; checking the next one logs a cycle)`
+      : `Tiempo desde tu última ${itemLabel} marcada (descanso en curso; al marcar la siguiente se registra como ciclo)`;
+  const pausedLabel = locale === 'en' ? 'Paused (>15m)' : 'En pausa (>15m)';
+
   return (
     <span
-      title={`Tiempo desde tu última ${itemLabel} marcada (descanso en curso; al marcar la siguiente se registra como ciclo)`}
+      title={title}
       className={`inline-flex items-center gap-1 text-[11px] font-mono px-2 py-1 rounded-lg border tabular-nums shrink-0 ${toneCls}`}
     >
       <Timer className="w-3 h-3 shrink-0 opacity-85" />
-      <span>{isPaused ? 'En pausa (>15m)' : formatCycleDuration(elapsed)}</span>
+      <span>{isPaused ? pausedLabel : formatCycleDuration(elapsed)}</span>
     </span>
   );
 }

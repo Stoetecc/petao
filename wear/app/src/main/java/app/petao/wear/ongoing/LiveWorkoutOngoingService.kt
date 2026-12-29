@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -17,6 +18,7 @@ import androidx.wear.ongoing.OngoingActivity
 import androidx.wear.ongoing.Status
 import app.petao.wear.MainActivity
 import app.petao.wear.R
+import app.petao.wear.data.LocalWorkoutStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -29,7 +31,18 @@ class LiveWorkoutOngoingService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var restTimerJob: Job? = null
-    private var lastAlertedAnchor: Long = 0L
+    private var lastAlertedKey: String = ""
+    private var restWakeLock: PowerManager.WakeLock? = null
+
+    private fun releaseWakeLock() {
+        try {
+            if (restWakeLock?.isHeld == true) restWakeLock?.release()
+        } catch (_: Exception) {
+            // Ignorar
+        } finally {
+            restWakeLock = null
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -40,11 +53,21 @@ class LiveWorkoutOngoingService : Service() {
         when (intent?.action) {
             ACTION_STOP -> {
                 restTimerJob?.cancel()
+                releaseWakeLock()
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
                 return START_NOT_STICKY
             }
             ACTION_UPDATE, null -> {
+                if (intent == null) {
+                    val savedDraft = LocalWorkoutStore(applicationContext).load().localDraft
+                    if (savedDraft == null) {
+                        releaseWakeLock()
+                        stopForeground(STOP_FOREGROUND_REMOVE)
+                        stopSelf()
+                        return START_NOT_STICKY
+                    }
+                }
                 val title = intent?.getStringExtra(EXTRA_TITLE) ?: "Entreno activo"
                 val subtitle = intent?.getStringExtra(EXTRA_SUBTITLE) ?: "Petao"
                 val anchorCompletedAt = intent?.getLongExtra(EXTRA_ANCHOR_SEC, 0L) ?: 0L
@@ -69,17 +92,32 @@ class LiveWorkoutOngoingService : Service() {
 
     private fun scheduleRestAlert(anchorCompletedAt: Long, restAlertSec: Int) {
         restTimerJob?.cancel()
+        releaseWakeLock()
         if (anchorCompletedAt <= 0L || restAlertSec <= 0) return
-        if (anchorCompletedAt == lastAlertedAnchor) return
+        val alertKey = "$anchorCompletedAt:$restAlertSec"
+        if (alertKey == lastAlertedKey) return
+
+        val targetSec = anchorCompletedAt + restAlertSec
+        val nowSec = System.currentTimeMillis() / 1000L
+        val waitMs = (targetSec - nowSec) * 1000L
+        if (waitMs <= 0L) return
+
+        val boundedWakeMs = (waitMs + 2_000L).coerceAtMost(302_000L)
+        runCatching {
+            val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+            restWakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "petao:rest_timer").apply {
+                setReferenceCounted(false)
+                acquire(boundedWakeMs)
+            }
+        }
 
         restTimerJob = scope.launch {
-            val targetSec = anchorCompletedAt + restAlertSec
-            val nowSec = System.currentTimeMillis() / 1000L
-            val waitMs = (targetSec - nowSec) * 1000L
-            if (waitMs > 0L) {
+            try {
                 delay(waitMs)
-                lastAlertedAnchor = anchorCompletedAt
+                lastAlertedKey = alertKey
                 vibrateRestDone()
+            } finally {
+                releaseWakeLock()
             }
         }
     }
@@ -156,6 +194,7 @@ class LiveWorkoutOngoingService : Service() {
 
     override fun onDestroy() {
         restTimerJob?.cancel()
+        releaseWakeLock()
         scope.cancel()
         super.onDestroy()
     }
@@ -195,10 +234,7 @@ class LiveWorkoutOngoingService : Service() {
 
         fun stop(context: Context) {
             try {
-                val intent = Intent(context, LiveWorkoutOngoingService::class.java).apply {
-                    action = ACTION_STOP
-                }
-                context.startService(intent)
+                context.stopService(Intent(context, LiveWorkoutOngoingService::class.java))
             } catch (_: Exception) {
                 // Ignorar
             }

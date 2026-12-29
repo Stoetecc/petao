@@ -724,7 +724,7 @@ describe('Coach Chat Analítico Multi-turno (H6)', () => {
       expect(done3.message.evidenceRefs).toContain(`day:${yesterdayIso}`);
     }
 
-    // 3) Síntesis final vacía -> fallback de texto + fallback de evidenceRefs desde tools
+    // 3) Síntesis final vacía -> error controlado (sin inventar respuesta simulando ser del modelo)
     capturedPayloads.length = 0;
     callCounter = 0;
     chatMode = 'exhaust_empty_final';
@@ -734,14 +734,9 @@ describe('Coach Chat Analítico Multi-turno (H6)', () => {
       body: JSON.stringify({ content: 'Prueba fallback texto vacío' }),
     });
     const ev4 = parseSse(await r4.text());
-    const done4 = ev4.find((e) => e.type === 'done');
-    expect(done4?.type).toBe('done');
-    if (done4?.type === 'done') {
-      expect(done4.message.content).toBe(
-        'No pude completar una respuesta con los datos disponibles.'
-      );
-      expect(done4.message.evidenceRefs.length).toBeGreaterThan(0);
-    }
+    const err4 = ev4.find((e) => e.type === 'error');
+    expect(err4?.type).toBe('error');
+    expect(ev4.find((e) => e.type === 'done')).toBeUndefined();
 
     // 4) Error SSE mid-stream no deja mensajes huérfanos en SQLite
     const countBeforeErr = (

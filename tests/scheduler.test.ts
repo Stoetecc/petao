@@ -42,6 +42,7 @@ import type { NtfyService } from '../src/server/services/ntfy.js';
 import type { PerimeterReminderService } from '../src/server/services/perimeter-reminder.js';
 import type { SettingsService } from '../src/server/services/settings.js';
 import type { SyncStateManager } from '../src/server/services/sync-state.js';
+import type { WrappedService } from '../src/server/services/wrapped.js';
 
 const tempDirs: string[] = [];
 const contexts: PetaoContext[] = [];
@@ -403,6 +404,48 @@ describe('SchedulerService', () => {
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     checkAndNotify.mockRejectedValueOnce(new Error('ntfy offline'));
     await expect(cronMock.scheduled[1]!.handler()).resolves.toBeUndefined();
+    expect(errSpy).toHaveBeenCalled();
+    errSpy.mockRestore();
+
+    await scheduler.stop();
+  });
+
+  it('programa trigger de Petao Wrapped del 1 al 7 de enero en Europe/Madrid y captura errores', async () => {
+    let releaseWrapped!: () => void;
+    const checkNewYearTriggerAndNotify = vi.fn(
+      () =>
+        new Promise<{ triggered: boolean; year?: number; notified?: boolean }>((resolve) => {
+          releaseWrapped = () => resolve({ triggered: true, year: 2026, notified: true });
+        })
+    );
+
+    const scheduler = new SchedulerService(
+      { getInternal: () => ({}) } as unknown as SettingsService,
+      { isRunning: () => false } as unknown as SyncStateManager,
+      { createBackup: vi.fn().mockResolvedValue(undefined) } as unknown as BackupService,
+      'Europe/Madrid',
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      { checkNewYearTriggerAndNotify } as unknown as WrappedService
+    );
+
+    scheduler.start();
+    expect(cronMock.scheduled.map((t) => t.expression)).toEqual(['0 4 * * *', '5 9-23 1-7 1 *']);
+    expect(cronMock.scheduled[1]?.options).toEqual({ timezone: 'Europe/Madrid' });
+
+    const handler = cronMock.scheduled[1]!.handler;
+    const p1 = handler();
+    const p2 = handler();
+    expect(checkNewYearTriggerAndNotify).toHaveBeenCalledTimes(1);
+    releaseWrapped();
+    await Promise.all([p1, p2]);
+
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    checkNewYearTriggerAndNotify.mockRejectedValueOnce(new Error('wrapped error'));
+    await expect(handler()).resolves.toBeUndefined();
     expect(errSpy).toHaveBeenCalled();
     errSpy.mockRestore();
 

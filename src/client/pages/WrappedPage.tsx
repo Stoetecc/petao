@@ -42,7 +42,12 @@ export function WrappedPage() {
   const wrappedQ = useQuery({
     queryKey: ['wrapped-year', targetYear],
     queryFn: () => apiFetch<AnnualWrappedResponseDTO>(`/api/wrapped/${targetYear}?useLlm=1`),
-    enabled: Number.isInteger(targetYear) && targetYear >= 2000,
+    enabled:
+      (Boolean(rawYearParam && /^\d{4}$/.test(rawYearParam)) ||
+        statusQ.isSuccess ||
+        statusQ.isError) &&
+      Number.isInteger(targetYear) &&
+      targetYear >= 2000,
   });
 
   const regenMut = useMutation({
@@ -101,7 +106,11 @@ export function WrappedPage() {
 
   useEffect(() => {
     const payload = wrappedQ.data?.payload;
-    if (!payload) return;
+    if (!payload) {
+      setPosterBlob(null);
+      setPosterUrl(null);
+      return;
+    }
     let cancelled = false;
     let objectUrl: string | null = null;
     void renderWrappedPosterBlob(payload, locale)
@@ -112,10 +121,15 @@ export function WrappedPage() {
         setPosterUrl(objectUrl);
       })
       .catch(() => {
-        // Ignorar si falla canvas en entorno headless
+        if (!cancelled) {
+          setPosterBlob(null);
+          setPosterUrl(null);
+        }
       });
     return () => {
       cancelled = true;
+      setPosterBlob(null);
+      setPosterUrl(null);
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
   }, [wrappedQ.data?.payload, locale]);
@@ -141,8 +155,9 @@ export function WrappedPage() {
           files: [file],
         });
         return;
-      } catch {
-        // Usuario canceló o falló share; fallback descarga
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') return;
+        // Fallback descarga si falla share por otro motivo
       }
     }
     handleDownloadPoster();
@@ -171,13 +186,14 @@ export function WrappedPage() {
 
   const safeIdx = Math.min(slideIdx, Math.max(0, slides.length - 1));
   const currentSlide = slides[safeIdx] ?? null;
-  const effectivePaused = isPaused || currentSlide?.id === 'character' || rerollMut.isPending;
+  const effectivePaused =
+    isPaused || currentSlide?.id === 'character' || rerollMut.isPending || regenMut.isPending;
 
   const goPrev = useCallback(() => {
     progressElapsedRef.current = 0;
     if (progressBarFillRef.current) progressBarFillRef.current.style.transform = 'scaleX(0)';
-    setSlideIdx((i) => Math.max(0, i - 1));
-  }, []);
+    setSlideIdx((i) => Math.max(0, Math.min(i, Math.max(0, slides.length - 1)) - 1));
+  }, [slides.length]);
 
   const goNext = useCallback(() => {
     progressElapsedRef.current = 0;
@@ -219,9 +235,12 @@ export function WrappedPage() {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
       if (e.key === 'ArrowRight') goNext();
       else if (e.key === 'ArrowLeft') goPrev();
       else if (e.key === ' ') {
+        if (tag && ['BUTTON', 'SELECT', 'INPUT', 'TEXTAREA', 'A'].includes(tag)) return;
         e.preventDefault();
         setManualPaused((p) => !p);
       } else if (e.key === 'Escape') {
@@ -232,7 +251,10 @@ export function WrappedPage() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [goNext, goPrev, navigate]);
 
-  const availableYears = statusQ.data?.availableYears ?? [targetYear];
+  const availableYears = useMemo(() => {
+    const base = statusQ.data?.availableYears ?? [targetYear];
+    return base.includes(targetYear) ? base : [...base, targetYear].sort((a, b) => b - a);
+  }, [statusQ.data?.availableYears, targetYear]);
 
   return (
     <div
@@ -285,7 +307,7 @@ export function WrappedPage() {
             </select>
             {wrappedQ.data?.isPreview && (
               <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-200">
-                Preview
+                {tr('wrapped.previewBadge')}
               </span>
             )}
             {currentSlide && (
@@ -297,7 +319,7 @@ export function WrappedPage() {
             <button
               type="button"
               onClick={() => regenMut.mutate()}
-              disabled={regenMut.isPending}
+              disabled={regenMut.isPending || rerollMut.isPending}
               title={tr('wrapped.recalcTitle')}
               className="p-1.5 rounded-lg bg-zinc-900/80 border border-zinc-800 text-zinc-300 hover:text-white cursor-pointer disabled:opacity-40"
             >

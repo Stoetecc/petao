@@ -122,14 +122,15 @@ export async function aggregateAnnualMusic(
         continue;
       }
       workoutsWithMusic += 1;
-      totalListenSec += res.listeningSec;
-      if (res.weightedAcoustics.avgBpm !== null) {
-        bpmSum += res.weightedAcoustics.avgBpm * res.listeningSec;
-        bpmWeight += res.listeningSec;
+      const safeListenSec = Number.isFinite(res.listeningSec) && res.listeningSec > 0 ? res.listeningSec : 0;
+      totalListenSec += safeListenSec;
+      if (safeListenSec > 0 && res.weightedAcoustics.avgBpm !== null && Number.isFinite(res.weightedAcoustics.avgBpm)) {
+        bpmSum += res.weightedAcoustics.avgBpm * safeListenSec;
+        bpmWeight += safeListenSec;
       }
-      if (res.weightedAcoustics.avgEnergy !== null) {
-        energySum += res.weightedAcoustics.avgEnergy * res.listeningSec;
-        energyWeight += res.listeningSec;
+      if (safeListenSec > 0 && res.weightedAcoustics.avgEnergy !== null && Number.isFinite(res.weightedAcoustics.avgEnergy)) {
+        energySum += res.weightedAcoustics.avgEnergy * safeListenSec;
+        energyWeight += safeListenSec;
       }
       for (const tm of res.topMoods) {
         moodSecMap.set(tm.mood, (moodSecMap.get(tm.mood) ?? 0) + tm.listeningSec);

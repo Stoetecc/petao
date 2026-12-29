@@ -378,6 +378,7 @@ export const WIDGET_CATALOG_PART1: WidgetDefinition[] = [
         sleepDebt7dMin,
         respiratoryZ,
         skinTempDeltaC,
+        spo2AvgPct: latest.spo2_avg_pct ?? null,
       });
       if (readiness.score === null) return null;
 

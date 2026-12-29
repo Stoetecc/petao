@@ -25,6 +25,7 @@ interface PersistedLiveSyncMeta {
   pendingPushDirty: boolean;
   pendingForceReplace: boolean;
   pendingClearAtMs: number | null;
+  pendingClearClientRequestId?: string | null;
 }
 
 const VALID_DIFFICULTIES = new Set<string>(['easy', 'just_right', 'hard', 'max_effort']);
@@ -294,6 +295,11 @@ function loadSyncMeta(): PersistedLiveSyncMeta {
         typeof parsed.pendingClearAtMs === 'number' && Number.isFinite(parsed.pendingClearAtMs)
           ? parsed.pendingClearAtMs
           : null,
+      pendingClearClientRequestId:
+        typeof parsed.pendingClearClientRequestId === 'string' &&
+        parsed.pendingClearClientRequestId.trim().length > 0
+          ? parsed.pendingClearClientRequestId.trim()
+          : null,
     };
   } catch {
     return {
@@ -314,6 +320,7 @@ function saveSyncMeta(): void {
       pendingPushDirty,
       pendingForceReplace,
       pendingClearAtMs,
+      pendingClearClientRequestId,
     };
     storage.setItem(ACTIVE_SYNC_META_KEY, JSON.stringify(meta));
   } catch {
@@ -351,6 +358,7 @@ let pullInFlight = false;
 let pendingForceReplace = false;
 let pendingPushDirty = false;
 let pendingClearAtMs: number | null = null;
+let pendingClearClientRequestId: string | null = null;
 
 function ensureInitialized(): void {
   if (initialized) return;
@@ -361,6 +369,7 @@ function ensureInitialized(): void {
   pendingPushDirty = meta.pendingPushDirty;
   pendingForceReplace = meta.pendingForceReplace;
   pendingClearAtMs = meta.pendingClearAtMs;
+  pendingClearClientRequestId = meta.pendingClearClientRequestId ?? null;
 }
 
 function notifyListeners(): void {
@@ -369,7 +378,44 @@ function notifyListeners(): void {
   }
 }
 
-function stampDraftChanges(
+function areDraftSetsEqual(
+  a: ActiveWorkoutDraft['blocks'][number]['sets'][number],
+  b: ActiveWorkoutDraft['blocks'][number]['sets'][number]
+): boolean {
+  return (
+    a.uid === b.uid &&
+    a.setType === b.setType &&
+    a.weightInput === b.weightInput &&
+    a.repsInput === b.repsInput &&
+    a.rirInput === b.rirInput &&
+    (a.loadLabel ?? null) === (b.loadLabel ?? null) &&
+    a.isCompleted === b.isCompleted &&
+    (a.completedAt ?? null) === (b.completedAt ?? null)
+  );
+}
+
+function areDraftRoutesEqual(
+  a: NonNullable<ActiveWorkoutDraft['climbingRoutes']>[number],
+  b: NonNullable<ActiveWorkoutDraft['climbingRoutes']>[number]
+): boolean {
+  if (
+    a.uid !== b.uid ||
+    a.manualGradeInput !== b.manualGradeInput ||
+    a.attempts !== b.attempts ||
+    a.isCompleted !== b.isCompleted ||
+    (a.completedAt ?? null) !== (b.completedAt ?? null) ||
+    a.notes !== b.notes ||
+    a.colors.length !== b.colors.length
+  ) {
+    return false;
+  }
+  for (let i = 0; i < a.colors.length; i++) {
+    if (a.colors[i] !== b.colors[i]) return false;
+  }
+  return true;
+}
+
+export function stampDraftChanges(
   prev: ActiveWorkoutDraft | null,
   next: ActiveWorkoutDraft,
   nowMs: number
@@ -402,22 +448,19 @@ function stampDraftChanges(
     };
   }
 
-  const prevSetByUid = new Map<string, string>();
-  const prevSetCompletedByUid = new Map<string, boolean>();
+  const prevSetByUid = new Map<string, ActiveWorkoutDraft['blocks'][number]['sets'][number]>();
   for (const b of prev!.blocks) {
     for (const s of b.sets) {
-      prevSetByUid.set(s.uid, JSON.stringify({ ...s, updatedAtMs: undefined }));
-      prevSetCompletedByUid.set(s.uid, s.isCompleted);
+      prevSetByUid.set(s.uid, s);
     }
   }
-  const prevRouteByUid = new Map<string, string>();
-  const prevRouteCompletedByUid = new Map<string, boolean>();
+  const prevRouteByUid = new Map<string, NonNullable<ActiveWorkoutDraft['climbingRoutes']>[number]>();
   for (const r of prev!.climbingRoutes ?? []) {
-    prevRouteByUid.set(r.uid, JSON.stringify({ ...r, updatedAtMs: undefined }));
-    prevRouteCompletedByUid.set(r.uid, r.isCompleted);
+    prevRouteByUid.set(r.uid, r);
   }
 
   let immediate = false;
+  let anyBlockChanged = prev!.blocks.length !== next.blocks.length;
   const nextSetUids = new Set<string>();
   const nextBlocks = next.blocks.map((b, bi) => {
     const prevBlock = prev!.blocks[bi]?.exerciseId === b.exerciseId ? prev!.blocks[bi] : undefined;
@@ -425,18 +468,30 @@ function stampDraftChanges(
       !prevBlock ||
       prevBlock.equipment !== b.equipment ||
       (prevBlock.blockNote ?? '') !== (b.blockNote ?? '') ||
-      (prevBlock.routineItemNotes ?? null) !== (b.routineItemNotes ?? null);
+      (prevBlock.routineItemNotes ?? null) !== (b.routineItemNotes ?? null) ||
+      prevBlock.targetHint !== b.targetHint ||
+      (prevBlock.defaultReps ?? null) !== (b.defaultReps ?? null) ||
+      (prevBlock.suggestedTarget ?? null) !== (b.suggestedTarget ?? null);
 
+    let anySetChanged = !prevBlock || prevBlock.sets.length !== b.sets.length;
     const sets = b.sets.map((s) => {
       nextSetUids.add(s.uid);
-      const serialized = JSON.stringify({ ...s, updatedAtMs: undefined });
-      const changed = prevSetByUid.get(s.uid) !== serialized;
-      if (changed && prevSetCompletedByUid.get(s.uid) !== s.isCompleted) {
-        immediate = true;
+      const prevSet = prevSetByUid.get(s.uid);
+      const changed = !prevSet || !areDraftSetsEqual(prevSet, s);
+      if (changed) {
+        anySetChanged = true;
+        if (!prevSet || prevSet.isCompleted !== s.isCompleted) {
+          immediate = true;
+        }
+        return { ...s, updatedAtMs: nowMs };
       }
-      return changed ? { ...s, updatedAtMs: nowMs } : s;
+      return prevSet;
     });
 
+    if (!blockMetaChanged && !anySetChanged && prevBlock) {
+      return prevBlock;
+    }
+    anyBlockChanged = true;
     return {
       ...b,
       updatedAtMs: blockMetaChanged ? nowMs : (b.updatedAtMs ?? nowMs),
@@ -445,14 +500,19 @@ function stampDraftChanges(
   });
 
   const nextRouteUids = new Set<string>();
+  let anyRouteChanged = (prev!.climbingRoutes ?? []).length !== (next.climbingRoutes ?? []).length;
   const nextRoutes = (next.climbingRoutes ?? []).map((r) => {
     nextRouteUids.add(r.uid);
-    const serialized = JSON.stringify({ ...r, updatedAtMs: undefined });
-    const changed = prevRouteByUid.get(r.uid) !== serialized;
-    if (changed && (!prevRouteCompletedByUid.has(r.uid) || prevRouteCompletedByUid.get(r.uid) !== r.isCompleted)) {
-      immediate = true;
+    const prevRoute = prevRouteByUid.get(r.uid);
+    const changed = !prevRoute || !areDraftRoutesEqual(prevRoute, r);
+    if (changed) {
+      anyRouteChanged = true;
+      if (!prevRoute || prevRoute.isCompleted !== r.isCompleted) {
+        immediate = true;
+      }
+      return { ...r, updatedAtMs: nowMs };
     }
-    return changed ? { ...r, updatedAtMs: nowMs } : r;
+    return prevRoute;
   });
 
   const deletedList = [...(prev!.deletedItemUids ?? []), ...(next.deletedItemUids ?? [])];
@@ -492,8 +552,8 @@ function stampDraftChanges(
       ...next,
       metaUpdatedAtMs: metaChanged ? nowMs : (next.metaUpdatedAtMs ?? nowMs),
       deletedItemUids: deletedList.length > 0 ? deletedList.slice(-200) : undefined,
-      blocks: nextBlocks,
-      climbingRoutes: nextRoutes,
+      blocks: anyBlockChanged ? nextBlocks : prev!.blocks,
+      climbingRoutes: anyRouteChanged ? nextRoutes : (prev!.climbingRoutes ?? []),
     },
     immediate,
     forceReplace: false,
@@ -513,6 +573,8 @@ async function flushLiveSyncPush(): Promise<void> {
   const forceReplace = pendingForceReplace;
   pendingForceReplace = false;
   pendingPushDirty = false;
+  pendingClearAtMs = null;
+  pendingClearClientRequestId = null;
   const snapshot = currentDraft;
   let retryAfterError = false;
 
@@ -523,6 +585,9 @@ async function flushLiveSyncPush(): Promise<void> {
         baseRevision: lastKnownRevision,
         source: 'web',
         forceReplace,
+        ...(snapshot === null && pendingClearClientRequestId
+          ? { expectedClientRequestId: pendingClearClientRequestId }
+          : {}),
         draft: snapshot,
       }),
       timeoutMs: 6000,
@@ -530,6 +595,7 @@ async function flushLiveSyncPush(): Promise<void> {
     lastKnownRevision = Math.max(lastKnownRevision, res.revision);
     if (snapshot === null && !pendingPushDirty) {
       pendingClearAtMs = null;
+      pendingClearClientRequestId = null;
     }
     saveSyncMeta();
     if (!pendingPushDirty && res.draft && currentDraft?.editingWorkoutId == null) {
@@ -640,6 +706,7 @@ export async function pullLiveWorkoutState(): Promise<void> {
         }
         currentDraft = null;
         pendingClearAtMs = null;
+        pendingClearClientRequestId = null;
         saveSyncMeta();
         saveDraft(null);
         notifyListeners();
@@ -649,12 +716,15 @@ export async function pullLiveWorkoutState(): Promise<void> {
 
     // Evitar resucitar un borrador antiguo del servidor si el usuario ya cerró/encoló la sesión offline
     if (currentDraft === null && pendingClearAtMs !== null) {
+      const matchesCleared =
+        !pendingClearClientRequestId || res.draft.clientRequestId === pendingClearClientRequestId;
       const serverTsMs = (res.updatedAt ?? 0) * 1000;
-      if (serverTsMs <= pendingClearAtMs) {
+      if (matchesCleared && serverTsMs <= pendingClearAtMs) {
         scheduleLiveSyncPush(true, true);
         return;
       }
       pendingClearAtMs = null;
+      pendingClearClientRequestId = null;
       saveSyncMeta();
     }
 
@@ -762,11 +832,12 @@ export function setActiveWorkoutDraft(
 
   if (next === null) {
     localMutationEpoch += 1;
-    const shouldSyncClear = prev?.editingWorkoutId == null;
+    const shouldSyncClear = prev !== null && prev.editingWorkoutId == null;
     currentDraft = null;
     saveDraft(null);
     if (shouldSyncClear) {
       pendingClearAtMs = Date.now();
+      pendingClearClientRequestId = prev.clientRequestId ?? null;
       saveSyncMeta();
     }
     notifyListeners();
@@ -778,6 +849,7 @@ export function setActiveWorkoutDraft(
 
   localMutationEpoch += 1;
   pendingClearAtMs = null;
+  pendingClearClientRequestId = null;
   const stamped = stampDraftChanges(prev, next, Date.now());
   currentDraft = stamped.draft;
   saveDraft(stamped.draft);
@@ -807,6 +879,8 @@ export function resetActiveWorkoutDraftStoreForTests(): void {
   pullInFlight = false;
   pendingForceReplace = false;
   pendingPushDirty = false;
+  pendingClearAtMs = null;
+  pendingClearClientRequestId = null;
   if (pushTimerId !== null && typeof window !== 'undefined') {
     window.clearTimeout(pushTimerId);
   }
@@ -826,17 +900,74 @@ export function useActiveWorkoutDraft(): [
   return [draft, setActiveWorkoutDraft];
 }
 
-export function useActiveWorkoutClock(enabled: boolean): number {
-  const [nowSec, setNowSec] = useState<number>(() => Math.floor(Date.now() / 1000));
+export interface ActiveWorkoutSummary {
+  name: string;
+  sessionKind: 'strength' | 'indoor_climbing';
+}
 
-  useEffect(() => {
-    if (!enabled) return;
-    setNowSec(Math.floor(Date.now() / 1000));
-    const id = window.setInterval(() => {
-      setNowSec(Math.floor(Date.now() / 1000));
+let cachedSummary: ActiveWorkoutSummary | null = null;
+
+function getActiveWorkoutSummarySnapshot(): ActiveWorkoutSummary | null {
+  ensureInitialized();
+  if (!currentDraft) {
+    cachedSummary = null;
+    return null;
+  }
+  const kind = currentDraft.sessionKind === 'indoor_climbing' ? 'indoor_climbing' : 'strength';
+  if (
+    cachedSummary &&
+    cachedSummary.name === currentDraft.name &&
+    cachedSummary.sessionKind === kind
+  ) {
+    return cachedSummary;
+  }
+  cachedSummary = { name: currentDraft.name, sessionKind: kind };
+  return cachedSummary;
+}
+
+export function useActiveWorkoutSummary(): ActiveWorkoutSummary | null {
+  return useSyncExternalStore(
+    subscribeActiveWorkoutDraft,
+    getActiveWorkoutSummarySnapshot,
+    () => null
+  );
+}
+
+// Single ref-counted 1Hz shared clock across all live workout components
+const sharedClockListeners = new Set<() => void>();
+let sharedClockIntervalId: number | null = null;
+let sharedClockNowSec = Math.floor(Date.now() / 1000);
+
+function subscribeSharedClock(listener: () => void): () => void {
+  sharedClockListeners.add(listener);
+  if (sharedClockIntervalId === null && typeof window !== 'undefined') {
+    sharedClockNowSec = Math.floor(Date.now() / 1000);
+    sharedClockIntervalId = window.setInterval(() => {
+      sharedClockNowSec = Math.floor(Date.now() / 1000);
+      for (const fn of sharedClockListeners) fn();
     }, 1000);
-    return () => window.clearInterval(id);
-  }, [enabled]);
+  }
+  return () => {
+    sharedClockListeners.delete(listener);
+    if (sharedClockListeners.size === 0 && sharedClockIntervalId !== null && typeof window !== 'undefined') {
+      window.clearInterval(sharedClockIntervalId);
+      sharedClockIntervalId = null;
+    }
+  };
+}
 
-  return nowSec;
+export function useSharedClockSec(enabled: boolean): number {
+  return useSyncExternalStore(
+    enabled ? subscribeSharedClock : () => () => {},
+    () => (enabled ? sharedClockNowSec : Math.floor(Date.now() / 1000)),
+    () => 0
+  );
+}
+
+export function getActiveSharedClockListenerCount(): number {
+  return sharedClockListeners.size;
+}
+
+export function useActiveWorkoutClock(enabled: boolean): number {
+  return useSharedClockSec(enabled);
 }

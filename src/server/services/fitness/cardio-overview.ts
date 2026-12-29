@@ -88,20 +88,25 @@ export function computeAerobicLoadScore(params: {
   durationMinutes: number;
   elevationGainMeters: number | null | undefined;
 }): number {
-  const elevBonus = (params.elevationGainMeters ?? 0) * 0.08;
+  const safeElev =
+    params.elevationGainMeters != null && Number.isFinite(params.elevationGainMeters)
+      ? Math.max(0, params.elevationGainMeters)
+      : 0;
+  const safeDur = Number.isFinite(params.durationMinutes) ? Math.max(0, params.durationMinutes) : 0;
+  const elevBonus = safeElev * 0.08;
   if (params.hrZones && params.hrZones.totalSec > 0) {
     return round1(
-      (params.hrZones.lightSec / 60) * 0.4 +
-        (params.hrZones.moderateSec / 60) * 1.0 +
-        (params.hrZones.vigorousSec / 60) * 1.8 +
-        (params.hrZones.peakSec / 60) * 2.5 +
+      (Math.max(0, params.hrZones.lightSec) / 60) * 0.4 +
+        (Math.max(0, params.hrZones.moderateSec) / 60) * 1.0 +
+        (Math.max(0, params.hrZones.vigorousSec) / 60) * 1.8 +
+        (Math.max(0, params.hrZones.peakSec) / 60) * 2.5 +
         elevBonus
     );
   }
-  if (params.activeZoneMinutes != null && params.activeZoneMinutes > 0) {
+  if (params.activeZoneMinutes != null && Number.isFinite(params.activeZoneMinutes) && params.activeZoneMinutes > 0) {
     return round1(params.activeZoneMinutes + elevBonus);
   }
-  return round1(params.durationMinutes * 0.5 + elevBonus);
+  return round1(safeDur * 0.5 + elevBonus);
 }
 
 export function computeAerobicEfficiencyMetersPerBeat(
@@ -112,6 +117,9 @@ export function computeAerobicEfficiencyMetersPerBeat(
   if (
     distanceMeters == null ||
     avgHrBpm == null ||
+    !Number.isFinite(distanceMeters) ||
+    !Number.isFinite(durationMinutes) ||
+    !Number.isFinite(avgHrBpm) ||
     distanceMeters < 300 ||
     durationMinutes < 5 ||
     avgHrBpm < 50
@@ -710,9 +718,7 @@ export function buildCardioRoutesOverview(
     startWeekIso = getMondayWeekStartIso(windowStartIso);
   } else if (allItems.length > 0) {
     const oldestIso = allItems[allItems.length - 1]!.dateIso;
-    const oldestWeek = getMondayWeekStartIso(oldestIso);
-    const minAllowedWeek = shiftDateIso(currentWeekStart, -(103 * 7));
-    startWeekIso = oldestWeek < minAllowedWeek ? minAllowedWeek : oldestWeek;
+    startWeekIso = getMondayWeekStartIso(oldestIso);
   } else {
     startWeekIso = shiftDateIso(currentWeekStart, -(12 * 7));
   }
@@ -736,7 +742,7 @@ export function buildCardioRoutesOverview(
 
   let cursorWk = startWeekIso;
   let guard = 0;
-  while (cursorWk <= currentWeekStart && guard < 120) {
+  while (cursorWk <= currentWeekStart && guard < 520) {
     weekBuckets.set(cursorWk, {
       sessionsCount: 0,
       distanceMeters: 0,

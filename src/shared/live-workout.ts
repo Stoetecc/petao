@@ -464,7 +464,8 @@ function mergeBlocks(
   serverBlocks.forEach((srv, idx) => {
     if (usedServerIndices.has(idx)) return;
     const filteredSets = srv.sets.filter((s) => !deletedSet.has(s.uid));
-    if (filteredSets.length === 0 && srv.sets.length > 0) return;
+    // No resucitar bloques vacíos si el otro lado los eliminó explícitamente
+    if (filteredSets.length === 0) return;
     merged.push({
       ...srv,
       sets: filteredSets,
@@ -543,20 +544,28 @@ export function mergeLiveWorkoutDrafts(
   const srvMetaTs = serverDraft.metaUpdatedAtMs ?? 0;
   const metaWinner = srvMetaTs > incMetaTs ? serverDraft : incomingDraft;
 
+  const validStartedAt = [serverDraft.startedAt, incomingDraft.startedAt].filter(
+    (v) => typeof v === 'number' && Number.isFinite(v) && v > 0
+  );
+  const startedAt =
+    validStartedAt.length > 0
+      ? Math.min(...validStartedAt)
+      : Math.max(serverDraft.startedAt || 0, incomingDraft.startedAt || 0);
+
   return {
     ...metaWinner,
     clientRequestId: incomingDraft.clientRequestId,
     sessionKind: incomingDraft.sessionKind ?? serverDraft.sessionKind ?? 'strength',
     routineId: metaWinner.routineId ?? serverDraft.routineId ?? incomingDraft.routineId ?? null,
-    startedAt: Math.min(serverDraft.startedAt, incomingDraft.startedAt),
+    startedAt,
     climbingPlan: incomingDraft.climbingPlan ?? serverDraft.climbingPlan ?? null,
     tacticalBriefing: incomingDraft.tacticalBriefing ?? serverDraft.tacticalBriefing ?? null,
     restAlertSec:
       metaWinner.restAlertSec !== undefined
         ? metaWinner.restAlertSec
-        : serverDraft.restAlertSec !== undefined
-          ? serverDraft.restAlertSec
-          : incomingDraft.restAlertSec,
+        : incomingDraft.restAlertSec !== undefined
+          ? incomingDraft.restAlertSec
+          : serverDraft.restAlertSec,
     blocks: mergeBlocks(serverDraft.blocks ?? [], incomingDraft.blocks ?? [], effectiveDeletedSet),
     climbingRoutes: mergeClimbingRoutes(
       serverDraft.climbingRoutes ?? [],

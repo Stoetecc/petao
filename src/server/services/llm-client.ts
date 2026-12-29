@@ -738,7 +738,10 @@ export class LlmClient {
         }
       }
       if (!res.ok) {
-        throw new LlmUnreachableError(`HTTP ${res.status} en /embeddings`);
+        if (res.status >= 500 || res.status === 404) {
+          throw new LlmUnreachableError(`HTTP ${res.status} en /embeddings`);
+        }
+        throw new LlmOutputError(`HTTP ${res.status} en /embeddings`, '');
       }
       const json = (await res.json()) as { data?: Array<{ embedding?: number[] }> };
       return Array.isArray(json.data) ? json.data.map((d) => d.embedding ?? []) : [];

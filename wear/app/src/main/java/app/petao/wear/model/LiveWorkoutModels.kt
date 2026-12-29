@@ -164,6 +164,7 @@ data class PutLiveWorkoutRequest(
     val baseRevision: Int = 0,
     val source: String = "wear",
     val forceReplace: Boolean = false,
+    val expectedClientRequestId: String? = null,
     val draft: ActiveWorkoutDraft? = null
 )
 
@@ -193,7 +194,8 @@ data class RoutineItemSummary(
     val targetSets: Int = 3,
     val targetRepsMin: Int = 8,
     val targetRepsMax: Int? = null,
-    val notes: String? = null
+    val notes: String? = null,
+    val previousSession: ExercisePreviousMark? = null
 )
 
 @Serializable
@@ -235,6 +237,7 @@ data class PendingFinishItem(
 data class PersistedAppState(
     val serverUrl: String = "",
     val apiToken: String = "",
+    val timeZone: String = "Europe/Madrid",
     val restAlertSec: Int = 120,
     val baseRevision: Int = 0,
     val localDraft: ActiveWorkoutDraft? = null,
@@ -242,6 +245,7 @@ data class PersistedAppState(
     val cachedRoutines: List<RoutineSummary> = emptyList(),
     val dirtyPendingSync: Boolean = false,
     val forceReplacePending: Boolean = false,
+    val pendingClearClientRequestId: String? = null,
     val pendingFinishQueue: List<PendingFinishItem> = emptyList()
 )
 
@@ -283,6 +287,7 @@ object EquipmentLabels {
         "bodyweight" to "Corporal",
         "kettlebell" to "Kettlebell",
         "band" to "Banda",
+        "cardio" to "Cardio",
         "other" to "Otro"
     )
 

@@ -172,6 +172,7 @@ export function buildWrappedSlides(
         {(data.overview.favoriteWeekday ||
           data.overview.favoriteTimeSlot ||
           data.overview.topRoutine ||
+          (data.overview.walkingKm != null && data.overview.walkingKm > 0) ||
           (perceivedDom && perceivedLabel)) && (
           <div className="rounded-2xl bg-zinc-900/80 border border-zinc-800 p-3.5 text-xs text-zinc-200 space-y-1.5">
             {(data.overview.favoriteWeekday || data.overview.favoriteTimeSlot) && (
@@ -183,13 +184,20 @@ export function buildWrappedSlides(
                 {data.overview.favoriteTimeSlot ? ` · ${data.overview.favoriteTimeSlot}` : ''}
               </p>
             )}
-            {data.overview.topRoutine && (
+            {(data.overview.topRoutine ||
+              (data.overview.walkingKm != null && data.overview.walkingKm > 0)) && (
               <p className="text-[11px] text-zinc-400 tabular-nums">
-                {tr('wrapped.topRoutine')}{' '}
-                <span className="text-zinc-200 font-medium">{data.overview.topRoutine.name}</span> (
-                {data.overview.topRoutine.count}×)
+                {data.overview.topRoutine && (
+                  <>
+                    {tr('wrapped.topRoutine')}{' '}
+                    <span className="text-zinc-200 font-medium">{data.overview.topRoutine.name}</span>{' '}
+                    ({data.overview.topRoutine.count}×)
+                  </>
+                )}
                 {data.overview.walkingKm != null && data.overview.walkingKm > 0
-                  ? tr('wrapped.walkingKm', { km: data.overview.walkingKm })
+                  ? data.overview.topRoutine
+                    ? tr('wrapped.walkingKm', { km: data.overview.walkingKm })
+                    : tr('wrapped.walkingKmStandalone', { km: data.overview.walkingKm })
                   : ''}
               </p>
             )}
@@ -280,22 +288,23 @@ export function buildWrappedSlides(
             <div className="flex flex-wrap gap-1.5 text-[11px] tabular-nums">
               {data.strength.avgRir != null && (
                 <span className="px-2.5 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-emerald-200">
-                  <TermTooltip termId="rir">RIR</TermTooltip> medio {data.strength.avgRir}
+                  <TermTooltip termId="rir">RIR</TermTooltip>{' '}
+                  {tr('wrapped.avgRir', { val: data.strength.avgRir })}
                 </span>
               )}
               {data.strength.favoriteEquipment && (
                 <span className="px-2.5 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-zinc-200">
-                  Arma: {data.strength.favoriteEquipment.label}
+                  {tr('wrapped.weaponPrefix', { val: data.strength.favoriteEquipment.label })}
                 </span>
               )}
               {(data.strength.preWorkoutPct ?? 0) > 0 && (
                 <span className="px-2.5 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-amber-200">
-                  Pre-entreno {data.strength.preWorkoutPct}%
+                  {tr('wrapped.preWorkout', { pct: data.strength.preWorkoutPct ?? 0 })}
                 </span>
               )}
               {data.strength.avgWorkoutHrBpm != null && (
                 <span className="px-2.5 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-sky-200">
-                  FC media {data.strength.avgWorkoutHrBpm} ppm
+                  {tr('wrapped.avgHr', { val: data.strength.avgWorkoutHrBpm })}
                 </span>
               )}
             </div>
@@ -335,7 +344,7 @@ export function buildWrappedSlides(
                     #{idx + 1} {g.label}
                   </span>
                   <span className="text-zinc-300 tabular-nums">
-                    {g.effectiveSets} series ({g.pct}%)
+                    {tr('wrapped.setsWithPct', { n: g.effectiveSets, pct: g.pct })}
                   </span>
                 </div>
                 <div className="h-2.5 rounded-full bg-zinc-900 border border-zinc-800 overflow-hidden">
@@ -577,16 +586,16 @@ export function buildWrappedSlides(
             <div className="rounded-2xl bg-zinc-900/80 border border-zinc-800 p-4 text-xs">
               <p className="text-zinc-400 uppercase tracking-wider text-[10px] mb-1">
                 {data.climbing.nemesisRoute.isCompleted === false
-                  ? 'Tu proyecto pendiente'
-                  : 'Tu Némesis vencida'}
+                  ? tr('wrapped.pendingProject')
+                  : tr('wrapped.nemesisBeaten')}
               </p>
               <p className="text-sm text-zinc-100">
                 <strong>{data.climbing.nemesisRoute.label}</strong>{' '}
                 {data.climbing.nemesisRoute.isCompleted === false
-                  ? 'sigue resistiéndose tras'
-                  : 'cayó tras'}{' '}
+                  ? tr('wrapped.stillResisting')
+                  : tr('wrapped.fellAfter')}{' '}
                 <strong className="text-amber-300">
-                  {data.climbing.nemesisRoute.attempts} intentos
+                  {tr('wrapped.attempts', { n: data.climbing.nemesisRoute.attempts })}
                 </strong>{' '}
                 ({data.climbing.nemesisRoute.dateIso}).
               </p>

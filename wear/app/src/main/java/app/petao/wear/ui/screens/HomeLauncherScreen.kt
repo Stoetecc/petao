@@ -33,6 +33,7 @@ fun HomeLauncherScreen(
     routines: List<RoutineSummary>,
     pendingFinishCount: Int,
     isSyncing: Boolean,
+    isBusy: Boolean = false,
     statusMessage: String?,
     errorMessage: String? = null,
     onStartClimbing: () -> Unit,
@@ -95,7 +96,7 @@ fun HomeLauncherScreen(
                         .clip(RoundedCornerShape(14.dp))
                         .background(PetaoColors.AmberBg)
                         .border(1.dp, PetaoColors.Amber.copy(alpha = 0.6f), RoundedCornerShape(14.dp))
-                        .clickable { onStartClimbing() }
+                        .clickable(enabled = !isBusy) { onStartClimbing() }
                         .padding(horizontal = 12.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center
@@ -126,7 +127,7 @@ fun HomeLauncherScreen(
                             .clip(RoundedCornerShape(14.dp))
                             .background(PetaoColors.Surface)
                             .border(1.dp, PetaoColors.Border.copy(alpha = 0.7f), RoundedCornerShape(14.dp))
-                            .clickable { onStartRoutine(routine) }
+                            .clickable(enabled = !isBusy) { onStartRoutine(routine) }
                             .padding(horizontal = 12.dp, vertical = 10.dp)
                     ) {
                         Text(

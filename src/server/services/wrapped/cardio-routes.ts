@@ -42,14 +42,20 @@ export function aggregateAnnualCardioRoutes(
   year: number,
   workouts: WrappedCardioWorkoutInput[]
 ): NonNullable<AnnualWrappedPayloadDTO['cardioRoutes']> | null {
-  const telemetryMap = new Map<number, { hasGps: boolean; seriesJson: string }>();
-  const allIds = workouts.map((w) => w.id);
-  for (let i = 0; i < allIds.length; i += 400) {
-    const slice = allIds.slice(i, i + 400);
+  const telemetryMap = new Map<
+    number,
+    { hasGps: boolean; seriesJson: string; summaryJson: string | null }
+  >();
+  // Pre-filtrar IDs candidatos potenciales (los que no tienen series de fuerza ni vías)
+  const potentialIds = workouts
+    .filter((w) => w.setsCount === 0 && w.routesCount === 0)
+    .map((w) => w.id);
+  for (let i = 0; i < potentialIds.length; i += 400) {
+    const slice = potentialIds.slice(i, i + 400);
     const placeholders = slice.map(() => '?').join(',');
     const rows = sqlite
       .prepare(
-        `SELECT workout_id, has_gps_track, series_json
+        `SELECT workout_id, has_gps_track, series_json, summary_json
          FROM fitness_workout_telemetry
          WHERE workout_id IN (${placeholders})`
       )
@@ -57,11 +63,13 @@ export function aggregateAnnualCardioRoutes(
       workout_id: number;
       has_gps_track: number;
       series_json: string;
+      summary_json: string | null;
     }>;
     for (const r of rows) {
       telemetryMap.set(r.workout_id, {
         hasGps: r.has_gps_track === 1,
         seriesJson: r.series_json,
+        summaryJson: r.summary_json,
       });
     }
   }
@@ -137,13 +145,38 @@ export function aggregateAnnualCardioRoutes(
       };
     }
 
-    if (tel?.seriesJson) {
-      const series = safeJsonParse<WorkoutTelemetryPointDTO[]>(tel.seriesJson, []);
-      if (Array.isArray(series) && series.length >= 2) {
-        const efforts = computeBestEffortsFromSeries(series);
+    // Excluir ciclismo de Best Efforts a pie (alineado con cardio-overview.ts)
+    if (subtype !== 'cycling' && tel) {
+      let efforts: Partial<
+        Record<CardioBestEffortDistanceId, { durationSec: number; paceSecPerKm: number }>
+      > | null = null;
+      if (tel.summaryJson) {
+        const parsedSummary = safeJsonParse<{
+          bestEfforts?: Partial<
+            Record<CardioBestEffortDistanceId, { durationSec: number; paceSecPerKm: number }>
+          >;
+        } | null>(tel.summaryJson, null);
+        if (parsedSummary && typeof parsedSummary.bestEfforts === 'object' && parsedSummary.bestEfforts) {
+          efforts = parsedSummary.bestEfforts;
+        }
+      }
+      if (!efforts && tel.seriesJson) {
+        const series = safeJsonParse<WorkoutTelemetryPointDTO[]>(tel.seriesJson, []);
+        if (Array.isArray(series) && series.length >= 2) {
+          efforts = computeBestEffortsFromSeries(series);
+        }
+      }
+      if (efforts) {
         for (const target of CARDIO_BEST_EFFORT_TARGETS) {
           const hit = efforts[target.id];
-          if (!hit) continue;
+          if (
+            !hit ||
+            !Number.isFinite(hit.durationSec) ||
+            !Number.isFinite(hit.paceSecPerKm) ||
+            hit.durationSec <= 0
+          ) {
+            continue;
+          }
           const prev = bestEffortMap.get(target.id);
           if (!prev || hit.durationSec < prev.durationSec) {
             bestEffortMap.set(target.id, {

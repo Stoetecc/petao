@@ -195,8 +195,7 @@ export function buildClimbingPreWorkoutContext(params: {
         ? [CLIMBING_COLOR_IDS[workIdx - 2]!, CLIMBING_COLOR_IDS[workIdx - 1]!]
         : ['blue'];
     workingColors = [CLIMBING_COLOR_IDS[workIdx]!];
-    projectColors =
-      projIdx > workIdx ? [CLIMBING_COLOR_IDS[projIdx]!] : [CLIMBING_COLOR_IDS[workIdx]!];
+    projectColors = projIdx > workIdx ? [CLIMBING_COLOR_IDS[projIdx]!] : [];
     recommendedMaxAttempts = 4;
     guidance =
       'Espalda, brazos y core frescos: buen día para apretar en proyectos o probar grado nuevo.';

@@ -481,11 +481,21 @@ export function buildHealthTelemetry(
     }
 
     const row = logByDate.get(dateIso) ?? null;
-    const w30Start = shiftDateIso(dateIso, -29);
+    const w30Start = shiftDateIso(dateIso, -30);
     const w7Start = shiftDateIso(dateIso, -6);
 
-    const logs30 = rawLogs.filter((r) => r.date_iso >= w30Start && r.date_iso <= dateIso);
-    const logs7 = rawLogs.filter((r) => r.date_iso >= w7Start && r.date_iso <= dateIso);
+    const logs30: typeof rawLogs = [];
+    for (let offset = 30; offset >= 1; offset -= 1) {
+      const r = logByDate.get(shiftDateIso(dateIso, -offset));
+      if (r) logs30.push(r);
+    }
+    const logs7: typeof rawLogs = [];
+    for (let offset = 6; offset >= 0; offset -= 1) {
+      const r = logByDate.get(shiftDateIso(dateIso, -offset));
+      if (r) logs7.push(r);
+    }
+    void w30Start;
+    void w7Start;
 
     const hrv30 = getNumbersFromLogs(logs30, (r) => r.hrv_ms);
     const hrv7 = getNumbersFromLogs(logs7, (r) => r.hrv_ms);
@@ -564,6 +574,7 @@ export function buildHealthTelemetry(
           sleepDebt7dMin,
           respiratoryZ,
           skinTempDeltaC: tempCurrent,
+          spo2AvgPct: row?.spo2_avg_pct ?? null,
         })
       : {
           score: null,
@@ -578,6 +589,7 @@ export function buildHealthTelemetry(
           sleepDebt7dMin,
           respiratoryZ,
           skinTempDeltaC: tempCurrent,
+          spo2AvgPct: row?.spo2_avg_pct ?? null,
         })
       : {
           base: 70,

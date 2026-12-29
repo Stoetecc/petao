@@ -92,7 +92,7 @@ export function ModalDialog({
 
   const placementClass =
     mobilePlacement === 'bottom'
-      ? 'm-0 mt-auto sm:m-auto w-full sm:w-[calc(100%-2rem)]'
+      ? 'm-0 mt-auto sm:m-auto w-full sm:w-[calc(100%-2rem)] pb-[env(safe-area-inset-bottom)] sm:pb-0'
       : 'm-auto w-[calc(100%-1.5rem)] sm:w-[calc(100%-2.5rem)]';
 
   const handleClose = () => {
