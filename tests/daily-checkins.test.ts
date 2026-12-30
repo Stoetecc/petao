@@ -972,8 +972,9 @@ describe('Micro check-in diario, tags extensibles y registro de molestias (#64)'
     const templates = buildDynamicTagDiscoveryTemplates(dayMap, { te_tarde: 'Té tarde' });
     const families = new Set(templates.map((t) => t.family));
     expect(families.has('tag_te_tarde_bedtime')).toBe(true);
-    expect(families.has('tag_te_tarde_rir_up')).toBe(true);
-    expect(families.has('tag_te_tarde_rir_down')).toBe(true);
+    expect(families.has('tag_te_tarde_rir')).toBe(true);
+    expect(templates.some((t) => t.family === 'tag_te_tarde_rir' && t.rule.outcome.expectedDirection === 'up')).toBe(true);
+    expect(templates.some((t) => t.family === 'tag_te_tarde_rir' && t.rule.outcome.expectedDirection === 'down')).toBe(true);
 
     // 3. Confusor en señal de fatiga autonómica (Té tarde ayer)
     const analytics = buildCoachPresetsAnalytics({

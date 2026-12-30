@@ -13,7 +13,6 @@ import {
   Wind,
 } from 'lucide-react';
 import {
-  DISCOMFORT_ZONE_BY_ID,
   DISCOMFORT_ZONE_IDS,
 } from '../../../shared/checkins.js';
 import type {
@@ -32,42 +31,14 @@ import { getDiscomfortZoneLabel } from '../../i18n/domain-labels.js';
 const METRIC_CONFIG: Record<
   HealthHeatmapMetric,
   {
-    label: string;
     accent: 'sky' | 'violet' | 'cyan' | 'emerald' | 'amber';
-    unitLabel: string;
-    subtitle: string;
   }
 > = {
-  readiness: {
-    label: 'Readiness',
-    accent: 'sky',
-    unitLabel: 'pts',
-    subtitle: 'Escala diaria de disponibilidad autonómica (0–100)',
-  },
-  sleep: {
-    label: 'Sueño',
-    accent: 'violet',
-    unitLabel: 'h',
-    subtitle: 'Duración nocturna frente a tu objetivo configurado',
-  },
-  hrv: {
-    label: 'VFC',
-    accent: 'cyan',
-    unitLabel: 'ms',
-    subtitle: 'Variabilidad cardíaca nocturna respecto a tu media móvil 30d',
-  },
-  steps: {
-    label: 'Pasos',
-    accent: 'emerald',
-    unitLabel: 'pasos',
-    subtitle: 'Umbrales diarios (4.000 · 7.500 · 10.000+ pasos)',
-  },
-  active_kcal: {
-    label: 'Kcal act.',
-    accent: 'amber',
-    unitLabel: 'kcal',
-    subtitle: 'Gasto calórico activo diario (250 · 450 · 700+ kcal)',
-  },
+  readiness: { accent: 'sky' },
+  sleep: { accent: 'violet' },
+  hrv: { accent: 'cyan' },
+  steps: { accent: 'emerald' },
+  active_kcal: { accent: 'amber' },
 };
 
 export function HealthMultiHeatmapAndInspector({
@@ -145,14 +116,17 @@ export function HealthMultiHeatmapAndInspector({
   }, [metric, telemetry.heatmapDays]);
 
   const cfg = METRIC_CONFIG[metric];
-  const cfgLabel = t(`hmap.m.${metric}.label` as Parameters<typeof t>[0]);
   const cfgSubtitle = t(`hmap.m.${metric}.sub` as Parameters<typeof t>[0]);
   const cfgUnit =
     metric === 'readiness'
       ? t('hmap.m.readiness.unit')
       : metric === 'steps'
         ? t('hmap.m.steps.unit')
-        : cfg.unitLabel;
+        : metric === 'sleep'
+          ? 'h'
+          : metric === 'hrv'
+            ? 'ms'
+            : 'kcal';
   const activeDay: HealthHeatmapDayEntryDTO | null =
     (selectedDate ? dayMap.get(selectedDate) : null) ?? telemetry.heatmapDays.at(-1) ?? null;
 
@@ -246,7 +220,7 @@ export function HealthMultiHeatmapAndInspector({
               )}
               {activeDay.readinessScore !== null && (
                 <span className="px-2 py-0.5 rounded-md bg-sky-500/15 border border-sky-500/30 text-[11px] font-medium text-sky-300 tabular-nums">
-                  <TermTooltip termId="readiness">{cfgLabel === 'Readiness' ? 'Readiness' : 'Readiness'}</TermTooltip> {activeDay.readinessScore}
+                  <TermTooltip termId="readiness">Readiness</TermTooltip> {activeDay.readinessScore}
                 </span>
               )}
             </div>
@@ -294,15 +268,15 @@ export function HealthMultiHeatmapAndInspector({
               <div className="flex items-center gap-1 text-[10px] text-zinc-500">
                 <Activity className="w-3 h-3 text-cyan-400" />
                 <span>
-                  <TermTooltip termId="hrv">VFC</TermTooltip> /{' '}
-                  <TermTooltip termId="rhr">FC rep</TermTooltip>
+                  <TermTooltip termId="hrv">{t('health.colHrv')}</TermTooltip> /{' '}
+                  <TermTooltip termId="rhr">{t('health.colRhr')}</TermTooltip>
                 </span>
               </div>
               <div className="font-semibold text-zinc-100 mt-1">
                 {activeDay.hrvMs !== null ? `${activeDay.hrvMs} ms` : '—'}
               </div>
               <div className="text-[10px] text-zinc-500">
-                FCr: {activeDay.restingHrBpm !== null ? `${activeDay.restingHrBpm} bpm` : '—'}
+                {t('hmap.rhrShort')} {activeDay.restingHrBpm !== null ? `${activeDay.restingHrBpm} bpm` : '—'}
               </div>
             </div>
 
@@ -311,7 +285,7 @@ export function HealthMultiHeatmapAndInspector({
                 <Wind className="w-3 h-3 text-sky-400" />
                 <span>
                   <TermTooltip termId="spo2">SpO₂</TermTooltip> /{' '}
-                  <TermTooltip termId="respiratory_rate">Resp.</TermTooltip>
+                  <TermTooltip termId="respiratory_rate">{t('hmap.respShort')}</TermTooltip>
                 </span>
               </div>
               <div className="font-semibold text-zinc-100 mt-1">
@@ -329,7 +303,7 @@ export function HealthMultiHeatmapAndInspector({
               <div className="flex items-center gap-1 text-[10px] text-zinc-500">
                 <Thermometer className="w-3 h-3 text-amber-400" />
                 <span>
-                  <TermTooltip termId="skin_temp">ΔTemp piel</TermTooltip>
+                  <TermTooltip termId="skin_temp">{t('hmap.skinTempDelta')}</TermTooltip>
                 </span>
               </div>
               <div className="font-semibold text-zinc-100 mt-1">
@@ -366,7 +340,7 @@ export function HealthMultiHeatmapAndInspector({
                 {activeDay.activeCaloriesKcal !== null ? `${activeDay.activeCaloriesKcal} kcal` : '—'}
               </div>
               <div className="text-[10px] text-zinc-500">
-                Total:{' '}
+                {t('hmap.totalLabel')}{' '}
                 {activeDay.totalCaloriesKcal !== null ? `${activeDay.totalCaloriesKcal} kcal` : '—'}
               </div>
             </div>
@@ -377,8 +351,12 @@ export function HealthMultiHeatmapAndInspector({
               <div className="flex items-center justify-between text-[10px] text-zinc-400 tabular-nums">
                 <span>{t('hmap.stagesTitle')}</span>
                 <span>
-                  Prof {activeDay.sleepDeepMinutes ?? 0}m · REM {activeDay.sleepRemMinutes ?? 0}m ·
-                  Lig {activeDay.sleepLightMinutes ?? 0}m · Desp {activeDay.sleepAwakeMinutes ?? 0}m
+                  {t('hmap.stagesBreakdown', {
+                    deep: activeDay.sleepDeepMinutes ?? 0,
+                    rem: activeDay.sleepRemMinutes ?? 0,
+                    light: activeDay.sleepLightMinutes ?? 0,
+                    awake: activeDay.sleepAwakeMinutes ?? 0,
+                  })}
                 </span>
               </div>
               <div className="h-2 rounded-full bg-zinc-900 overflow-hidden flex">
@@ -471,7 +449,7 @@ export function HealthMultiHeatmapAndInspector({
                             <span className="truncate">{w.name}</span>
                             {w.preWorkout && (
                               <span className="px-1.5 py-0.2 rounded bg-amber-500/15 text-amber-300 text-[10px]">
-                                Pre
+                                {t('hmap.preTag')}
                               </span>
                             )}
                             {w.hasGps && (
@@ -504,7 +482,7 @@ export function HealthMultiHeatmapAndInspector({
                               <span>{w.avgHrBpm} bpm</span>
                             </div>
                             <div className="text-[10px] text-zinc-500">
-                              {w.maxHrBpm != null ? `máx ${w.maxHrBpm}` : ''}
+                              {w.maxHrBpm != null ? t('history.maxLower', { val: w.maxHrBpm }) : ''}
                               {w.maxHrBpm != null && hrPct != null ? ' · ' : ''}
                               {hrPct != null ? t('hmap.maxPctHr', { pct: hrPct }) : ''}
                             </div>

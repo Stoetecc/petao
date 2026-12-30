@@ -1,14 +1,5 @@
-import {
-  AFTERNOON_STIMULANT_TAG_SLUGS,
-  BEDTIME_SENSITIVE_TAG_SLUGS,
-  DEFAULT_TAG_BY_SLUG,
-  POSITIVE_RECOVERY_TAG_SLUGS,
-} from '../../../shared/checkins.js';
-import type {
-  CoachHypothesisRuleDTO,
-  CoachRuleMetric,
-} from '../../../shared/types.js';
-import type { DayFeatureVector } from '../analytics/correlations.js';
+import type { CoachHypothesisRuleDTO } from '../../../shared/types.js';
+export { buildDynamicTagDiscoveryTemplates } from './scientist-dynamic-templates.js';
 
 export interface DiscoveryTemplate {
   family: string;
@@ -129,30 +120,6 @@ export const DISCOVERY_CANDIDATE_TEMPLATES: DiscoveryTemplate[] = [
     },
   },
   {
-    family: 'sleep_debt_readiness',
-    domain: 'sleep_autonomic',
-    title: 'Deuda de sueño 7d reduce Readiness (+1d)',
-    text: 'Acumular al menos 180 min de deuda de sueño en 7 días reduce tu Readiness al día siguiente.',
-    metrics: ['sleepDebt7dMinutes', 'readinessScore'],
-    rule: {
-      condition: { metric: 'sleepDebt7dMinutes', op: '>=', ref: 'value', value: 180 },
-      outcome: { metric: 'readinessScore', lagDays: 1, expectedDirection: 'down' },
-      minSamplesPerGroup: 6,
-    },
-  },
-  {
-    family: 'sleep_debt_readiness',
-    domain: 'sleep_autonomic',
-    title: 'Deuda de sueño 7d reduce Readiness (+2d)',
-    text: 'Acumular al menos 180 min de deuda de sueño en 7 días reduce tu Readiness a las 48 h.',
-    metrics: ['sleepDebt7dMinutes', 'readinessScore'],
-    rule: {
-      condition: { metric: 'sleepDebt7dMinutes', op: '>=', ref: 'value', value: 180 },
-      outcome: { metric: 'readinessScore', lagDays: 2, expectedDirection: 'down' },
-      minSamplesPerGroup: 6,
-    },
-  },
-  {
     family: 'sleep_goal_readiness_rebound',
     domain: 'sleep_autonomic',
     title: 'Cumplir objetivo de sueño eleva Readiness (+1d)',
@@ -161,18 +128,6 @@ export const DISCOVERY_CANDIDATE_TEMPLATES: DiscoveryTemplate[] = [
     rule: {
       condition: { metric: 'sleepMinutes', op: '>=', ref: 'goal', value: 0 },
       outcome: { metric: 'readinessScore', lagDays: 1, expectedDirection: 'up' },
-      minSamplesPerGroup: 8,
-    },
-  },
-  {
-    family: 'sleep_goal_readiness_rebound',
-    domain: 'sleep_autonomic',
-    title: 'Cumplir objetivo de sueño eleva Readiness (+2d)',
-    text: 'Dormir al menos tu objetivo diario se asocia con mayor Readiness a las 48 h.',
-    metrics: ['sleepMinutes', 'readinessScore'],
-    rule: {
-      condition: { metric: 'sleepMinutes', op: '>=', ref: 'goal', value: 0 },
-      outcome: { metric: 'readinessScore', lagDays: 2, expectedDirection: 'up' },
       minSamplesPerGroup: 8,
     },
   },
@@ -249,18 +204,6 @@ export const DISCOVERY_CANDIDATE_TEMPLATES: DiscoveryTemplate[] = [
     },
   },
   {
-    family: 'load_hrv',
-    domain: 'assimilation',
-    title: 'Carga alta de entreno deprime HRV (+3d)',
-    text: 'Superar tu mediana de carga de entrenamiento reduce la HRV a las 72 h.',
-    metrics: ['trainingLoad', 'hrvMs'],
-    rule: {
-      condition: { metric: 'trainingLoad', op: '>', ref: 'median', value: 0 },
-      outcome: { metric: 'hrvMs', lagDays: 3, expectedDirection: 'down' },
-      minSamplesPerGroup: 8,
-    },
-  },
-  {
     family: 'load_rhr',
     domain: 'assimilation',
     title: 'Carga alta de entreno eleva FC reposo (+1d)',
@@ -285,18 +228,6 @@ export const DISCOVERY_CANDIDATE_TEMPLATES: DiscoveryTemplate[] = [
     },
   },
   {
-    family: 'load_rhr',
-    domain: 'assimilation',
-    title: 'Carga alta de entreno eleva FC reposo (+3d)',
-    text: 'Superar tu mediana de carga de entrenamiento eleva la FC en reposo a las 72 h.',
-    metrics: ['trainingLoad', 'restingHrBpm'],
-    rule: {
-      condition: { metric: 'trainingLoad', op: '>', ref: 'median', value: 0 },
-      outcome: { metric: 'restingHrBpm', lagDays: 3, expectedDirection: 'up' },
-      minSamplesPerGroup: 8,
-    },
-  },
-  {
     family: 'load_readiness',
     domain: 'assimilation',
     title: 'Carga alta de entreno reduce Readiness (+1d)',
@@ -317,18 +248,6 @@ export const DISCOVERY_CANDIDATE_TEMPLATES: DiscoveryTemplate[] = [
     rule: {
       condition: { metric: 'trainingLoad', op: '>', ref: 'median', value: 0 },
       outcome: { metric: 'readinessScore', lagDays: 2, expectedDirection: 'down' },
-      minSamplesPerGroup: 8,
-    },
-  },
-  {
-    family: 'load_readiness',
-    domain: 'assimilation',
-    title: 'Carga alta de entreno reduce Readiness (+3d)',
-    text: 'Superar tu mediana de carga de entrenamiento reduce tu Readiness a las 72 h.',
-    metrics: ['trainingLoad', 'readinessScore'],
-    rule: {
-      condition: { metric: 'trainingLoad', op: '>', ref: 'median', value: 0 },
-      outcome: { metric: 'readinessScore', lagDays: 3, expectedDirection: 'down' },
       minSamplesPerGroup: 8,
     },
   },
@@ -425,18 +344,6 @@ export const DISCOVERY_CANDIDATE_TEMPLATES: DiscoveryTemplate[] = [
     rule: {
       condition: { metric: 'acwr', op: '>=', ref: 'value', value: 1.25 },
       outcome: { metric: 'readinessScore', lagDays: 2, expectedDirection: 'down' },
-      minSamplesPerGroup: 6,
-    },
-  },
-  {
-    family: 'acwr_readiness',
-    domain: 'assimilation',
-    title: 'ACWR elevado (>= 1.25) reduce Readiness (+3d)',
-    text: 'Un ACWR de 1.25 o superior reduce tu Readiness a las 72 h.',
-    metrics: ['acwr', 'readinessScore'],
-    rule: {
-      condition: { metric: 'acwr', op: '>=', ref: 'value', value: 1.25 },
-      outcome: { metric: 'readinessScore', lagDays: 3, expectedDirection: 'down' },
       minSamplesPerGroup: 6,
     },
   },
@@ -555,19 +462,6 @@ export const DISCOVERY_CANDIDATE_TEMPLATES: DiscoveryTemplate[] = [
     },
   },
   {
-    family: 'late_workout_readiness',
-    domain: 'strength_volume',
-    title: 'Entrenar tarde (>=20h) reduce Readiness (+2d)',
-    text: 'Iniciar el entrenamiento a las 20:00 o más tarde reduce tu Readiness a las 48 h.',
-    metrics: ['workoutStartHour', 'readinessScore'],
-    rule: {
-      condition: { metric: 'workoutStartHour', op: '>=', ref: 'value', value: 20 },
-      filter: { metric: 'hasLoadWorkout', op: 'eq', ref: 'value', value: 1 },
-      outcome: { metric: 'readinessScore', lagDays: 2, expectedDirection: 'down' },
-      minSamplesPerGroup: 6,
-    },
-  },
-  {
     family: 'steps_sleep',
     domain: 'body_energy',
     title: 'Cumplir objetivo de pasos mejora el sueño',
@@ -629,182 +523,3 @@ export const DISCOVERY_CANDIDATE_TEMPLATES: DiscoveryTemplate[] = [
     },
   },
 ];
-
-export function buildDynamicTagDiscoveryTemplates(
-  dayMap: Map<string, DayFeatureVector>,
-  tagLabels?: Record<string, string>
-): DiscoveryTemplate[] {
-  const tagCounts = new Map<string, number>();
-  for (const d of dayMap.values()) {
-    if (!d.hasCheckin) continue;
-    for (const slug of d.tags) {
-      if (slug === 'pre_workout') continue;
-      tagCounts.set(slug, (tagCounts.get(slug) ?? 0) + 1);
-    }
-  }
-
-  const templates: DiscoveryTemplate[] = [];
-  for (const [slug, count] of [...tagCounts.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
-    if (count < 5) continue;
-    const label = tagLabels?.[slug] ?? DEFAULT_TAG_BY_SLUG[slug]?.label ?? slug;
-    const metricKey: CoachRuleMetric = `tag:${slug}`;
-    const builtin = DEFAULT_TAG_BY_SLUG[slug];
-    const isPositiveKnown =
-      (POSITIVE_RECOVERY_TAG_SLUGS as readonly string[]).includes(slug) ||
-      builtin?.expectedEffect === 'positive';
-    const isCustomOrNeutral = !builtin || builtin.expectedEffect === 'neutral';
-
-    if (!isPositiveKnown || isCustomOrNeutral) {
-      templates.push(
-        {
-          family: `tag_${slug}_hrv`,
-          domain: 'assimilation',
-          title: `"${label}" reduce HRV (+1d)`,
-          text: `Los días marcados con "${label}" se asocian con menor HRV al día siguiente.`,
-          metrics: [metricKey, 'hrvMs'],
-          rule: {
-            condition: { metric: metricKey, op: 'eq', ref: 'value', value: 1 },
-            outcome: { metric: 'hrvMs', lagDays: 1, expectedDirection: 'down' },
-            minSamplesPerGroup: 5,
-          },
-        },
-        {
-          family: `tag_${slug}_rhr`,
-          domain: 'assimilation',
-          title: `"${label}" eleva FC reposo (+1d)`,
-          text: `Los días marcados con "${label}" elevan la FC en reposo al día siguiente.`,
-          metrics: [metricKey, 'restingHrBpm'],
-          rule: {
-            condition: { metric: metricKey, op: 'eq', ref: 'value', value: 1 },
-            outcome: { metric: 'restingHrBpm', lagDays: 1, expectedDirection: 'up' },
-            minSamplesPerGroup: 5,
-          },
-        },
-        {
-          family: `tag_${slug}_readiness_48h`,
-          domain: 'assimilation',
-          title: `"${label}" reduce Readiness (+2d)`,
-          text: `Los días marcados con "${label}" se asocian con menor Readiness a las 48 h.`,
-          metrics: [metricKey, 'readinessScore'],
-          rule: {
-            condition: { metric: metricKey, op: 'eq', ref: 'value', value: 1 },
-            outcome: { metric: 'readinessScore', lagDays: 2, expectedDirection: 'down' },
-            minSamplesPerGroup: 5,
-          },
-        },
-        {
-          family: `tag_${slug}_sleep`,
-          domain: 'sleep_autonomic',
-          title: `"${label}" recorta el sueño nocturno`,
-          text: `Los días marcados con "${label}" acortan el sueño de esa noche.`,
-          metrics: [metricKey, 'sleepMinutes'],
-          rule: {
-            condition: { metric: metricKey, op: 'eq', ref: 'value', value: 1 },
-            outcome: { metric: 'sleepMinutes', lagDays: 1, expectedDirection: 'down' },
-            minSamplesPerGroup: 5,
-          },
-        },
-        {
-          family: `tag_${slug}_deep_sleep`,
-          domain: 'sleep_autonomic',
-          title: `"${label}" reduce el sueño profundo`,
-          text: `Los días marcados con "${label}" reducen el % de sueño profundo esa noche.`,
-          metrics: [metricKey, 'sleepDeepPct'],
-          rule: {
-            condition: { metric: metricKey, op: 'eq', ref: 'value', value: 1 },
-            outcome: { metric: 'sleepDeepPct', lagDays: 1, expectedDirection: 'down' },
-            minSamplesPerGroup: 5,
-          },
-        }
-      );
-    }
-
-    if (isPositiveKnown || isCustomOrNeutral) {
-      templates.push(
-        {
-          family: `tag_${slug}_hrv_up`,
-          domain: 'assimilation',
-          title: `"${label}" mejora la HRV (+1d)`,
-          text: `Los días marcados con "${label}" se asocian con mayor HRV al día siguiente.`,
-          metrics: [metricKey, 'hrvMs'],
-          rule: {
-            condition: { metric: metricKey, op: 'eq', ref: 'value', value: 1 },
-            outcome: { metric: 'hrvMs', lagDays: 1, expectedDirection: 'up' },
-            minSamplesPerGroup: 5,
-          },
-        },
-        {
-          family: `tag_${slug}_readiness_48h_up`,
-          domain: 'assimilation',
-          title: `"${label}" mejora Readiness (+2d)`,
-          text: `Los días marcados con "${label}" se asocian con mayor Readiness a las 48 h.`,
-          metrics: [metricKey, 'readinessScore'],
-          rule: {
-            condition: { metric: metricKey, op: 'eq', ref: 'value', value: 1 },
-            outcome: { metric: 'readinessScore', lagDays: 2, expectedDirection: 'up' },
-            minSamplesPerGroup: 5,
-          },
-        },
-        {
-          family: `tag_${slug}_deep_sleep_up`,
-          domain: 'sleep_autonomic',
-          title: `"${label}" mejora el sueño profundo`,
-          text: `Los días marcados con "${label}" elevan el % de sueño profundo esa noche.`,
-          metrics: [metricKey, 'sleepDeepPct'],
-          rule: {
-            condition: { metric: metricKey, op: 'eq', ref: 'value', value: 1 },
-            outcome: { metric: 'sleepDeepPct', lagDays: 1, expectedDirection: 'up' },
-            minSamplesPerGroup: 5,
-          },
-        }
-      );
-    }
-
-    if ((BEDTIME_SENSITIVE_TAG_SLUGS as readonly string[]).includes(slug)) {
-      templates.push({
-        family: `tag_${slug}_bedtime`,
-        domain: 'sleep_autonomic',
-        title: `"${label}" retrasa la hora de acostarse`,
-        text: `Los días marcados con "${label}" retrasan tu hora de acostarse esa noche.`,
-        metrics: [metricKey, 'bedtimeShifted'],
-        rule: {
-          condition: { metric: metricKey, op: 'eq', ref: 'value', value: 1 },
-          outcome: { metric: 'bedtimeShifted', lagDays: 1, expectedDirection: 'up' },
-          minSamplesPerGroup: 5,
-        },
-      });
-    }
-
-    if ((AFTERNOON_STIMULANT_TAG_SLUGS as readonly string[]).includes(slug)) {
-      templates.push(
-        {
-          family: `tag_${slug}_rir_up`,
-          domain: 'strength_volume',
-          title: `"${label}" mejora el margen (RIR) en entreno`,
-          text: `Los días marcados con "${label}" se asocian con mayor RIR medio al entrenar.`,
-          metrics: [metricKey, 'workoutAvgRir'],
-          rule: {
-            condition: { metric: metricKey, op: 'eq', ref: 'value', value: 1 },
-            filter: { metric: 'hasLoadWorkout', op: 'eq', ref: 'value', value: 1 },
-            outcome: { metric: 'workoutAvgRir', lagDays: 0, expectedDirection: 'up' },
-            minSamplesPerGroup: 5,
-          },
-        },
-        {
-          family: `tag_${slug}_rir_down`,
-          domain: 'strength_volume',
-          title: `"${label}" reduce el margen (RIR) en entreno`,
-          text: `Los días marcados con "${label}" se asocian con menor RIR medio al entrenar.`,
-          metrics: [metricKey, 'workoutAvgRir'],
-          rule: {
-            condition: { metric: metricKey, op: 'eq', ref: 'value', value: 1 },
-            filter: { metric: 'hasLoadWorkout', op: 'eq', ref: 'value', value: 1 },
-            outcome: { metric: 'workoutAvgRir', lagDays: 0, expectedDirection: 'down' },
-            minSamplesPerGroup: 5,
-          },
-        }
-      );
-    }
-  }
-  return templates;
-}

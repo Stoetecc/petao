@@ -4,46 +4,46 @@ import { COACH_RULE_STATIC_METRICS, coachHypothesisRuleSchema } from '../../../s
 import type { CoachOutputDTO } from '../../../shared/types.js';
 
 export const coachOutputSchema: z.ZodType<CoachOutputDTO> = z.object({
-  titular: z.string().min(1),
-  resumen: z.string().min(1),
+  titular: z.string().min(1).max(240),
+  resumen: z.string().min(1).max(1600),
   logros: z.array(
     z.object({
-      texto: z.string().min(1),
-      metricas: z.array(z.string()),
+      texto: z.string().min(1).max(900),
+      metricas: z.array(z.string().max(140)),
       evidenceRefs: z.array(z.string()).optional(),
     })
   ),
   alertas: z.array(
     z.object({
-      texto: z.string().min(1),
-      metricas: z.array(z.string()),
+      texto: z.string().min(1).max(900),
+      metricas: z.array(z.string().max(140)),
       evidenceRefs: z.array(z.string()).optional(),
     })
   ),
   comparativa: z.array(
     z.object({
-      texto: z.string().min(1),
-      metricas: z.array(z.string()),
+      texto: z.string().min(1).max(900),
+      metricas: z.array(z.string().max(140)),
       evidenceRefs: z.array(z.string()).optional(),
     })
   ),
   diagnostico_cruzado: z
     .array(
       z.object({
-        texto: z.string().min(1),
+        texto: z.string().min(1).max(900),
         evidenceRefs: z.array(z.string()),
       })
     )
     .optional(),
-  sugerencias: z.array(z.object({ texto: z.string().min(1) })).max(5),
+  sugerencias: z.array(z.object({ texto: z.string().min(1).max(900) })).max(5),
   hipotesis_nuevas: z.array(
-    z.object({ texto: z.string().min(1), metricas: z.array(z.string()) })
+    z.object({ texto: z.string().min(1).max(600), metricas: z.array(z.string().max(140)) })
   ),
   hipotesis_revisadas: z.array(
     z.object({
       id: z.number().int(),
       estado: z.enum(['confirmada', 'refutada', 'sin_datos']),
-      texto: z.string().min(1),
+      texto: z.string().min(1).max(600),
     })
   ),
   hipotesis_ejecutables: z

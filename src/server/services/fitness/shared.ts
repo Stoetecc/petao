@@ -58,25 +58,47 @@ export function normalizeExerciseName(raw: string): string {
     .trim();
 }
 
-export function getEquipmentLoadMultiplier(equipment: string | null | undefined): number {
-  return equipment === 'dumbbell' ? 2 : 1;
+const UNILATERAL_EXERCISE_RE =
+  /\b(unilateral|una mano|1 mano|a una mano|una pierna|1 pierna|a una pierna|one[- ]arm|single[- ]arm|one[- ]leg|single[- ]leg|alterno|alterna|alternating|bulgara|bulgarian|concentrado|concentration|pistol)\b/;
+
+export function isUnilateralExerciseName(exerciseName?: string | null): boolean {
+  if (!exerciseName) return false;
+  return UNILATERAL_EXERCISE_RE.test(normalizeExerciseName(exerciseName));
+}
+
+export function getEquipmentLoadMultiplier(
+  equipment: string | null | undefined,
+  exerciseName?: string | null
+): number {
+  return equipment === 'dumbbell' && !isUnilateralExerciseName(exerciseName) ? 2 : 1;
 }
 
 export function computeEffectiveSetVolumeKg(
   loadMode: string | null | undefined,
   weightKg: number,
   reps: number,
-  equipment: string | null | undefined
+  equipment: string | null | undefined,
+  exerciseName?: string | null
 ): number {
   if (loadMode !== 'weight' || weightKg <= 0 || reps <= 0) return 0;
-  return weightKg * getEquipmentLoadMultiplier(equipment) * reps;
+  return weightKg * getEquipmentLoadMultiplier(equipment, exerciseName) * reps;
 }
 
 export function computeEstimated1Rm(weightKg: number, reps: number): number {
   if (!Number.isFinite(weightKg) || !Number.isFinite(reps) || reps <= 0 || weightKg <= 0) return 0;
   if (reps <= 1) return Math.round(weightKg * reps * 10) / 10;
   const cappedReps = Math.min(reps, 30);
-  return Math.round(weightKg * (1 + cappedReps / 30) * 10) / 10;
+  const effectiveReps = cappedReps <= 15 ? cappedReps : 15 + (cappedReps - 15) * 0.25;
+  return Math.round(weightKg * (1 + effectiveReps / 30) * 10) / 10;
+}
+
+export function computeTotalSystemEstimated1Rm(
+  weightKg: number,
+  reps: number,
+  equipment: string | null | undefined,
+  exerciseName?: string | null
+): number {
+  return computeEstimated1Rm(weightKg * getEquipmentLoadMultiplier(equipment, exerciseName), reps);
 }
 
 export const RIR_ADJUST_CAP = 4;
@@ -97,9 +119,14 @@ export function computeRirAdjustedEstimated1Rm(
 /**
  * Computes a monotonic performance score for assisted exercises (lower assistance = higher score).
  */
-export function computeAssistedPerformanceScore(assistKg: number, reps: number): number {
+export function computeAssistedPerformanceScore(
+  assistKg: number,
+  reps: number,
+  bodyWeightKg = 85
+): number {
   if (reps <= 0) return 0;
-  const effectiveVirtualLoad = Math.max(5, 100 - Math.max(0, assistKg));
+  const refBw = Number.isFinite(bodyWeightKg) && bodyWeightKg > 30 ? bodyWeightKg : 85;
+  const effectiveVirtualLoad = Math.max(5, refBw - Math.max(0, assistKg));
   return computeEstimated1Rm(effectiveVirtualLoad, reps);
 }
 

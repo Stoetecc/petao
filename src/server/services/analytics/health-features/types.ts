@@ -407,6 +407,8 @@ export interface CoachInput {
     waketimeStdMin: number | null;
     durationStdMin: number | null;
     regularity7d: {
+      avgBedtime?: string | null;
+      avgWaketime?: string | null;
       bedtimeStdMin: number | null;
       waketimeStdMin: number | null;
       durationStdMin: number | null;
@@ -415,6 +417,7 @@ export interface CoachInput {
     weekendAvgMin: number | null;
     weekendDeltaMin: number | null;
     napDays: number;
+    periodSleepSessions?: number | null;
   };
   activity: {
     steps: ComparisonMetric;

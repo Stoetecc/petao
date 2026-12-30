@@ -3,6 +3,7 @@ import type { AppLocale } from '../../../shared/i18n.js';
 import { coachHypothesisRuleSchema } from '../../../shared/schemas.js';
 import type {
   CoachAnalyticsResponseDTO,
+  CoachEditorialGuidanceDTO,
   CoachEvidenceItemDTO,
   CoachOutputDTO,
   CoachPeriod,
@@ -22,7 +23,8 @@ import type {
   HealthDailyRow,
   WorkoutLogRow,
 } from '../analytics/health-features.js';
-import type { LlmClient, LlmMessage } from '../llm-client.js';
+import { LlmOutputError, type LlmClient, type LlmMessage } from '../llm-client.js';
+import { isSignalIdMutedByEditorialGuidance } from './editorial-cadence.js';
 import type { EpisodeMemoryService } from './memory.js';
 import { createExecutableHypothesis, listPlaybookEntries } from './playbook-store.js';
 import {
@@ -41,8 +43,38 @@ import {
   runScientificCycle,
 } from './scientist.js';
 import { createInvestigatorToolbox, INVESTIGATOR_TOOL_DEFINITIONS } from './tools.js';
-import { verifyCoachOutputV2 } from './verifier.js';
+import { detectProseDegenerationIssues, verifyCoachOutputV2 } from './verifier.js';
 import { sanitizeCoachOutput } from './validate.js';
+
+/**
+ * Limpia bloques `<think>` y JSON espurios que un modelo pequeño pueda emitir al cerrar
+ * la fase de investigación, evitando inyectar JSON truncado con otro esquema en `synthesis`.
+ */
+export function sanitizeInvestigatorNote(raw: string, maxChars = 1_200): string | null {
+  let cleaned = raw
+    .replace(/<think>[\s\S]*?<\/think>/gi, '')
+    .replace(/<think>[\s\S]*$/i, '')
+    .replace(/```(?:json)?[\s\S]*?```/gi, '')
+    .replace(/```[\s\S]*$/i, '')
+    .replace(/(?:^|\n)\s*\{\s*"(?:titular|resumen|alertas|logros|sugerencias)"[\s\S]*$/i, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+
+  if (!cleaned || cleaned.startsWith('{') || cleaned.startsWith('[')) {
+    return null;
+  }
+
+  if (cleaned.length <= maxChars) {
+    return cleaned;
+  }
+
+  const slice = cleaned.slice(0, maxChars);
+  const lastNewline = slice.lastIndexOf('\n');
+  const lastPeriod = slice.lastIndexOf('. ');
+  const cutAt = Math.max(lastNewline, lastPeriod >= 0 ? lastPeriod + 1 : -1);
+  cleaned = (cutAt >= Math.floor(maxChars * 0.4) ? slice.slice(0, cutAt) : slice).trim();
+  return cleaned ? `${cleaned}…` : null;
+}
 
 export interface InvestigatorRunContext {
   sqlite: Database.Database;
@@ -200,7 +232,6 @@ export async function runInvestigatorV2(
       ? {
           v2Insights: {
             partialCorrelations: ctx.analytics.v2.partialCorrelations.slice(0, 4),
-            interactionMatrices: ctx.analytics.v2.interactionMatrices,
             muscleVolumeCurves: ctx.analytics.v2.muscleVolumeCurves.slice(0, 6),
             bodyPerimeters: ctx.analytics.v2.bodyPerimeters,
             sessionQuality: ctx.analytics.v2.sessionQuality,
@@ -226,11 +257,19 @@ export async function runInvestigatorV2(
         }
       : {}),
     ...(likedExamples.length > 0 ? { styleExamplesLiked: likedExamples } : {}),
-    evidenceCatalogSummary: [...sessionEvidence.values()].map((e) => ({
-      id: e.id,
-      title: e.title,
-      summary: e.summary,
-    })),
+    evidenceCatalogSummary: [...sessionEvidence.values()]
+      .filter(
+        (e) =>
+          !isSignalIdMutedByEditorialGuidance(
+            e.id,
+            ctx.digestPayload.editorialGuidance as CoachEditorialGuidanceDTO | undefined
+          )
+      )
+      .map((e) => ({
+        id: e.id,
+        title: e.title,
+        summary: e.summary,
+      })),
   };
 
   const systemPrompt = getInvestigatorSystemPrompt(ctx.period, ctx.scope, ctx.athleteName, {
@@ -287,12 +326,10 @@ export async function runInvestigatorV2(
 
     if (turn.toolCalls.length === 0) {
       if (turn.content) {
-        const MAX_INVESTIGATOR_NOTE_CHARS = 1200;
-        const cappedNote =
-          turn.content.length > MAX_INVESTIGATOR_NOTE_CHARS
-            ? `${turn.content.slice(0, MAX_INVESTIGATOR_NOTE_CHARS)}…`
-            : turn.content;
-        messages.push({ role: 'assistant', content: cappedNote });
+        const cleanNote = sanitizeInvestigatorNote(turn.content);
+        if (cleanNote) {
+          messages.push({ role: 'assistant', content: cleanNote });
+        }
       }
       break;
     }
@@ -527,6 +564,13 @@ export async function runInvestigatorV2(
         ...verification,
         repaired: true,
       };
+    }
+    const remainingDegeneration = detectProseDegenerationIssues(finalOutput);
+    if (remainingDegeneration.length > 0) {
+      throw new LlmOutputError(
+        `El modelo ${ctx.model} mantuvo texto degenerado o truncado tras reparación: ${remainingDegeneration.join(' | ')}`,
+        repairRes.raw
+      );
     }
     trace.push({
       round: ctx.maxToolRounds + 3,

@@ -377,10 +377,10 @@ export function BodyPage() {
                       ? computeWhtr(m.waistCm, heightCm)?.ratio ?? null
                       : null;
                   const extras = [
-                    m.chestCm != null ? `Pecho ${formatKg(m.chestCm)}` : null,
-                    m.hipCm != null ? `Cad. ${formatKg(m.hipCm)}` : null,
-                    m.armCm != null ? `Brazo ${formatKg(m.armCm)}` : null,
-                    m.thighCm != null ? `Muslo ${formatKg(m.thighCm)}` : null,
+                    m.chestCm != null ? `${t('body.morph.chest')} ${formatKg(m.chestCm)}` : null,
+                    m.hipCm != null ? `${t('body.morph.hipShort')} ${formatKg(m.hipCm)}` : null,
+                    m.armCm != null ? `${t('body.morph.arm')} ${formatKg(m.armCm)}` : null,
+                    m.thighCm != null ? `${t('body.morph.thigh')} ${formatKg(m.thighCm)}` : null,
                     m.notes ? m.notes : null,
                   ]
                     .filter(Boolean)

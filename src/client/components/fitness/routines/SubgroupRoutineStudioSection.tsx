@@ -20,8 +20,6 @@ import {
 import { EXERCISE_LIBRARY } from '../../../../shared/exercise-library.js';
 import {
   MUSCLE_GROUP_VISUALS,
-  MUSCLE_SUBGROUP_BY_ID,
-  ROUTINE_AUDIT_PRESET_META,
   ROUTINE_AUDIT_PRESETS,
   STRENGTH_MUSCLE_GROUPS,
 } from '../../../../shared/muscle-taxonomy.js';
@@ -31,11 +29,10 @@ import type {
   MuscleGroup,
   MuscleSubgroup,
   RoutineAuditPreset,
-  RoutineEvolutionSignalKind,
   SettingsDTO,
 } from '../../../../shared/types.js';
 import { apiFetch } from '../../../lib/api.js';
-import { EQUIPMENT_LABELS, MUSCLE_LABELS } from '../../../lib/fitness-constants.js';
+import { getEquipmentLabel } from '../../../lib/fitness-constants.js';
 import { TermTooltip } from '../../TermTooltip.js';
 import { useToast } from '../../Toast.js';
 import { MuscleBadge } from '../MuscleBadge.js';
@@ -43,7 +40,13 @@ import { ExerciseSearchButton } from '../ExerciseSearchButton.js';
 import { useInvalidateFitness } from '../useFitnessOverview.js';
 import { RoutinePatchCards } from './RoutinePatchCards.js';
 import { useI18n } from '../../../i18n/index.js';
-import { getMuscleGroupLabel, getMuscleSubgroupShortLabel, getRoutineAuditPresetMeta } from '../../../i18n/domain-labels.js';
+import {
+  getMuscleGroupLabel,
+  getMuscleSubgroupFunctionHint,
+  getMuscleSubgroupLabel,
+  getMuscleSubgroupShortLabel,
+  getRoutineAuditPresetMeta,
+} from '../../../i18n/domain-labels.js';
 
 export interface SubgroupRoutineStudioSectionProps {
   exercises: ReadonlyArray<FitnessExerciseDTO>;
@@ -58,14 +61,6 @@ function normalizeExerciseText(raw: string): string {
     .trim();
 }
 
-const SIGNAL_KIND_LABELS: Record<RoutineEvolutionSignalKind, string> = {
-  exercise_plateau: 'Estancamiento',
-  discomfort_conflict: 'Molestia',
-  session_too_long: 'Duración',
-  climbing_antagonist_gap: 'Escalada',
-  low_adherence_routine: 'Frecuencia',
-};
-
 export function SubgroupRoutineStudioSection({
   exercises,
 }: SubgroupRoutineStudioSectionProps) {
@@ -78,7 +73,7 @@ export function SubgroupRoutineStudioSection({
   const [activeTab, setActiveTab] = useState<'signals' | 'optimize' | 'gaps'>('signals');
   const [libraryFilterGroup, setLibraryFilterGroup] = useState<MuscleGroup | 'all'>('all');
   const [showFullLibrary, setShowFullLibrary] = useState(false);
-  const [selectedPreset, setSelectedPreset] = useState<RoutineAuditPreset>('balanced');
+  const [selectedPreset, setSelectedPreset] = useState<RoutineAuditPreset>('essential');
   const [hasPresetOverride, setHasPresetOverride] = useState(false);
 
   const settingsQ = useQuery({
@@ -479,7 +474,9 @@ export function SubgroupRoutineStudioSection({
                         )}
                         <button
                           type="button"
-                          title={t('studio.ignoreTitle', { label: sg.label })}
+                          title={t('studio.ignoreTitle', {
+                            label: getMuscleSubgroupLabel(sg.subgroup, locale),
+                          })}
                           disabled={saveIgnoredMut.isPending}
                           onClick={() => handleIgnoreSubgroup(sg.subgroup)}
                           className="ml-0.5 rounded hover:bg-zinc-950/40 p-0.5 text-current opacity-70 hover:opacity-100 cursor-pointer"
@@ -582,7 +579,7 @@ export function SubgroupRoutineStudioSection({
                         <div className="flex flex-wrap items-center gap-1.5">
                           <MuscleBadge muscleGroup={gap.parentGroup} />
                           <span className="text-xs font-semibold text-zinc-100">
-                            {gap.label}
+                            {getMuscleSubgroupLabel(gap.subgroup, locale)}
                           </span>
                           {gap.isClimbingAntagonist && (
                             <span className="text-[10px] px-1.5 py-0.2 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
@@ -590,7 +587,9 @@ export function SubgroupRoutineStudioSection({
                             </span>
                           )}
                         </div>
-                        <p className="text-[11px] text-zinc-500 mt-1">{gap.functionHint}</p>
+                        <p className="text-[11px] text-zinc-500 mt-1">
+                          {getMuscleSubgroupFunctionHint(gap.subgroup, locale)}
+                        </p>
                       </div>
                     </div>
 
@@ -606,7 +605,7 @@ export function SubgroupRoutineStudioSection({
                               <ExerciseSearchButton exerciseName={lib.name} />
                             </div>
                             <p className="text-[10px] text-zinc-500">
-                              {EQUIPMENT_LABELS[lib.equipment]} · {lib.defaultSets}×
+                              {getEquipmentLabel(lib.equipment, locale)} · {lib.defaultSets}×
                               {lib.defaultRepsMin}-{lib.defaultRepsMax}
                             </p>
                           </div>
@@ -680,7 +679,7 @@ export function SubgroupRoutineStudioSection({
                           muscleGroup={lib.muscleGroup}
                           subgroups={lib.primarySubgroups}
                           showSubgroups
-                          suffix={`· ${EQUIPMENT_LABELS[lib.equipment]}`}
+                          suffix={`· ${getEquipmentLabel(lib.equipment, locale)}`}
                         />
                       </div>
                       {exists ? (

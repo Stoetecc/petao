@@ -35,6 +35,8 @@ export type {
   SharedDraftTacticalBriefing as DraftTacticalBriefing,
 } from '../../shared/types.js';
 
+import type { AppLocale } from '../../shared/i18n.js';
+import { getLocale } from '../i18n/index.js';
 import type {
   ClimbingColorId,
   ExerciseLoadMode,
@@ -77,13 +79,17 @@ export function formatSetPerformance(params: {
   weightKg: number;
   loadLabel?: string | null;
   reps: number;
+  locale?: AppLocale;
 }): string {
-  const { loadMode, loadUnit, weightKg, loadLabel, reps } = params;
+  const { loadMode, loadUnit, weightKg, loadLabel, reps, locale = getLocale() } = params;
   const repsText = formatReps(reps);
   if (loadMode === 'bodyweight') {
     return `${repsText} reps`;
   }
   if (loadMode === 'assisted') {
+    if (locale === 'en') {
+      return weightKg > 0 ? `−${formatKg(weightKg)}kg assist × ${repsText}` : `Unassisted × ${repsText}`;
+    }
     return weightKg > 0 ? `−${formatKg(weightKg)}kg ayuda × ${repsText}` : `Sin ayuda × ${repsText}`;
   }
   if (loadMode === 'options') {

@@ -30,6 +30,8 @@ describe('Coach AI athlete identity prompts', () => {
     expect(prompt).toContain('Alex');
     expect(prompt).toContain('"Petao" es el nombre de la aplicación, NO el del usuario');
     expect(prompt).toContain('NO generes bloques JSON ni esquemas propios');
+    expect(prompt).toContain('Calorías del reloj');
+    expect(prompt).toContain('±15–25%');
     expect(prompt).not.toContain('Modo sin telemetría biométrica');
   });
 

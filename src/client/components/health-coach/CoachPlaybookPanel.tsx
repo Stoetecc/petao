@@ -24,97 +24,106 @@ import type {
 } from '../../../shared/types.js';
 import { apiFetch } from '../../lib/api.js';
 import { resolveDailyTagMeta, useDailyTagMap } from '../../lib/checkins.js';
+import { getConfidenceLabelText } from '../../i18n/domain-labels.js';
+import { useI18n } from '../../i18n/index.js';
 import { AnnotatedText, TermTooltip } from '../TermTooltip.js';
 import { useToast } from '../Toast.js';
 
-const RULE_METRIC_LABELS: Record<string, string> = {
-  steps: 'Pasos',
-  activeMinutes: 'Min activos',
-  activeCaloriesKcal: 'Kcal activas',
-  sleepMinutes: 'Sueño',
-  sleepDeepMinutes: 'Sueño profundo (min)',
-  sleepDeepPct: 'Sueño profundo %',
-  sleepDebt7dMinutes: 'Deuda sueño 7d',
-  bedtimeShifted: 'Hora acostarse',
-  restingHrBpm: 'FC reposo',
-  hrvMs: 'HRV',
-  readinessScore: 'Readiness',
-  acwr: 'ACWR',
-  trainingLoad: 'Carga entreno',
-  effectiveSets: 'Series efectivas',
-  climbingMinutes: 'Min escalada',
-  workoutStartHour: 'Hora entreno',
-  workoutAvgRir: 'RIR medio',
-  workoutPrCount: 'PRs sesión',
-  cardiacEfficiency: 'Eficiencia cardiaca',
-  intraSetRepDropPct: 'Caída reps intra-serie %',
-  intraSetRirDrop: 'Caída RIR intra-serie',
-  hasLoadWorkout: 'Entreno de carga',
-  hasPreWorkout: 'Pre-entreno',
-  hasAfternoonPreWorkout: 'Pre-entreno tarde',
-  hasClimbing: 'Escalada',
-  hasPullWorkout: 'Sesión tirón',
-  perceivedEnergy: 'Energía percibida',
-  perceivedStress: 'Estrés percibido',
-  maxDiscomfortSeverity: 'Molestia máxima',
-  preSleepListeningMin: 'Música pre-sueño (min)',
-  preSleepMusicBpm: 'BPM música pre-sueño',
-  preSleepMusicEnergy: 'Energía música pre-sueño',
-  preSleepMusicArousal: 'Activación música pre-sueño',
-  preSleepMusicLufs: 'Sonoridad LUFS pre-sueño',
-  preSleepCalmShare: 'Proporción calma pre-sueño',
-  preSleepSilenceBeforeMin: 'Silencio antes de dormir (min)',
-  workoutMusicBpm: 'BPM música entreno',
-  workoutMusicEnergy: 'Energía música entreno',
-};
+const KNOWN_RULE_METRICS = new Set<string>([
+  'steps',
+  'activeMinutes',
+  'activeCaloriesKcal',
+  'sleepMinutes',
+  'sleepDeepMinutes',
+  'sleepDeepPct',
+  'sleepDebt7dMinutes',
+  'bedtimeShifted',
+  'restingHrBpm',
+  'hrvMs',
+  'readinessScore',
+  'acwr',
+  'trainingLoad',
+  'effectiveSets',
+  'climbingMinutes',
+  'workoutStartHour',
+  'workoutAvgRir',
+  'workoutPrCount',
+  'cardiacEfficiency',
+  'intraSetRepDropPct',
+  'intraSetRirDrop',
+  'hasLoadWorkout',
+  'hasPreWorkout',
+  'hasAfternoonPreWorkout',
+  'hasClimbing',
+  'hasPullWorkout',
+  'perceivedEnergy',
+  'perceivedStress',
+  'maxDiscomfortSeverity',
+  'preSleepListeningMin',
+  'preSleepMusicBpm',
+  'preSleepMusicEnergy',
+  'preSleepMusicArousal',
+  'preSleepMusicLufs',
+  'preSleepCalmShare',
+  'preSleepSilenceBeforeMin',
+  'workoutMusicBpm',
+  'workoutMusicEnergy',
+]);
+
+type TranslateFn = ReturnType<typeof useI18n>['t'];
 
 function formatRuleMetricLabel(
   metric: CoachRuleMetric,
-  tagBySlug: ReadonlyMap<string, DailyTagDefinitionDTO>
+  tagBySlug: ReadonlyMap<string, DailyTagDefinitionDTO>,
+  t: TranslateFn
 ): string {
-  if (RULE_METRIC_LABELS[metric]) return RULE_METRIC_LABELS[metric]!;
+  if (KNOWN_RULE_METRICS.has(metric)) {
+    return t(`coach.playbook.metric.${metric}` as Parameters<TranslateFn>[0]);
+  }
   if (metric.startsWith('tag:')) {
     const slug = metric.slice(4);
     const { label } = resolveDailyTagMeta(slug, tagBySlug);
-    return `Etiqueta "${label}"`;
+    return t('coach.playbook.tagLabel', { label });
   }
   return metric;
 }
 
-function formatPredicateRef(pred: CoachRulePredicateDTO): string {
+function formatPredicateRef(pred: CoachRulePredicateDTO, t: TranslateFn): string {
   switch (pred.ref) {
     case 'value':
       return String(pred.value);
     case 'median':
-      return 'mediana';
+      return t('coach.playbook.median');
     case 'goal':
-      return 'objetivo';
+      return t('coach.playbook.goal');
     case 'median_plus':
-      return `mediana+${pred.value}`;
+      return `${t('coach.playbook.median')}+${pred.value}`;
     case 'median_minus':
-      return `mediana-${pred.value}`;
+      return `${t('coach.playbook.median')}-${pred.value}`;
     case 'goal_minus':
-      return `objetivo-${pred.value}`;
+      return `${t('coach.playbook.goal')}-${pred.value}`;
   }
 }
 
 function formatRulePredicate(
   rule: CoachHypothesisRuleDTO,
-  tagBySlug: ReadonlyMap<string, DailyTagDefinitionDTO>
+  tagBySlug: ReadonlyMap<string, DailyTagDefinitionDTO>,
+  t: TranslateFn
 ): string {
-  const condLabel = formatRuleMetricLabel(rule.condition.metric, tagBySlug);
+  const condLabel = formatRuleMetricLabel(rule.condition.metric, tagBySlug, t);
   const condOp = rule.condition.op === 'eq' ? '=' : rule.condition.op;
-  const condWin = rule.conditionWindowDays === 2 ? ' (en 48h)' : '';
+  const condWin = rule.conditionWindowDays === 2 ? ` ${t('coach.playbook.in48h')}` : '';
   const filterStr = rule.filter
-    ? ` [si ${formatRuleMetricLabel(rule.filter.metric, tagBySlug)} ${rule.filter.op === 'eq' ? '=' : rule.filter.op} ${formatPredicateRef(rule.filter)}]`
+    ? ` [${t('coach.playbook.ifPrefix')} ${formatRuleMetricLabel(rule.filter.metric, tagBySlug, t)} ${rule.filter.op === 'eq' ? '=' : rule.filter.op} ${formatPredicateRef(rule.filter, t)}]`
     : '';
-  const outLabel = formatRuleMetricLabel(rule.outcome.metric, tagBySlug);
-  const lag = rule.outcome.lagDays === 0 ? 'mismo día' : `+${rule.outcome.lagDays}d`;
+  const outLabel = formatRuleMetricLabel(rule.outcome.metric, tagBySlug, t);
+  const lag = rule.outcome.lagDays === 0 ? t('coach.playbook.sameDay') : `+${rule.outcome.lagDays}d`;
   const dir = rule.outcome.expectedDirection === 'up' ? '↑' : '↓';
-  return `${condLabel} ${condOp} ${formatPredicateRef(rule.condition)}${condWin}${filterStr} → ${outLabel} (${dir}, ${lag})`;
+  return `${condLabel} ${condOp} ${formatPredicateRef(rule.condition, t)}${condWin}${filterStr} → ${outLabel} (${dir}, ${lag})`;
 }
 
 export function CoachPlaybookPanel() {
+  const { t, locale } = useI18n();
   const toast = useToast();
   const qc = useQueryClient();
   const { tagBySlug } = useDailyTagMap();
@@ -143,11 +152,15 @@ export function CoachPlaybookPanel() {
       void qc.invalidateQueries({ queryKey: ['health-coach-playbook'] });
       void qc.invalidateQueries({ queryKey: ['health-coach-hypotheses'] });
       toast.success(
-        `Ciclo completado: ${res.evaluatedHypotheses} evaluadas · ${res.promotedToPlaybook} promovidas · ${res.driftedPlaybookCount} con cambio`
+        t('coach.playbook.cycleDone', {
+          evaluated: res.evaluatedHypotheses,
+          promoted: res.promotedToPlaybook,
+          drifted: res.driftedPlaybookCount,
+        })
       );
     },
     onError: (err) => {
-      toast.error(err instanceof Error ? err.message : 'Error ejecutando ciclo científico');
+      toast.error(err instanceof Error ? err.message : t('coach.playbook.cycleError'));
     },
   });
 
@@ -165,11 +178,14 @@ export function CoachPlaybookPanel() {
       void qc.invalidateQueries({ queryKey: ['health-coach-playbook'] });
       void qc.invalidateQueries({ queryKey: ['health-coach-hypotheses'] });
       toast.success(
-        `Descubrimiento completado: ${res.discoveredCount} nuevas · ${res.promotedToPlaybook} al Playbook`
+        t('coach.playbook.discoverDone', {
+          discovered: res.discoveredCount,
+          promoted: res.promotedToPlaybook,
+        })
       );
     },
     onError: (err) => {
-      toast.error(err instanceof Error ? err.message : 'Error descubriendo patrones');
+      toast.error(err instanceof Error ? err.message : t('coach.playbook.discoverError'));
     },
   });
 
@@ -183,7 +199,7 @@ export function CoachPlaybookPanel() {
       void qc.invalidateQueries({ queryKey: ['health-coach-playbook'] });
     },
     onError: (err) => {
-      toast.error(err instanceof Error ? err.message : 'No se pudo actualizar el estado del playbook');
+      toast.error(err instanceof Error ? err.message : t('coach.playbook.statusError'));
     },
   });
 
@@ -198,7 +214,7 @@ export function CoachPlaybookPanel() {
       void qc.invalidateQueries({ queryKey: ['health-coach-playbook'] });
     },
     onError: (err) => {
-      toast.error(err instanceof Error ? err.message : 'No se pudo actualizar la hipótesis');
+      toast.error(err instanceof Error ? err.message : t('coach.playbook.hypError'));
     },
   });
 
@@ -219,11 +235,12 @@ export function CoachPlaybookPanel() {
           <h3 className="text-sm font-semibold text-zinc-100 flex items-center gap-2">
             <BookOpen className="w-4 h-4 text-violet-400" />
             <span>
-              <TermTooltip termId="playbook">Playbook Fisiológico</TermTooltip> y Laboratorio
+              <TermTooltip termId="playbook">{t('coach.playbook.title')}</TermTooltip>{' '}
+              {t('coach.playbook.andLab')}
             </span>
           </h3>
           <p className="text-xs text-zinc-400">
-            Reglas personales confirmadas estadísticamente sobre tu histórico y vigilancia continua de deriva.
+            {t('coach.playbook.subtitle')}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -238,7 +255,7 @@ export function CoachPlaybookPanel() {
             ) : (
               <Sparkles className="w-3.5 h-3.5 text-violet-300" />
             )}
-            <span>Descubrir patrones</span>
+            <span>{t('coach.playbook.discover')}</span>
           </button>
           <button
             type="button"
@@ -251,7 +268,7 @@ export function CoachPlaybookPanel() {
             ) : (
               <RefreshCw className="w-3.5 h-3.5" />
             )}
-            <span>Reevaluar ahora</span>
+            <span>{t('coach.playbook.reevaluateNow')}</span>
           </button>
         </div>
       </div>
@@ -260,7 +277,7 @@ export function CoachPlaybookPanel() {
       <section className="rounded-2xl bg-zinc-900/70 border border-zinc-800/80 p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h4 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
-            Leyes confirmadas ({visiblePlaybook.length})
+            {t('coach.playbook.confirmedLaws', { count: visiblePlaybook.length })}
           </h4>
           {archivedCount > 0 && (
             <button
@@ -268,24 +285,24 @@ export function CoachPlaybookPanel() {
               onClick={() => setShowArchived((v) => !v)}
               className="text-[11px] text-zinc-400 hover:text-zinc-200 underline underline-offset-4 cursor-pointer"
             >
-              {showArchived ? 'Ver activas' : `Ver archivadas (${archivedCount})`}
+              {showArchived
+                ? t('coach.playbook.viewActive')
+                : t('coach.playbook.viewArchivedCount', { count: archivedCount })}
             </button>
           )}
         </div>
 
         {playbookQ.isLoading ? (
-          <p className="text-xs text-zinc-400">Cargando playbook...</p>
+          <p className="text-xs text-zinc-400">{t('coach.playbook.loadingPlaybook')}</p>
         ) : visiblePlaybook.length === 0 ? (
           <div className="rounded-xl bg-zinc-950/70 border border-zinc-800/80 p-5 text-center space-y-1">
             <BookOpen className="w-5 h-5 text-violet-400/70 mx-auto" />
             <p className="text-xs text-zinc-300">
-              {showArchived
-                ? 'No hay reglas archivadas en tu playbook.'
-                : 'Aún no hay leyes fisiológicas confirmadas.'}
+              {showArchived ? t('coach.playbook.emptyArchived') : t('coach.playbook.empty')}
             </p>
             {!showArchived && (
               <p className="text-[11px] text-zinc-500 max-w-md mx-auto">
-                Cuando tus hipótesis ejecutables alcancen suficiente muestra y tamaño de efecto, aparecerán aquí automáticamente.
+                {t('coach.playbook.emptyHint')}
               </p>
             )}
           </div>
@@ -311,46 +328,70 @@ export function CoachPlaybookPanel() {
                       {isActive && (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
                           <CheckCircle2 className="w-2.5 h-2.5" />
-                          Activa
+                          {t('coach.playbook.active')}
                         </span>
                       )}
                       {isObserving && (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-sky-500/15 text-sky-300 border border-sky-500/30">
                           <FlaskConical className="w-2.5 h-2.5" />
-                          En observación
+                          {t('coach.playbook.observing')}
                         </span>
                       )}
                       {isDrifted && (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-amber-500/15 text-amber-300 border border-amber-500/30">
                           <AlertTriangle className="w-2.5 h-2.5" />
-                          Cambio detectado
+                          {t('coach.playbook.drift')}
                         </span>
                       )}
                       <span className="text-[10px] px-2 py-0.5 rounded-full bg-zinc-900 border border-zinc-800 text-zinc-300 capitalize">
                         {entry.domain}
                       </span>
                       <span className="text-[10px] px-2 py-0.5 rounded-full bg-violet-500/10 border border-violet-500/25 text-violet-200">
-                        Confianza {entry.confidence}
+                        {t('coach.evidence.confidence', {
+                          level: getConfidenceLabelText(entry.confidence, locale),
+                        })}
                       </span>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() =>
-                        playbookStatusMut.mutate({
-                          id: entry.id,
-                          status: entry.status === 'archived' ? 'active' : 'archived',
-                        })
-                      }
-                      className="p-1 rounded-lg border border-zinc-800 bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-200 cursor-pointer"
-                      title={entry.status === 'archived' ? 'Reactivar regla' : 'Archivar regla'}
-                    >
-                      {entry.status === 'archived' ? (
-                        <RotateCcw className="w-3.5 h-3.5" />
-                      ) : (
-                        <Archive className="w-3.5 h-3.5" />
+                    <div className="flex items-center gap-1.5">
+                      {(isObserving || isDrifted) && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            playbookStatusMut.mutate({
+                              id: entry.id,
+                              status: 'active',
+                            })
+                          }
+                          title={t('coach.playbook.activateRuleTitle')}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-emerald-500/35 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 text-[11px] font-medium cursor-pointer"
+                        >
+                          <CheckCircle2 className="w-3 h-3" />
+                          <span>{t('coach.playbook.activateBtn')}</span>
+                        </button>
                       )}
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          playbookStatusMut.mutate({
+                            id: entry.id,
+                            status: entry.status === 'archived' ? 'active' : 'archived',
+                          })
+                        }
+                        className="p-1 rounded-lg border border-zinc-800 bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-200 cursor-pointer"
+                        title={
+                          entry.status === 'archived'
+                            ? t('coach.playbook.restoreRuleTitle')
+                            : t('coach.playbook.archiveRuleTitle')
+                        }
+                      >
+                        {entry.status === 'archived' ? (
+                          <RotateCcw className="w-3.5 h-3.5" />
+                        ) : (
+                          <Archive className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                    </div>
                   </div>
 
                   <div className="space-y-1">
@@ -399,15 +440,17 @@ export function CoachPlaybookPanel() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h4 className="text-xs font-semibold uppercase tracking-wider text-zinc-300 flex items-center gap-1.5">
             <FlaskConical className="w-3.5 h-3.5 text-violet-400" />
-            <span>Laboratorio de Hipótesis ({hypotheses.length} · {openCount} abiertas)</span>
+            <span>
+              {t('coach.playbook.labTitle', { total: hypotheses.length, open: openCount })}
+            </span>
           </h4>
         </div>
 
         {hypothesesQ.isLoading ? (
-          <p className="text-xs text-zinc-400">Cargando hipótesis...</p>
+          <p className="text-xs text-zinc-400">{t('coach.playbook.loadingHypotheses')}</p>
         ) : hypotheses.length === 0 ? (
           <p className="text-xs text-zinc-500">
-            No hay hipótesis registradas todavía. El Agente Investigador propondrá reglas verificables cuando detecte patrones candidatos.
+            {t('coach.playbook.emptyHypotheses')}
           </p>
         ) : (
           <div className="space-y-2.5">
@@ -435,10 +478,12 @@ export function CoachPlaybookPanel() {
                     <div className="space-y-1 flex-1 min-w-[220px]">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className={`text-[10px] px-2 py-0.5 rounded-full border capitalize ${statusBadge}`}>
-                          {h.status}
+                          {t(`coach.playbook.hypStatus.${h.status}` as Parameters<TranslateFn>[0])}
                         </span>
                         <span className="text-[10px] px-2 py-0.5 rounded-full bg-zinc-900 border border-zinc-800 text-zinc-400">
-                          {h.source === 'scientist' ? 'Motor estadístico' : 'Coach IA'}
+                          {h.source === 'scientist'
+                            ? t('coach.playbook.sourceScientist')
+                            : t('coach.playbook.sourceCoach')}
                         </span>
                         {h.domain && (
                           <span className="text-[10px] px-2 py-0.5 rounded-full bg-zinc-900 border border-zinc-800 text-zinc-400">
@@ -465,7 +510,7 @@ export function CoachPlaybookPanel() {
                       )}
                       {h.rule && (
                         <p className="text-[11px] font-mono text-violet-300/90">
-                          {formatRulePredicate(h.rule, tagBySlug)}
+                          {formatRulePredicate(h.rule, tagBySlug, t)}
                         </p>
                       )}
                       {h.evidence && (
@@ -484,7 +529,7 @@ export function CoachPlaybookPanel() {
                             className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 text-[11px] cursor-pointer"
                           >
                             <CheckCircle2 className="w-3 h-3" />
-                            <span>Confirmar</span>
+                            <span>{t('coach.playbook.confirm')}</span>
                           </button>
                           <button
                             type="button"
@@ -492,7 +537,7 @@ export function CoachPlaybookPanel() {
                             className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 text-[11px] cursor-pointer"
                           >
                             <XCircle className="w-3 h-3" />
-                            <span>Descartar</span>
+                            <span>{t('coach.playbook.discard')}</span>
                           </button>
                         </>
                       ) : (
@@ -502,7 +547,7 @@ export function CoachPlaybookPanel() {
                           className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-zinc-700 bg-zinc-900 hover:bg-zinc-800 text-zinc-300 text-[11px] cursor-pointer"
                         >
                           <RotateCcw className="w-3 h-3" />
-                          <span>Reabrir</span>
+                          <span>{t('coach.playbook.reopen')}</span>
                         </button>
                       )}
                     </div>
@@ -512,7 +557,12 @@ export function CoachPlaybookPanel() {
                     <div className="space-y-1 pt-1">
                       <div className="flex items-center justify-between text-[10px] text-zinc-500 tabular-nums">
                         <span>
-                          Muestra grupo mínimo: {minGroupCount} / {minTarget} (nA={ev.nA}, nB={ev.nB})
+                          {t('coach.playbook.minSample', {
+                            min: minGroupCount,
+                            target: minTarget,
+                            nA: ev.nA,
+                            nB: ev.nB,
+                          })}
                         </span>
                         <span>{progressPct}%</span>
                       </div>

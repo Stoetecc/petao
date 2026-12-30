@@ -29,8 +29,9 @@ import {
 import {
   EQUIPMENT_LABELS,
   formatSuggestedTargetSummary,
+  getEquipmentLabel,
+  getSuggestedActionMeta,
   makeUid,
-  SUGGESTED_ACTION_META,
 } from '../../../lib/fitness-constants.js';
 import { formatDateIso } from '../../../lib/format.js';
 import { useI18n } from '../../../i18n/index.js';
@@ -146,7 +147,7 @@ export const StrengthExerciseBlockCard = memo(function StrengthExerciseBlockCard
   const showSuggestedTarget = shouldDisplayBlockSuggestedTarget(block);
   const suggestedMeta =
     showSuggestedTarget && block.suggestedTarget
-      ? SUGGESTED_ACTION_META[block.suggestedTarget.progressionAction]
+      ? getSuggestedActionMeta(block.suggestedTarget.progressionAction, locale)
       : null;
   const fallbackName = locale === 'en' ? 'exercise' : 'ejercicio';
 
@@ -170,7 +171,7 @@ export const StrengthExerciseBlockCard = memo(function StrengthExerciseBlockCard
                 muscleGroup={ex.muscleGroup}
                 subgroups={ex.primarySubgroups}
                 showSubgroups={ex.primarySubgroups.length > 0}
-                suffix={ex.equipment ? `· ${EQUIPMENT_LABELS[ex.equipment]}` : null}
+                suffix={ex.equipment ? `· ${getEquipmentLabel(ex.equipment, locale)}` : null}
               />
             )}
             {block.targetHint && (
@@ -188,6 +189,7 @@ export const StrengthExerciseBlockCard = memo(function StrengthExerciseBlockCard
                     target: block.suggestedTarget,
                     loadMode,
                     loadUnit,
+                    locale,
                   })}{' '}
                   ({suggestedMeta.label})
                 </span>
@@ -214,7 +216,7 @@ export const StrengthExerciseBlockCard = memo(function StrengthExerciseBlockCard
               <option value="">{t('workout.strength.pickEquipment')}</option>
               {(Object.keys(EQUIPMENT_LABELS) as ExerciseEquipment[]).map((eqKey) => (
                 <option key={eqKey} value={eqKey}>
-                  {EQUIPMENT_LABELS[eqKey]}
+                  {getEquipmentLabel(eqKey, locale)}
                 </option>
               ))}
             </select>
@@ -235,6 +237,7 @@ export const StrengthExerciseBlockCard = memo(function StrengthExerciseBlockCard
                     value={exNoteDraft}
                     onChange={(e) => setExNoteDraft(e.target.value)}
                     placeholder={t('workout.strength.exerciseNotePlaceholder')}
+                    aria-label={t('workout.strength.exerciseNoteAria')}
                     maxLength={500}
                     className="flex-1 min-w-0 h-9 rounded-lg bg-zinc-900 border border-emerald-500/40 px-2.5 text-base sm:text-xs text-zinc-100 focus-visible:ring-2 focus-visible:ring-emerald-400"
                   />
@@ -302,16 +305,16 @@ export const StrengthExerciseBlockCard = memo(function StrengthExerciseBlockCard
                       setExNoteDraft('');
                       setEditingExNote(true);
                     }}
-                    className="inline-flex items-center gap-1 text-[10px] text-zinc-400 hover:text-emerald-300 cursor-pointer"
+                    className="min-h-9 px-2.5 py-1.5 rounded-lg inline-flex items-center gap-1.5 text-[11px] text-zinc-400 hover:text-emerald-300 hover:bg-zinc-900/80 cursor-pointer"
                   >
-                    <Edit3 className="w-2.5 h-2.5" />
+                    <Edit3 className="w-3 h-3" />
                     <span>{t('workout.strength.addExerciseNoteBtn')}</span>
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={() => setShowBlockNote((v) => !v)}
-                  className="inline-flex items-center gap-1 text-[10px] text-zinc-400 hover:text-sky-300 cursor-pointer"
+                  className="min-h-9 px-2.5 py-1.5 rounded-lg inline-flex items-center gap-1.5 text-[11px] text-zinc-400 hover:text-sky-300 hover:bg-zinc-900/80 cursor-pointer"
                 >
                   <MessageSquare className="w-2.5 h-2.5" />
                   <span>
@@ -348,6 +351,7 @@ export const StrengthExerciseBlockCard = memo(function StrengthExerciseBlockCard
                     weightKg: ps.weightKg,
                     loadLabel: ps.loadLabel,
                     reps: ps.reps,
+                    locale,
                   })
                 )
                 .join(' · ')}

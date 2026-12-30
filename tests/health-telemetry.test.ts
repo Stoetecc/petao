@@ -340,4 +340,39 @@ describe('Health Telemetry Lab (/api/fitness/health-telemetry)', () => {
       ctx.dbCtx.sqlite.close();
     }
   });
+
+  it('calibrates activeKcalLevel heatmap tiers using personal percentiles when >=14 closed days exist', async () => {
+    const ctx = createTestContext();
+    try {
+      const cookie = await loginCookie(ctx);
+      const headers = { Cookie: cookie };
+      const todayIso = getTodayIsoMadrid(new Date(), ctx.config.timeZone);
+
+      // Athlete with lower absolute watch active kcal (100..260 kcal), all below legacy 450/700 cutoffs
+      for (let offset = 16; offset >= 1; offset -= 1) {
+        const kcal = 100 + (16 - offset) * 10; // 100, 110, ..., 250
+        ctx.googleHealth.upsertDailyLog(
+          {
+            dateIso: shiftDateIso(todayIso, -offset),
+            activeCaloriesKcal: kcal,
+          },
+          'google_health'
+        );
+      }
+
+      const res = await ctx.app.request('/api/fitness/health-telemetry?days=30', { headers });
+      expect(res.status).toBe(200);
+      const tel = (await res.json()) as HealthTelemetryDTO;
+
+      const lowDay = tel.heatmapDays.find((d) => d.dateIso === shiftDateIso(todayIso, -16))!;
+      const midDay = tel.heatmapDays.find((d) => d.dateIso === shiftDateIso(todayIso, -8))!;
+      const highDay = tel.heatmapDays.find((d) => d.dateIso === shiftDateIso(todayIso, -1))!;
+
+      expect(lowDay.activeKcalLevel).toBe(1);
+      expect(midDay.activeKcalLevel).toBe(3);
+      expect(highDay.activeKcalLevel).toBe(4);
+    } finally {
+      ctx.dbCtx.sqlite.close();
+    }
+  });
 });

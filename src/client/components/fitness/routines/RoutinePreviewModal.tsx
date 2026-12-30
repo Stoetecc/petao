@@ -4,16 +4,10 @@ import type {
   CoachExerciseTargetDTO,
   FitnessRoutineDTO,
 } from '../../../../shared/types.js';
-import { SECTION_PATHS } from '../../../lib/fitness-constants.js';
+import { getSuggestedActionMeta, SECTION_PATHS } from '../../../lib/fitness-constants.js';
 import { ModalDialog } from '../../ModalDialog.js';
 import { MuscleBadge } from '../MuscleBadge.js';
-
-const TARGET_ACTION_BADGE: Record<string, { label: string; cls: string }> = {
-  push: { label: 'Subir', cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' },
-  hold: { label: 'Consolidar', cls: 'bg-sky-500/15 text-sky-300 border-sky-500/30' },
-  deload: { label: 'Descarga', cls: 'bg-rose-500/15 text-rose-300 border-rose-500/30' },
-  new: { label: 'Nuevo', cls: 'bg-zinc-800 text-zinc-300 border-zinc-700' },
-};
+import { useI18n } from '../../../i18n/index.js';
 
 export interface RoutinePreviewModalProps {
   routine: FitnessRoutineDTO | null;
@@ -30,6 +24,7 @@ export function RoutinePreviewModal({
   exerciseTargets,
   onStartRoutine,
 }: RoutinePreviewModalProps) {
+  const { t, locale } = useI18n();
   if (!routine) return null;
 
   const sortedItems = [...routine.items].sort((a, b) => a.sortOrder - b.sortOrder);
@@ -64,8 +59,16 @@ export function RoutinePreviewModal({
             <span className="truncate">{routine.name}</span>
           </h2>
           <p className="text-[11px] text-zinc-400">
-            {sortedItems.length} {sortedItems.length === 1 ? 'ejercicio' : 'ejercicios'} ·{' '}
-            {totalSets} {totalSets === 1 ? 'serie' : 'series'} objetivo
+            {t('routinePreview.summary', {
+              exercises: sortedItems.length,
+              exerciseUnit:
+                sortedItems.length === 1
+                  ? t('routinePreview.exerciseOne')
+                  : t('routinePreview.exerciseMany'),
+              sets: totalSets,
+              setUnit:
+                totalSets === 1 ? t('routinePreview.setOne') : t('routinePreview.setMany'),
+            })}
           </p>
           {routine.description && (
             <p className="text-xs text-zinc-300/90 leading-relaxed pt-0.5">{routine.description}</p>
@@ -74,7 +77,7 @@ export function RoutinePreviewModal({
         <button
           type="button"
           onClick={onClose}
-          aria-label="Cerrar vista previa de rutina"
+          aria-label={t('routinePreview.closeAria')}
           className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/80 cursor-pointer shrink-0"
         >
           <X className="w-4 h-4" />
@@ -85,7 +88,7 @@ export function RoutinePreviewModal({
       <div className="flex-1 overflow-y-auto px-4 sm:px-5 py-3 space-y-2">
         {sortedItems.length === 0 ? (
           <p className="text-xs text-zinc-400 py-6 text-center">
-            Esta rutina todavía no tiene ejercicios configurados.
+            {t('routinePreview.empty')}
           </p>
         ) : (
           <ol className="space-y-2">
@@ -96,7 +99,7 @@ export function RoutinePreviewModal({
                   : `${item.targetRepsMin}`;
               const target = targetByExerciseId.get(item.exerciseId);
               const badge = target
-                ? TARGET_ACTION_BADGE[target.progressionAction] ?? TARGET_ACTION_BADGE.hold!
+                ? getSuggestedActionMeta(target.progressionAction, locale)
                 : null;
 
               return (
@@ -126,8 +129,11 @@ export function RoutinePreviewModal({
                     <div className="flex flex-wrap items-center justify-between gap-1.5 pl-7 pt-0.5 text-[11px]">
                       <span className="text-zinc-500 tabular-nums">
                         {target.lastWeightKg != null && target.lastReps != null
-                          ? `Última: ${target.lastWeightKg}kg × ${target.lastReps}`
-                          : 'Sin referencia previa'}
+                          ? t('routinePreview.lastMark', {
+                              weight: target.lastWeightKg,
+                              reps: target.lastReps,
+                            })
+                          : t('routinePreview.noPrevRef')}
                       </span>
                       <span
                         className={`inline-flex items-center gap-1 font-semibold px-2 py-0.5 rounded-full border tabular-nums ${badge.cls}`}
@@ -160,7 +166,7 @@ export function RoutinePreviewModal({
           className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-400 hover:text-zinc-200 transition-colors"
         >
           <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
-          <span>Editar en Planificación</span>
+          <span>{t('routinePreview.editInPlanning')}</span>
         </Link>
 
         {onStartRoutine && (
@@ -173,7 +179,7 @@ export function RoutinePreviewModal({
             className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-200 text-xs font-semibold cursor-pointer whitespace-nowrap"
           >
             <Play className="w-3.5 h-3.5 fill-current shrink-0" />
-            <span>Empezar rutina</span>
+            <span>{t('routinePreview.startBtn')}</span>
           </button>
         )}
       </div>

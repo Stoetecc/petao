@@ -21,65 +21,50 @@ export type AutonomicQuadrantId =
 
 export interface AutonomicQuadrantMeta {
   id: AutonomicQuadrantId;
-  label: string;
-  shortAxis: string;
   hex: string;
   areaFill: string;
   badgeClass: string;
   barClass: string;
   dotClass: string;
   cornerLabelPos: 'insideTopLeft' | 'insideTopRight' | 'insideBottomLeft' | 'insideBottomRight';
-  hint: string;
 }
 
 export const AUTONOMIC_QUADRANTS: readonly AutonomicQuadrantMeta[] = [
   {
     id: 'supercompensation',
-    label: 'Supercompensación',
-    shortAxis: '+z VFC / −z FCr',
     hex: '#10b981',
     areaFill: '#10b981',
     badgeClass: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
     barClass: 'bg-emerald-500',
     dotClass: 'bg-emerald-400',
     cornerLabelPos: 'insideTopLeft',
-    hint: 'Buena ventana para asimilar carga exigente.',
   },
   {
     id: 'coactivation',
-    label: 'Co-activación',
-    shortAxis: '+z VFC / +z FCr',
     hex: '#38bdf8',
     areaFill: '#38bdf8',
     badgeClass: 'bg-sky-500/15 text-sky-300 border-sky-500/30',
     barClass: 'bg-sky-400',
     dotClass: 'bg-sky-400',
     cornerLabelPos: 'insideTopRight',
-    hint: 'Sistema activado con tono vagal alto.',
   },
   {
     id: 'low_activation',
-    label: 'Baja activación',
-    shortAxis: '−z VFC / −z FCr',
     hex: '#a1a1aa',
     areaFill: '#71717a',
     badgeClass: 'bg-zinc-800/90 text-zinc-300 border-zinc-700',
     barClass: 'bg-zinc-400',
     dotClass: 'bg-zinc-400',
     cornerLabelPos: 'insideBottomLeft',
-    hint: 'Activación contenida; observa energía y sueño.',
   },
   {
     id: 'sympathetic_fatigue',
-    label: 'Fatiga simpática',
-    shortAxis: '−z VFC / +z FCr',
     hex: '#f43f5e',
     areaFill: '#f43f5e',
     badgeClass: 'bg-rose-500/15 text-rose-300 border-rose-500/30',
     barClass: 'bg-rose-500',
     dotClass: 'bg-rose-400',
     cornerLabelPos: 'insideBottomRight',
-    hint: 'Señal de carga simpática; vigila descanso y volumen.',
   },
 ] as const;
 

@@ -344,8 +344,9 @@ export function HealthWearablesSettingsSection({
 
           <form onSubmit={handleSaveGoogleHealth} className="space-y-3">
             <div>
-              <label className="block text-xs text-zinc-400 mb-1">OAuth Client ID</label>
+              <label htmlFor="gh-client-id" className="block text-xs text-zinc-400 mb-1">OAuth Client ID</label>
               <input
+                id="gh-client-id"
                 type="text"
                 value={ghClientId}
                 onChange={(e) => {
@@ -358,13 +359,14 @@ export function HealthWearablesSettingsSection({
             </div>
 
             <div>
-              <label className="block text-xs text-zinc-400 mb-1">
+              <label htmlFor="gh-client-secret" className="block text-xs text-zinc-400 mb-1">
                 OAuth Client Secret{' '}
                 {settings?.googleHealthClientSecretConfigured
                   ? t('settings.ghSecretSaved', { masked: settings.googleHealthClientSecretMasked })
                   : ''}
               </label>
               <input
+                id="gh-client-secret"
                 type="password"
                 value={ghClientSecret}
                 onChange={(e) => setGhClientSecret(e.target.value)}
@@ -378,8 +380,9 @@ export function HealthWearablesSettingsSection({
             </div>
 
             <div>
-              <label className="block text-xs text-zinc-400 mb-1">{t('settings.ghRedirectUri')}</label>
+              <label htmlFor="gh-redirect-uri" className="block text-xs text-zinc-400 mb-1">{t('settings.ghRedirectUri')}</label>
               <input
+                id="gh-redirect-uri"
                 type="url"
                 value={ghRedirectUri}
                 onChange={(e) => {
@@ -482,6 +485,7 @@ export function HealthWearablesSettingsSection({
                 value={ghCodeOrUrl}
                 onChange={(e) => setGhCodeOrUrl(e.target.value)}
                 placeholder={t('settings.ghCodePlaceholder')}
+                aria-label={t('settings.ghCodePlaceholder')}
                 className="flex-1 min-w-[200px] px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-xs text-zinc-200"
               />
               <button

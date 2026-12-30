@@ -1,6 +1,6 @@
 {
   "name": "petao",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "private": true,
   "license": "MIT",
   "description": "Petao - Entrenamiento, salud biométrica y análisis fisiológico autoalojado",
@@ -13,7 +13,9 @@
     "start": "node dist/server/server/index.js",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:e2e": "playwright test",
     "coach:bench": "tsx scripts/coach-bench.ts",
+    "sim:time-machine": "tsx scripts/time-machine.ts",
     "i18n:export": "tsx scripts/i18n-csv.ts export",
     "i18n:import": "tsx scripts/i18n-csv.ts import"
   },
@@ -36,6 +38,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/vite": "^4.1.7",
     "@testing-library/react": "^16.3.3",
     "@types/better-sqlite3": "^7.6.13",

@@ -418,35 +418,62 @@ function mergeSets(
 function mergeBlocks(
   serverBlocks: ReadonlyArray<SharedDraftExerciseBlock>,
   incomingBlocks: ReadonlyArray<SharedDraftExerciseBlock>,
-  deletedSet: ReadonlySet<string>
+  deletedSet: ReadonlySet<string>,
+  incomingStructureNewer = true
 ): SharedDraftExerciseBlock[] {
-  const usedServerIndices = new Set<number>();
+  const isDeletedBlock = (b: SharedDraftExerciseBlock): boolean =>
+    typeof b.uid === 'string' && b.uid.length > 0 && deletedSet.has(b.uid);
+
+  const primaryBlocks = (incomingStructureNewer ? incomingBlocks : serverBlocks).filter(
+    (b) => !isDeletedBlock(b)
+  );
+  const secondaryBlocks = (incomingStructureNewer ? serverBlocks : incomingBlocks).filter(
+    (b) => !isDeletedBlock(b)
+  );
+  const usedSecondaryIndices = new Set<number>();
   const merged: SharedDraftExerciseBlock[] = [];
 
-  const findServerMatch = (inc: SharedDraftExerciseBlock, idx: number): number => {
+  const findSecondaryMatch = (prim: SharedDraftExerciseBlock, idx: number): number => {
+    if (prim.uid) {
+      const exactIdx = secondaryBlocks.findIndex(
+        (b, si) => !usedSecondaryIndices.has(si) && b.uid === prim.uid
+      );
+      if (exactIdx !== -1) return exactIdx;
+      return secondaryBlocks.findIndex(
+        (b, si) =>
+          !usedSecondaryIndices.has(si) && b.uid == null && b.exerciseId === prim.exerciseId
+      );
+    }
     if (
-      idx < serverBlocks.length &&
-      !usedServerIndices.has(idx) &&
-      serverBlocks[idx]!.exerciseId === inc.exerciseId
+      idx < secondaryBlocks.length &&
+      !usedSecondaryIndices.has(idx) &&
+      secondaryBlocks[idx]!.uid == null &&
+      secondaryBlocks[idx]!.exerciseId === prim.exerciseId
     ) {
       return idx;
     }
-    return serverBlocks.findIndex(
-      (b, si) => !usedServerIndices.has(si) && b.exerciseId === inc.exerciseId
+    const legacyMatch = secondaryBlocks.findIndex(
+      (b, si) => !usedSecondaryIndices.has(si) && b.uid == null && b.exerciseId === prim.exerciseId
+    );
+    if (legacyMatch !== -1) return legacyMatch;
+    return secondaryBlocks.findIndex(
+      (b, si) => !usedSecondaryIndices.has(si) && b.exerciseId === prim.exerciseId
     );
   };
 
-  incomingBlocks.forEach((inc, idx) => {
-    const matchIdx = findServerMatch(inc, idx);
+  primaryBlocks.forEach((prim, idx) => {
+    const matchIdx = findSecondaryMatch(prim, idx);
     if (matchIdx === -1) {
       merged.push({
-        ...inc,
-        sets: inc.sets.filter((s) => !deletedSet.has(s.uid)),
+        ...prim,
+        sets: prim.sets.filter((s) => !deletedSet.has(s.uid)),
       });
       return;
     }
-    usedServerIndices.add(matchIdx);
-    const srv = serverBlocks[matchIdx]!;
+    usedSecondaryIndices.add(matchIdx);
+    const sec = secondaryBlocks[matchIdx]!;
+    const srv = incomingStructureNewer ? sec : prim;
+    const inc = incomingStructureNewer ? prim : sec;
     const incTs = inc.updatedAtMs ?? 0;
     const srvTs = srv.updatedAtMs ?? 0;
     const winner = srvTs > incTs ? srv : inc;
@@ -454,6 +481,7 @@ function mergeBlocks(
 
     merged.push({
       ...winner,
+      uid: winner.uid ?? loser.uid,
       routineItemNotes: winner.routineItemNotes ?? loser.routineItemNotes ?? null,
       blockNote: winner.blockNote !== undefined ? winner.blockNote : loser.blockNote,
       suggestedTarget: winner.suggestedTarget ?? loser.suggestedTarget ?? null,
@@ -461,13 +489,14 @@ function mergeBlocks(
     });
   });
 
-  serverBlocks.forEach((srv, idx) => {
-    if (usedServerIndices.has(idx)) return;
-    const filteredSets = srv.sets.filter((s) => !deletedSet.has(s.uid));
+  secondaryBlocks.forEach((sec, idx) => {
+    if (usedSecondaryIndices.has(idx)) return;
+    if (isDeletedBlock(sec)) return;
+    const filteredSets = sec.sets.filter((s) => !deletedSet.has(s.uid));
     // No resucitar bloques vacíos si el otro lado los eliminó explícitamente
     if (filteredSets.length === 0) return;
     merged.push({
-      ...srv,
+      ...sec,
       sets: filteredSets,
     });
   });
@@ -542,7 +571,12 @@ export function mergeLiveWorkoutDrafts(
 
   const incMetaTs = incomingDraft.metaUpdatedAtMs ?? 0;
   const srvMetaTs = serverDraft.metaUpdatedAtMs ?? 0;
-  const metaWinner = srvMetaTs > incMetaTs ? serverDraft : incomingDraft;
+  const incomingMetaNewer = incMetaTs >= srvMetaTs;
+  const metaWinner = incomingMetaNewer ? incomingDraft : serverDraft;
+
+  const incStructTs = incomingDraft.structureUpdatedAtMs ?? incomingDraft.metaUpdatedAtMs ?? 0;
+  const srvStructTs = serverDraft.structureUpdatedAtMs ?? serverDraft.metaUpdatedAtMs ?? 0;
+  const incomingStructureNewer = incStructTs >= srvStructTs;
 
   const validStartedAt = [serverDraft.startedAt, incomingDraft.startedAt].filter(
     (v) => typeof v === 'number' && Number.isFinite(v) && v > 0
@@ -566,7 +600,12 @@ export function mergeLiveWorkoutDrafts(
         : incomingDraft.restAlertSec !== undefined
           ? incomingDraft.restAlertSec
           : serverDraft.restAlertSec,
-    blocks: mergeBlocks(serverDraft.blocks ?? [], incomingDraft.blocks ?? [], effectiveDeletedSet),
+    blocks: mergeBlocks(
+      serverDraft.blocks ?? [],
+      incomingDraft.blocks ?? [],
+      effectiveDeletedSet,
+      incomingStructureNewer
+    ),
     climbingRoutes: mergeClimbingRoutes(
       serverDraft.climbingRoutes ?? [],
       incomingDraft.climbingRoutes ?? [],
@@ -574,5 +613,6 @@ export function mergeLiveWorkoutDrafts(
     ),
     deletedItemUids: boundedDeleted.length > 0 ? boundedDeleted : undefined,
     metaUpdatedAtMs: Math.max(incMetaTs, srvMetaTs) || undefined,
+    structureUpdatedAtMs: Math.max(incStructTs, srvStructTs) || undefined,
   };
 }

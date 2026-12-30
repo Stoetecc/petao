@@ -16,12 +16,12 @@ import { formatDateIso } from '../../lib/format.js';
 import { TermTooltip } from '../TermTooltip.js';
 import { t, useI18n } from '../../i18n/index.js';
 
-const WINDOW_LABELS: Array<{ key: BodyTelemetryWindow; label: string; days: number | null }> = [
-  { key: '30d', label: '30d', days: 30 },
-  { key: '90d', label: '90d', days: 90 },
-  { key: '180d', label: '180d', days: 180 },
-  { key: '365d', label: '365d', days: 365 },
-  { key: 'all', label: 'Todo', days: null },
+const WINDOW_LABELS: Array<{ key: BodyTelemetryWindow; days: number | null }> = [
+  { key: '30d', days: 30 },
+  { key: '90d', days: 90 },
+  { key: '180d', days: 180 },
+  { key: '365d', days: 365 },
+  { key: 'all', days: null },
 ];
 
 type ChartMode = 'ema_hydration' | 'tissue_comp';
@@ -109,7 +109,7 @@ export function BodyWeightAndPartitionPanel({
                     : 'text-zinc-400 hover:text-zinc-200 border border-transparent'
                 }`}
               >
-                {opt.key === 'all' ? t('body.windowAll') : opt.label}
+                {opt.key === 'all' ? t('body.windowAll') : opt.key}
               </button>
             ))}
           </div>
@@ -191,7 +191,38 @@ export function BodyWeightAndPartitionPanel({
                 ? t('body.weight.weightDelta', { w: part.deltaWeightKg > 0 ? `+${part.deltaWeightKg}` : part.deltaWeightKg })
                 : t('body.weight.notEnough')}
           </div>
-          <div className="text-[10px] text-zinc-500 line-clamp-2">{part.summary}</div>
+          <div className="text-[10px] text-zinc-500 line-clamp-2">
+            {(() => {
+              if (
+                part.phase === 'insufficient_data' ||
+                part.deltaWeightKg === null ||
+                part.deltaLeanMassKg === null ||
+                part.deltaFatMassKg === null
+              ) {
+                return null;
+              }
+              const fmt = (n: number) => (n > 0 ? `+${n}` : `${n}`);
+              if (part.phase === 'muscle_preserving_cut') {
+                const fatPct = Math.max(
+                  0,
+                  Math.min(100, Math.round((-part.deltaFatMassKg / Math.abs(part.deltaWeightKg)) * 100))
+                );
+                return t('body.weight.summary.muscle_preserving_cut', {
+                  w: fmt(part.deltaWeightKg),
+                  days: part.spanDays,
+                  pct: fatPct,
+                  fat: fmt(part.deltaFatMassKg),
+                });
+              }
+              return t(`body.weight.summary.${part.phase}` as Parameters<typeof t>[0], {
+                w: fmt(part.deltaWeightKg),
+                days: part.spanDays,
+                pct: part.leanSharePct ?? 0,
+                lean: fmt(part.deltaLeanMassKg),
+                fat: fmt(part.deltaFatMassKg),
+              });
+            })()}
+          </div>
         </div>
       </div>
 

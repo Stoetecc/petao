@@ -2,7 +2,6 @@ import crypto from 'node:crypto';
 import type Database from 'better-sqlite3';
 import type { DrizzleDb } from '../../db/index.js';
 import type { AppLocale } from '../../../shared/i18n.js';
-import { normalizeDiscomfortMap } from '../../../shared/checkins.js';
 import { isSafeHttpBaseUrl } from '../../../shared/schemas.js';
 import type {
   CoachAnalyticsResponseDTO,
@@ -28,13 +27,9 @@ import type {
   CoachStreamEventDTO,
   CoachTrendWindow,
   DailyMusicFeatures,
-  DiscomfortSeverity,
-  DiscomfortZoneId,
 } from '../../../shared/types.js';
 import { DEFAULT_TIME_ZONE, getTodayIsoMadrid, nowUnix, shiftDateIso } from '../../utils/time.js';
-import { classifyWorkoutActivity } from '../fitness.js';
 import { listExercises } from '../fitness/exercises.js';
-import { computeSubgroupAndRoutineAudit } from '../fitness/routine-optimizer.js';
 import { listRoutines } from '../fitness/routines.js';
 import type { NtfyService } from '../ntfy.js';
 import type { SettingsService } from '../settings.js';
@@ -46,7 +41,6 @@ import {
   type HealthDailyRow,
   type WorkoutLogRow,
 } from '../analytics/index.js';
-import { EpisodeMemoryService } from './memory.js';
 import { LlmClient } from '../llm-client.js';
 import { sharedLlmQueue, type LlmPriority } from './llm-queue.js';
 import {
@@ -54,7 +48,6 @@ import {
   deleteChatThread,
   getChatThreadDetail,
   listChatThreads,
-  sendChatMessageStream,
 } from './chat.js';
 import {
   getDefaultCoachRangeStart,
@@ -65,9 +58,6 @@ import {
 } from './dataset-loader.js';
 import { CoachLiveStreamHub } from './live-stream.js';
 import { listPlaybookEntries, updatePlaybookStatus } from './playbook-store.js';
-import { buildPostWorkoutDebrief, generatePostWorkoutDebrief } from './post-workout.js';
-import { buildPreWorkoutBriefing, generatePreWorkoutAdvice } from './pre-workout.js';
-import { generateRoutineAdvisorPlan } from './routine-advisor.js';
 import {
   buildCoachLlmPayload,
   executeCoachGenerate,
@@ -97,6 +87,15 @@ import {
   type ScientificCycleSummary,
   type ScientificDiscoverySummary,
 } from './scientist.js';
+import {
+  generatePostWorkoutDebriefAction,
+  generatePreWorkoutBriefingAction,
+  getPostWorkoutDebriefAction,
+  getPreWorkoutBriefingAction,
+  runChatMessageStreamAction,
+  runRoutineAdvisorAction,
+  type CoachSessionActionsDeps,
+} from './session-and-chat-actions.js';
 import type { CoachModelsConfig } from './strategies.js';
 
 export class HealthCoachService {
@@ -108,6 +107,7 @@ export class HealthCoachService {
   private readonly repoDeps: CoachRunsRepoDeps;
   private readonly executorDeps: CoachRunExecutorDeps;
   private readonly scheduleDeps: CoachScheduleDeps;
+  private readonly sessionDeps: CoachSessionActionsDeps;
 
   constructor(
     private readonly db: DrizzleDb,
@@ -166,6 +166,18 @@ export class HealthCoachService {
         }
       },
       generate: (period, rawRangeStart, opts) => this.generate(period, rawRangeStart, opts),
+    };
+    this.sessionDeps = {
+      db: this.db,
+      sqlite: this.sqlite,
+      settings: this.settings,
+      timeZone: this.timeZone,
+      fetchImpl: this.fetchImpl,
+      llm: this.llm,
+      resolveLlmBaseUrl: (server, urlOverride) => this.resolveLlmBaseUrl(server, urlOverride),
+      loadBaseDataset: (period, rawRangeStart) => this.loadBaseDataset(period, rawRangeStart),
+      loadMusicFeatureMapSafe: (dailyLogs, workouts) =>
+        this.loadMusicFeatureMapSafe(dailyLogs, workouts),
     };
 
     // Recover any runs left in 'running' state after a container restart or crash
@@ -247,49 +259,49 @@ export class HealthCoachService {
     return loadMusicFeatureMapSafe(this.trazaMusic, dailyLogs, workouts);
   }
 
-  getAnalytics(
+  private buildAnalyticsWithMusic(
     period: CoachPeriod,
-    rawRangeStart?: string,
-    window: CoachTrendWindow = '30d'
+    rawRangeStart: string | undefined,
+    window: CoachTrendWindow,
+    musicByDate: Map<string, DailyMusicFeatures>,
+    dataset: LoadedCoachDataset
   ): CoachAnalyticsResponseDTO {
-    const {
-      range,
-      dailyLogs,
-      bodyMetrics,
-      workouts,
-      climbingHistory,
-      dailyCheckins,
-      tagLabels,
-      goals,
-      profile,
-    } = this.loadBaseDataset(period, rawRangeStart);
     const todayIso = getTodayIsoMadrid(new Date(), this.timeZone);
     const cfg = this.settings.getInternal();
     const fitnessCtx = { db: this.db, sqlite: this.sqlite, timeZone: this.timeZone };
     const exercises = listExercises(fitnessCtx, false);
     const routines = listRoutines(fitnessCtx, false);
-    const musicByDate = this.loadCachedMusicFeatureMapSafe(dailyLogs, workouts);
     return buildCoachPresetsAnalytics({
       period,
-      rangeStart: range.rangeStart,
+      rangeStart: dataset.range.rangeStart,
       window,
-      dailyLogs,
-      bodyMetrics,
-      workouts,
-      climbingHistory,
-      dailyCheckins,
+      dailyLogs: dataset.dailyLogs,
+      bodyMetrics: dataset.bodyMetrics,
+      workouts: dataset.workouts,
+      climbingHistory: dataset.climbingHistory,
+      dailyCheckins: dataset.dailyCheckins,
       musicByDate,
-      tagLabels,
+      tagLabels: dataset.tagLabels,
       exercises,
       routines,
       weeklyWorkoutGoal: cfg.fitnessWeeklyWorkoutGoal,
       routineAuditPreset: cfg.fitnessRoutineAuditPreset,
       ignoredSubgroups: cfg.fitnessAuditIgnoredSubgroups,
-      goals,
-      profile,
+      goals: dataset.goals,
+      profile: dataset.profile,
       timeZone: this.timeZone,
       todayIso,
     });
+  }
+
+  getAnalytics(
+    period: CoachPeriod,
+    rawRangeStart?: string,
+    window: CoachTrendWindow = '30d'
+  ): CoachAnalyticsResponseDTO {
+    const dataset = this.loadBaseDataset(period, rawRangeStart);
+    const musicByDate = this.loadCachedMusicFeatureMapSafe(dataset.dailyLogs, dataset.workouts);
+    return this.buildAnalyticsWithMusic(period, rawRangeStart, window, musicByDate, dataset);
   }
 
   async getAnalyticsAsync(
@@ -297,44 +309,9 @@ export class HealthCoachService {
     rawRangeStart?: string,
     window: CoachTrendWindow = '30d'
   ): Promise<CoachAnalyticsResponseDTO> {
-    const {
-      range,
-      dailyLogs,
-      bodyMetrics,
-      workouts,
-      climbingHistory,
-      dailyCheckins,
-      tagLabels,
-      goals,
-      profile,
-    } = this.loadBaseDataset(period, rawRangeStart);
-    const todayIso = getTodayIsoMadrid(new Date(), this.timeZone);
-    const cfg = this.settings.getInternal();
-    const fitnessCtx = { db: this.db, sqlite: this.sqlite, timeZone: this.timeZone };
-    const exercises = listExercises(fitnessCtx, false);
-    const routines = listRoutines(fitnessCtx, false);
-    const musicByDate = await this.loadMusicFeatureMapSafe(dailyLogs, workouts);
-    return buildCoachPresetsAnalytics({
-      period,
-      rangeStart: range.rangeStart,
-      window,
-      dailyLogs,
-      bodyMetrics,
-      workouts,
-      climbingHistory,
-      dailyCheckins,
-      musicByDate,
-      tagLabels,
-      exercises,
-      routines,
-      weeklyWorkoutGoal: cfg.fitnessWeeklyWorkoutGoal,
-      routineAuditPreset: cfg.fitnessRoutineAuditPreset,
-      ignoredSubgroups: cfg.fitnessAuditIgnoredSubgroups,
-      goals,
-      profile,
-      timeZone: this.timeZone,
-      todayIso,
-    });
+    const dataset = this.loadBaseDataset(period, rawRangeStart);
+    const musicByDate = await this.loadMusicFeatureMapSafe(dataset.dailyLogs, dataset.workouts);
+    return this.buildAnalyticsWithMusic(period, rawRangeStart, window, musicByDate, dataset);
   }
 
   async adviseRoutineAdjustments(opts: {
@@ -343,79 +320,10 @@ export class HealthCoachService {
     model?: string;
     locale?: AppLocale;
   } = {}): Promise<CoachRoutineAdvisorResponseDTO> {
-    return this.runSerialized(async () => {
-      const todayIso = getTodayIsoMadrid(new Date(), this.timeZone);
-      const dataset = this.loadBaseDataset('day', todayIso);
-      const cfg = this.settings.getInternal();
-      const fitnessCtx = { db: this.db, sqlite: this.sqlite, timeZone: this.timeZone };
-      const exercises = listExercises(fitnessCtx, false);
-      const routines = listRoutines(fitnessCtx, false);
-
-      const checkinStart = shiftDateIso(todayIso, -6);
-      const activeDiscomforts = new Map<DiscomfortZoneId, DiscomfortSeverity>();
-      for (const c of dataset.dailyCheckins) {
-        if (c.dateIso < checkinStart || c.dateIso > todayIso) continue;
-        const norm = normalizeDiscomfortMap(c.discomforts);
-        for (const [z, sev] of Object.entries(norm) as Array<
-          [DiscomfortZoneId, DiscomfortSeverity]
-        >) {
-          const prev = activeDiscomforts.get(z);
-          if (!prev || sev > prev) activeDiscomforts.set(z, sev);
-        }
-      }
-
-      const audit = computeSubgroupAndRoutineAudit({
-        anchorDateIso: todayIso,
-        exercises,
-        routines,
-        workouts: dataset.workouts.map((w) => ({
-          id: w.id,
-          dateIso: w.dateIso,
-          routineId: w.routineId ?? null,
-          routineName: w.routineName,
-          durationMinutes: w.durationMinutes,
-          activityKind:
-            w.activityKind ??
-            classifyWorkoutActivity(w.source ?? 'manual', w.exerciseType ?? null, w.name),
-          climbingRoutesCount: w.climbingRoutes?.length ?? 0,
-          sets: w.sets.map((s) => ({
-            exerciseId: s.exerciseId,
-            exerciseName: s.exerciseName,
-            muscleGroup: s.muscleGroup,
-            secondaryMuscles: s.secondaryMuscles,
-            primarySubgroups: s.primarySubgroups,
-            secondarySubgroups: s.secondarySubgroups,
-            isCompleted: s.isCompleted,
-            setType: s.setType,
-            weightKg: s.weightKg,
-            reps: s.reps,
-            rir: s.rir,
-          })),
-        })),
-        activeDiscomforts,
-        weeklyWorkoutGoal: cfg.fitnessWeeklyWorkoutGoal,
-        preset: cfg.fitnessRoutineAuditPreset,
-        ignoredSubgroups: cfg.fitnessAuditIgnoredSubgroups,
-      });
-
-      const targetBaseUrl = this.resolveLlmBaseUrl(opts.server);
-      const llmClient =
-        targetBaseUrl === this.resolveLlmBaseUrl()
-          ? this.llm
-          : new LlmClient(() => targetBaseUrl, this.fetchImpl);
-      const model = opts.model?.trim() || cfg.coachModelSynth || cfg.coachModelSpecialist;
-
-      return generateRoutineAdvisorPlan({
-        llm: llmClient,
-        model,
-        audit,
-        exercises,
-        routines,
-        activeDiscomforts,
-        userGoal: opts.userGoal,
-        locale: opts.locale ?? cfg.locale,
-      });
-    }, { priority: 'interactive' });
+    return this.runSerialized(
+      () => runRoutineAdvisorAction(this.sessionDeps, opts),
+      { priority: 'interactive' }
+    );
   }
 
   getPreWorkoutBriefing(
@@ -423,32 +331,7 @@ export class HealthCoachService {
     sessionKind?: 'strength' | 'indoor_climbing',
     locale?: AppLocale
   ): CoachPreWorkoutBriefingDTO {
-    const todayIso = getTodayIsoMadrid(new Date(), this.timeZone);
-    const dataset = this.loadBaseDataset('day', todayIso);
-    const cfg = this.settings.getInternal();
-    return buildPreWorkoutBriefing({
-      sqlite: this.sqlite,
-      dataset: {
-        todayIso,
-        dailyLogs: dataset.dailyLogs,
-        bodyMetrics: dataset.bodyMetrics,
-        workouts: dataset.workouts,
-        dailyCheckins: dataset.dailyCheckins,
-        tagLabels: dataset.tagLabels,
-        goals: dataset.goals,
-        profile: dataset.profile,
-      },
-      routineId: routineId ?? null,
-      sessionKind,
-      routinePlan: {
-        mode: cfg.fitnessRoutineRecommendationMode,
-        sequence: cfg.fitnessRoutineSequence,
-        skipPolicy: cfg.fitnessRoutineSequenceSkipPolicy,
-      },
-      model: cfg.coachModelSynth,
-      timeZone: this.timeZone,
-      locale: locale ?? cfg.locale,
-    });
+    return getPreWorkoutBriefingAction(this.sessionDeps, routineId, sessionKind, locale);
   }
 
   async generatePreWorkoutBriefing(opts: {
@@ -457,97 +340,24 @@ export class HealthCoachService {
     forceRefresh?: boolean;
     locale?: AppLocale;
   } = {}): Promise<CoachPreWorkoutBriefingDTO> {
-    return this.runSerialized(async () => {
-      const todayIso = getTodayIsoMadrid(new Date(), this.timeZone);
-      const dataset = this.loadBaseDataset('day', todayIso);
-      const cfg = this.settings.getInternal();
-      return generatePreWorkoutAdvice({
-        sqlite: this.sqlite,
-        dataset: {
-          todayIso,
-          dailyLogs: dataset.dailyLogs,
-          bodyMetrics: dataset.bodyMetrics,
-          workouts: dataset.workouts,
-          dailyCheckins: dataset.dailyCheckins,
-          tagLabels: dataset.tagLabels,
-          goals: dataset.goals,
-          profile: dataset.profile,
-        },
-        llm: this.llm,
-        model: cfg.coachModelSynth,
-        athleteName: cfg.username,
-        routineId: opts.routineId ?? null,
-        sessionKind: opts.sessionKind,
-        routinePlan: {
-          mode: cfg.fitnessRoutineRecommendationMode,
-          sequence: cfg.fitnessRoutineSequence,
-          skipPolicy: cfg.fitnessRoutineSequenceSkipPolicy,
-        },
-        forceRefresh: opts.forceRefresh,
-        timeZone: this.timeZone,
-        locale: opts.locale ?? cfg.locale,
-      });
-    }, { priority: 'interactive' });
+    return this.runSerialized(
+      () => generatePreWorkoutBriefingAction(this.sessionDeps, opts),
+      { priority: 'interactive' }
+    );
   }
 
   getPostWorkoutDebrief(workoutId: number, locale?: AppLocale): CoachPostWorkoutDebriefDTO | null {
-    const row = this.sqlite
-      .prepare(`SELECT date_iso FROM fitness_workouts WHERE id = ?`)
-      .get(workoutId) as { date_iso: string } | undefined;
-    if (!row) return null;
-    const dataset = this.loadBaseDataset('day', row.date_iso);
-    const cfg = this.settings.getInternal();
-    return buildPostWorkoutDebrief({
-      sqlite: this.sqlite,
-      dataset: {
-        todayIso: row.date_iso,
-        dailyLogs: dataset.dailyLogs,
-        bodyMetrics: dataset.bodyMetrics,
-        workouts: dataset.workouts,
-        dailyCheckins: dataset.dailyCheckins,
-        tagLabels: dataset.tagLabels,
-        goals: dataset.goals,
-        profile: dataset.profile,
-      },
-      workoutId,
-      model: cfg.coachModelSynth,
-      timeZone: this.timeZone,
-      locale: locale ?? cfg.locale,
-    });
+    return getPostWorkoutDebriefAction(this.sessionDeps, workoutId, locale);
   }
 
   async generatePostWorkoutDebrief(
     workoutId: number,
     opts: { forceRefresh?: boolean; locale?: AppLocale } = {}
   ): Promise<CoachPostWorkoutDebriefDTO | null> {
-    return this.runSerialized(async () => {
-      const row = this.sqlite
-        .prepare(`SELECT date_iso FROM fitness_workouts WHERE id = ?`)
-        .get(workoutId) as { date_iso: string } | undefined;
-      if (!row) return null;
-      const dataset = this.loadBaseDataset('day', row.date_iso);
-      const cfg = this.settings.getInternal();
-      return generatePostWorkoutDebrief({
-        sqlite: this.sqlite,
-        dataset: {
-          todayIso: row.date_iso,
-          dailyLogs: dataset.dailyLogs,
-          bodyMetrics: dataset.bodyMetrics,
-          workouts: dataset.workouts,
-          dailyCheckins: dataset.dailyCheckins,
-          tagLabels: dataset.tagLabels,
-          goals: dataset.goals,
-          profile: dataset.profile,
-        },
-        llm: this.llm,
-        model: cfg.coachModelSynth,
-        athleteName: cfg.username,
-        workoutId,
-        forceRefresh: opts.forceRefresh,
-        timeZone: this.timeZone,
-        locale: opts.locale ?? cfg.locale,
-      });
-    }, { priority: 'interactive' });
+    return this.runSerialized(
+      () => generatePostWorkoutDebriefAction(this.sessionDeps, workoutId, opts),
+      { priority: 'interactive' }
+    );
   }
 
   buildInput(period: CoachPeriod, rawRangeStart?: string): { input: CoachInput; inputHash: string } {
@@ -675,122 +485,71 @@ export class HealthCoachService {
     return updatePlaybookStatus(this.sqlite, id, status, driftNote);
   }
 
-  runScientistNow(rangeEnd?: string): ScientificCycleSummary {
-    const endIso = rangeEnd ?? getTodayIsoMadrid(new Date(), this.timeZone);
-    const { dailyLogs, workouts, dailyCheckins, goals } = this.loadBaseDataset('day', endIso);
-    const musicByDate = this.loadCachedMusicFeatureMapSafe(dailyLogs, workouts);
-    const dayMap = buildDayFeatureMap({
-      dailyLogs,
-      workouts,
-      dailyCheckins,
+  private buildScientistDayMap(
+    endIso: string,
+    dataset: LoadedCoachDataset,
+    musicByDate: Map<string, DailyMusicFeatures>
+  ) {
+    return buildDayFeatureMap({
+      dailyLogs: dataset.dailyLogs,
+      workouts: dataset.workouts,
+      dailyCheckins: dataset.dailyCheckins,
       musicByDate,
       startIso: shiftDateIso(endIso, -179),
       endIso,
       timeZone: this.timeZone,
-      sleepGoalMinutes: goals.sleepMinutes,
+      sleepGoalMinutes: dataset.goals.sleepMinutes,
     });
-    return runScientificCycle({
-      sqlite: this.sqlite,
-      dayMap,
-      goals,
-      rangeEnd: endIso,
-    });
+  }
+
+  runScientistNow(rangeEnd?: string): ScientificCycleSummary {
+    const endIso = rangeEnd ?? getTodayIsoMadrid(new Date(), this.timeZone);
+    const dataset = this.loadBaseDataset('day', endIso);
+    const musicByDate = this.loadCachedMusicFeatureMapSafe(dataset.dailyLogs, dataset.workouts);
+    const dayMap = this.buildScientistDayMap(endIso, dataset, musicByDate);
+    return runScientificCycle({ sqlite: this.sqlite, dayMap, goals: dataset.goals, rangeEnd: endIso });
   }
 
   async runScientistNowAsync(rangeEnd?: string): Promise<ScientificCycleSummary> {
     const endIso = rangeEnd ?? getTodayIsoMadrid(new Date(), this.timeZone);
-    const { dailyLogs, workouts, dailyCheckins, goals } = this.loadBaseDataset('day', endIso);
-    const musicByDate = await this.loadMusicFeatureMapSafe(dailyLogs, workouts);
-    const dayMap = buildDayFeatureMap({
-      dailyLogs,
-      workouts,
-      dailyCheckins,
-      musicByDate,
-      startIso: shiftDateIso(endIso, -179),
-      endIso,
-      timeZone: this.timeZone,
-      sleepGoalMinutes: goals.sleepMinutes,
-    });
-    return runScientificCycle({
-      sqlite: this.sqlite,
-      dayMap,
-      goals,
-      rangeEnd: endIso,
-    });
+    const dataset = this.loadBaseDataset('day', endIso);
+    const musicByDate = await this.loadMusicFeatureMapSafe(dataset.dailyLogs, dataset.workouts);
+    const dayMap = this.buildScientistDayMap(endIso, dataset, musicByDate);
+    return runScientificCycle({ sqlite: this.sqlite, dayMap, goals: dataset.goals, rangeEnd: endIso });
   }
 
   discoverAndEvaluateNow(rangeEnd?: string): ScientificDiscoverySummary {
     const endIso = rangeEnd ?? getTodayIsoMadrid(new Date(), this.timeZone);
-    const { dailyLogs, workouts, dailyCheckins, tagLabels, goals } = this.loadBaseDataset(
-      'day',
-      endIso
-    );
-    const musicByDate = this.loadCachedMusicFeatureMapSafe(dailyLogs, workouts);
-    const dayMap = buildDayFeatureMap({
-      dailyLogs,
-      workouts,
-      dailyCheckins,
-      musicByDate,
-      startIso: shiftDateIso(endIso, -179),
-      endIso,
-      timeZone: this.timeZone,
-      sleepGoalMinutes: goals.sleepMinutes,
-    });
+    const dataset = this.loadBaseDataset('day', endIso);
+    const musicByDate = this.loadCachedMusicFeatureMapSafe(dataset.dailyLogs, dataset.workouts);
+    const dayMap = this.buildScientistDayMap(endIso, dataset, musicByDate);
     const discovered = discoverHypothesisCandidates({
       sqlite: this.sqlite,
       dayMap,
-      goals,
+      goals: dataset.goals,
       rangeEnd: endIso,
-      tagLabels,
+      tagLabels: dataset.tagLabels,
       maxNew: 8,
     });
-    const cycle = runScientificCycle({
-      sqlite: this.sqlite,
-      dayMap,
-      goals,
-      rangeEnd: endIso,
-    });
-    return {
-      discoveredCount: discovered.discoveredCount,
-      ...cycle,
-    };
+    const cycle = runScientificCycle({ sqlite: this.sqlite, dayMap, goals: dataset.goals, rangeEnd: endIso });
+    return { discoveredCount: discovered.discoveredCount, ...cycle };
   }
 
   async discoverAndEvaluateNowAsync(rangeEnd?: string): Promise<ScientificDiscoverySummary> {
     const endIso = rangeEnd ?? getTodayIsoMadrid(new Date(), this.timeZone);
-    const { dailyLogs, workouts, dailyCheckins, tagLabels, goals } = this.loadBaseDataset(
-      'day',
-      endIso
-    );
-    const musicByDate = await this.loadMusicFeatureMapSafe(dailyLogs, workouts);
-    const dayMap = buildDayFeatureMap({
-      dailyLogs,
-      workouts,
-      dailyCheckins,
-      musicByDate,
-      startIso: shiftDateIso(endIso, -179),
-      endIso,
-      timeZone: this.timeZone,
-      sleepGoalMinutes: goals.sleepMinutes,
-    });
+    const dataset = this.loadBaseDataset('day', endIso);
+    const musicByDate = await this.loadMusicFeatureMapSafe(dataset.dailyLogs, dataset.workouts);
+    const dayMap = this.buildScientistDayMap(endIso, dataset, musicByDate);
     const discovered = discoverHypothesisCandidates({
       sqlite: this.sqlite,
       dayMap,
-      goals,
+      goals: dataset.goals,
       rangeEnd: endIso,
-      tagLabels,
+      tagLabels: dataset.tagLabels,
       maxNew: 8,
     });
-    const cycle = runScientificCycle({
-      sqlite: this.sqlite,
-      dayMap,
-      goals,
-      rangeEnd: endIso,
-    });
-    return {
-      discoveredCount: discovered.discoveredCount,
-      ...cycle,
-    };
+    const cycle = runScientificCycle({ sqlite: this.sqlite, dayMap, goals: dataset.goals, rangeEnd: endIso });
+    return { discoveredCount: discovered.discoveredCount, ...cycle };
   }
 
   updateHypothesis(
@@ -895,93 +654,9 @@ export class HealthCoachService {
     if (signal?.aborted) {
       throw new DOMException('Chat cancelado', 'AbortError');
     }
-    return this.runSerialized(async () => {
-      if (signal?.aborted) {
-        throw new DOMException('Chat cancelado', 'AbortError');
-      }
-      const threadDetail = getChatThreadDetail(this.sqlite, threadId, null);
-      if (!threadDetail) {
-        throw new Error('Hilo de chat no encontrado');
-      }
-      const cfg = this.settings.getInternal();
-      const period: CoachPeriod = threadDetail.thread.contextPeriod ?? 'week';
-      const rawRangeStart = threadDetail.thread.contextRangeStart ?? undefined;
-      const {
-        range,
-        dailyLogs,
-        bodyMetrics,
-        workouts,
-        climbingHistory,
-        dailyCheckins,
-        tagLabels,
-        goals,
-        profile,
-      } = this.loadBaseDataset(period, rawRangeStart);
-      const musicByDate = await this.loadMusicFeatureMapSafe(dailyLogs, workouts);
-      const fitnessCtx = { db: this.db, sqlite: this.sqlite, timeZone: this.timeZone };
-      const routines = listRoutines(fitnessCtx, false);
-      const analytics = buildCoachPresetsAnalytics({
-        period,
-        rangeStart: range.rangeStart,
-        window: '30d',
-        dailyLogs,
-        bodyMetrics,
-        workouts,
-        climbingHistory,
-        dailyCheckins,
-        musicByDate,
-        tagLabels,
-        exercises: listExercises(fitnessCtx, false),
-        routines,
-        weeklyWorkoutGoal: cfg.fitnessWeeklyWorkoutGoal,
-        routineAuditPreset: cfg.fitnessRoutineAuditPreset,
-        ignoredSubgroups: cfg.fitnessAuditIgnoredSubgroups,
-        goals,
-        profile,
-        timeZone: this.timeZone,
-        todayIso: getTodayIsoMadrid(new Date(), this.timeZone),
-      });
-      const dayMap = buildDayFeatureMap({
-        dailyLogs,
-        workouts,
-        dailyCheckins,
-        musicByDate,
-        startIso: shiftDateIso(range.rangeEnd, -179),
-        endIso: range.rangeEnd,
-        timeZone: this.timeZone,
-        sleepGoalMinutes: goals.sleepMinutes,
-      });
-      const memory = new EpisodeMemoryService(
-        this.sqlite,
-        this.llm,
-        () => cfg.coachModelEmbedding
-      );
-
-      await sendChatMessageStream({
-        sqlite: this.sqlite,
-        threadId,
-        userContent: content,
-        model: cfg.coachModelSynth,
-        maxToolRounds: cfg.coachMaxToolRounds,
-        athleteName: cfg.username,
-        rangeEnd: range.rangeEnd,
-        analytics,
-        dayMap,
-        dailyLogs,
-        bodyMetrics,
-        workouts,
-        routines,
-        tagLabels,
-        musicByDate,
-        goals,
-        llm: this.llm,
-        memory,
-        onEvent,
-        signal,
-        hasBiometrics: dailyLogs.length > 0,
-        locale: locale ?? cfg.locale,
-      });
-    }, { priority: 'interactive', signal });
+    return this.runSerialized(
+      () => runChatMessageStreamAction(this.sessionDeps, threadId, content, onEvent, signal, locale),
+      { priority: 'interactive', signal }
+    );
   }
 }
-

@@ -232,8 +232,8 @@ describe('Analítica Musical 2.0 (Pre-sueño × HRV, Científico y Coach IA)', (
     const workouts: WorkoutLogRow[] = [];
     const musicByDate = new Map<string, DailyMusicFeatures>();
 
-    for (let i = 0; i < 30; i += 1) {
-      const dateIso = shiftDateIso(endIso, -29 + i);
+    for (let i = 0; i < 40; i += 1) {
+      const dateIso = shiftDateIso(endIso, -39 + i);
       const isCalmNight = i % 2 === 0;
       const arousal = isCalmNight ? 0.22 + (i % 5) * 0.02 : 0.78 + (i % 5) * 0.03;
       const hrv = isCalmNight ? 78 + (i % 4) : 54 - (i % 4);
@@ -330,7 +330,7 @@ describe('Analítica Musical 2.0 (Pre-sueño × HRV, Científico y Coach IA)', (
       dailyLogs,
       workouts,
       musicByDate,
-      startIso: shiftDateIso(endIso, -29),
+      startIso: shiftDateIso(endIso, -39),
       endIso,
       timeZone: 'Europe/Madrid',
     });
@@ -347,11 +347,11 @@ describe('Analítica Musical 2.0 (Pre-sueño × HRV, Científico y Coach IA)', (
       dayMap,
       goals: { sleepMinutes: 450, stepsWeekly: 56_000 },
       rangeEnd: endIso,
-      windowDays: 30,
+      windowDays: 40,
     });
     expect(evalRes.verdict).toBe('confirmed');
-    expect(evalRes.nA).toBe(15);
-    expect(evalRes.nB).toBe(15);
+    expect(evalRes.nA).toBe(20);
+    expect(evalRes.nB).toBe(20);
     expect(evalRes.medianA!).toBeLessThan(evalRes.medianB!);
 
     const ctx = createTestContext();

@@ -339,8 +339,8 @@
     "id": "energy_flux",
     "title": "Energy Flux, Tissue Balance & Inferred Intake",
     "category": "Metabolism",
-    "description": "Empirical 28-day model inferring your true deficit or surplus from your EMA weight slope (≈7,700 kcal/kg) and combining it with watch burn to estimate daily intake.",
-    "howToRead": "Negative balance (−kcal/d) confirms net tissue loss; positive (+kcal/d) surplus; inferred intake guides actual calories without weighing food."
+    "description": "Empirical model over the last 28 closed days inferring your true deficit or surplus from your EMA weight slope (≈7,700 kcal/kg) and combining it with watch burn using a wrist uncertainty band (±15%, or ±20% when strength/climbing dominate).",
+    "howToRead": "Negative balance (−kcal/d) confirms true scale-derived tissue loss; inferred intake is shown as a ballpark range because wrist wearables carry substantial individual absolute error."
   },
   "cliffs_delta": {
     "id": "cliffs_delta",

@@ -1,13 +1,10 @@
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { CheckCircle2, Edit3, Layers, LineChart as LineChartIcon, Plus, Search, Sparkles, Trash2, Wand2, X } from 'lucide-react';
+import { CheckCircle2, Edit3, Layers, LineChart as LineChartIcon, Plus, Search, Sparkles, Trash2, X } from 'lucide-react';
 import {
   deriveSecondaryMuscleGroupsFromSubgroups,
   inferExerciseClassification,
   MUSCLE_GROUP_VISUALS,
-  MUSCLE_SUBGROUP_BY_ID,
-  STRENGTH_MUSCLE_GROUPS,
-  SUBGROUPS_BY_MUSCLE_GROUP,
 } from '../../../../shared/muscle-taxonomy.js';
 import type {
   ExerciseEquipment,
@@ -24,20 +21,22 @@ import {
 } from '../../../lib/active-workout.js';
 import { apiFetch } from '../../../lib/api.js';
 import {
-  EQUIPMENT_LABELS,
-  LOAD_MODE_LABELS,
+  getEquipmentLabel,
   MUSCLE_LABELS,
 } from '../../../lib/fitness-constants.js';
 import { lazyWithRetry } from '../../../lib/lazy-retry.js';
 import { TermTooltip } from '../../TermTooltip.js';
-import { Tooltip } from '../../Tooltip.js';
 import { useToast } from '../../Toast.js';
 import { MuscleBadge } from '../MuscleBadge.js';
 import { ExerciseSearchButton } from '../ExerciseSearchButton.js';
 import { useInvalidateFitness } from '../useFitnessOverview.js';
 import { ExerciseLibraryPickerModal } from './ExerciseLibraryPickerModal.js';
+import { ExerciseEditorFormCard } from './ExerciseEditorFormCard.js';
 import { useI18n } from '../../../i18n/index.js';
-import { getMuscleGroupLabel, getMuscleSubgroupShortLabel } from '../../../i18n/domain-labels.js';
+import {
+  getMuscleGroupLabel,
+  getMuscleSubgroupShortLabel,
+} from '../../../i18n/domain-labels.js';
 
 const ExerciseHistoryChart = lazyWithRetry(() =>
   import('./ExerciseHistoryChart.js').then((m) => ({ default: m.ExerciseHistoryChart }))
@@ -264,300 +263,38 @@ export function ExerciseCatalogSection({
       </div>
 
       {showExerciseForm && (
-        <div className="rounded-xl bg-zinc-950 border border-orange-500/30 p-3.5 space-y-3">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-            <input
-              type="text"
-              value={exName}
-              onChange={(e) => {
-                const nextName = e.target.value;
-                setExName(nextName);
-                if (!editingExercise && !subgroupsTouched) {
-                  applyInferredSubgroups(nextName, exMuscle, exEquipment);
-                }
-              }}
-              placeholder={t('catalog.namePlaceholder')}
-              className="rounded-xl bg-zinc-900 border border-zinc-800 px-3 py-2 text-xs text-zinc-100"
-            />
-            <select
-              value={exMuscle}
-              onChange={(e) => {
-                const nextPrimary = e.target.value as MuscleGroup;
-                setExMuscle(nextPrimary);
-                setExSecondaryMuscles((prev) => prev.filter((m) => m !== nextPrimary));
-                if (!subgroupsTouched || !editingExercise) {
-                  applyInferredSubgroups(exName, nextPrimary, exEquipment);
-                }
-              }}
-              className="rounded-xl bg-zinc-900 border border-zinc-800 px-3 py-2 text-xs text-zinc-200"
-            >
-              {(Object.keys(MUSCLE_LABELS) as MuscleGroup[]).map((mg) => (
-                <option key={mg} value={mg}>
-                  {MUSCLE_LABELS[mg]}
-                </option>
-              ))}
-            </select>
-            <select
-              value={exEquipment}
-              onChange={(e) =>
-                setExEquipment((e.target.value || '') as ExerciseEquipment | '')
-              }
-              className="rounded-xl bg-zinc-900 border border-zinc-800 px-3 py-2 text-xs text-zinc-200"
-            >
-              <option value="">{t('catalog.noEquipOption')}</option>
-              {(Object.keys(EQUIPMENT_LABELS) as ExerciseEquipment[]).map((eqKey) => (
-                <option key={eqKey} value={eqKey}>
-                  {EQUIPMENT_LABELS[eqKey]}
-                </option>
-              ))}
-            </select>
-            <select
-              value={exLoadMode}
-              onChange={(e) => setExLoadMode(e.target.value as ExerciseLoadMode)}
-              aria-label={t('catalog.loadModeAria')}
-              className="rounded-xl bg-zinc-900 border border-zinc-800 px-3 py-2 text-xs text-zinc-200"
-            >
-              {(Object.keys(LOAD_MODE_LABELS) as ExerciseLoadMode[]).map((mode) => (
-                <option key={mode} value={mode}>
-                  {LOAD_MODE_LABELS[mode]}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {exLoadMode === 'options' && (
-            <div className="rounded-xl bg-zinc-900/70 border border-zinc-800/80 p-3 space-y-2">
-              <div className="grid grid-cols-1 sm:grid-cols-[1fr_180px] gap-2">
-                <label className="flex flex-col text-[11px] text-zinc-400">
-                  {t('catalog.optionsLabel')}
-                  <input
-                    type="text"
-                    value={exLoadOptionsInput}
-                    onChange={(e) => setExLoadOptionsInput(e.target.value)}
-                    placeholder={t('catalog.optionsPlaceholder')}
-                    className="mt-1 rounded-xl bg-zinc-950 border border-zinc-800 px-3 py-2 text-xs text-zinc-100"
-                  />
-                </label>
-                <label className="flex flex-col text-[11px] text-zinc-400">
-                  {t('catalog.unitOptLabel')}
-                  <input
-                    type="text"
-                    value={exLoadUnit}
-                    onChange={(e) => setExLoadUnit(e.target.value)}
-                    placeholder={t('catalog.unitOptPlaceholder')}
-                    className="mt-1 rounded-xl bg-zinc-950 border border-zinc-800 px-3 py-2 text-xs text-zinc-100"
-                  />
-                </label>
-              </div>
-              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                <span className="text-zinc-500">{t('catalog.quickPresets')}</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setExLoadOptionsInput('2 piernas, 1 pierna');
-                    if (!exLoadUnit.trim()) setExLoadUnit('Apoyo');
-                  }}
-                  className="px-2 py-1 rounded-lg bg-zinc-950 border border-zinc-800 hover:border-orange-500/40 text-zinc-300 cursor-pointer"
-                >
-                  2 piernas, 1 pierna
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setExLoadOptionsInput('Banda suave, Media, Fuerte');
-                    if (!exLoadUnit.trim()) setExLoadUnit('Banda');
-                  }}
-                  className="px-2 py-1 rounded-lg bg-zinc-950 border border-zinc-800 hover:border-orange-500/40 text-zinc-300 cursor-pointer"
-                >
-                  Banda suave, Media, Fuerte
-                </button>
-              </div>
-            </div>
-          )}
-
-          {exLoadMode === 'custom_number' && (
-            <div className="rounded-xl bg-zinc-900/70 border border-zinc-800/80 p-3">
-              <label className="flex flex-col text-[11px] text-zinc-400 max-w-xs">
-                {t('catalog.customUnitLabel')}
-                <input
-                  type="text"
-                  value={exLoadUnit}
-                  onChange={(e) => setExLoadUnit(e.target.value)}
-                  placeholder={t('catalog.customUnitPlaceholder')}
-                  className="mt-1 rounded-xl bg-zinc-950 border border-zinc-800 px-3 py-2 text-xs text-zinc-100"
-                />
-              </label>
-            </div>
-          )}
-
-          {/* Primary & Secondary Subgroups */}
-          <div className="space-y-2.5 rounded-xl bg-zinc-900/50 border border-zinc-800/80 p-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[11px] font-medium text-zinc-300">
-                {t('catalog.subgroupsTitle')}
-              </span>
-              <Tooltip
-                title={t('catalog.autoDetectTooltipTitle')}
-                content={t('catalog.autoDetectTooltipBody')}
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSubgroupsTouched(false);
-                    applyInferredSubgroups(exName, exMuscle, exEquipment);
-                  }}
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-zinc-950 border border-zinc-800 hover:border-orange-500/40 text-[11px] text-zinc-300 cursor-pointer"
-                >
-                  <Wand2 className="w-3 h-3 text-orange-300" />
-                  <span>{t('catalog.autoDetectBtn')}</span>
-                </button>
-              </Tooltip>
-            </div>
-
-            {SUBGROUPS_BY_MUSCLE_GROUP[exMuscle].length > 0 && (
-              <div className="space-y-1">
-                <span className="block text-[10px] text-zinc-500">
-                  {t('catalog.primaryOf', { group: getMuscleGroupLabel(exMuscle, locale) })}
-                </span>
-                <div className="flex flex-wrap gap-1.5">
-                  {SUBGROUPS_BY_MUSCLE_GROUP[exMuscle].map((sg) => {
-                    const selected = exPrimarySubgroups.includes(sg.id);
-                    const visual = MUSCLE_GROUP_VISUALS[exMuscle];
-                    return (
-                      <button
-                        key={sg.id}
-                        type="button"
-                        title={sg.functionHint}
-                        onClick={() => {
-                          setSubgroupsTouched(true);
-                          setExPrimarySubgroups((prev) =>
-                            prev.includes(sg.id)
-                              ? prev.filter((x) => x !== sg.id)
-                              : [...prev, sg.id]
-                          );
-                          setExSecondarySubgroups((prev) => prev.filter((x) => x !== sg.id));
-                        }}
-                        className={`px-2 py-1 rounded-lg text-[11px] border transition-colors cursor-pointer ${
-                          selected
-                            ? `${visual.activeChipCls} font-medium`
-                            : 'bg-zinc-950 text-zinc-400 border-zinc-800 hover:text-zinc-200'
-                        }`}
-                      >
-                        {sg.shortLabel}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            <div className="space-y-1.5">
-              <span className="block text-[10px] text-zinc-500">
-                {t('catalog.secondarySubgroupsHint')}
-              </span>
-              <div className="flex flex-wrap gap-1">
-                {STRENGTH_MUSCLE_GROUPS.flatMap((mg) =>
-                  SUBGROUPS_BY_MUSCLE_GROUP[mg]
-                    .filter((sg) => !exPrimarySubgroups.includes(sg.id))
-                    .map((sg) => {
-                      const selected = exSecondarySubgroups.includes(sg.id);
-                      const visual = MUSCLE_GROUP_VISUALS[mg];
-                      return (
-                        <button
-                          key={sg.id}
-                          type="button"
-                          title={`${MUSCLE_LABELS[mg]} · ${sg.label}`}
-                          onClick={() => {
-                            setSubgroupsTouched(true);
-                            const nextSec = selected
-                              ? exSecondarySubgroups.filter((x) => x !== sg.id)
-                              : [...exSecondarySubgroups, sg.id];
-                            setExSecondarySubgroups(nextSec);
-                            setExSecondaryMuscles(
-                              deriveSecondaryMuscleGroupsFromSubgroups(
-                                exMuscle,
-                                exPrimarySubgroups,
-                                nextSec
-                              )
-                            );
-                          }}
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] border transition-colors cursor-pointer ${
-                            selected
-                              ? `${visual.activeChipCls} font-medium`
-                              : 'bg-zinc-950 text-zinc-400 border-zinc-800 hover:text-zinc-200'
-                          }`}
-                        >
-                          <span className={`w-1.5 h-1.5 rounded-full ${visual.dotCls}`} />
-                          <span>{sg.shortLabel}</span>
-                        </button>
-                      );
-                    })
-                )}
-              </div>
-            </div>
-
-            <div className="space-y-1 pt-1 border-t border-zinc-800/60">
-              <span className="block text-[10px] text-zinc-500">
-                {t('catalog.secondaryMacrosHint')}
-              </span>
-              <div className="flex flex-wrap gap-1.5">
-                {STRENGTH_MUSCLE_GROUPS.filter((mg) => mg !== exMuscle).map((mg) => {
-                  const selected = exSecondaryMuscles.includes(mg);
-                  const visual = MUSCLE_GROUP_VISUALS[mg];
-                  return (
-                    <button
-                      key={mg}
-                      type="button"
-                      onClick={() =>
-                        setExSecondaryMuscles((prev) =>
-                          prev.includes(mg) ? prev.filter((m) => m !== mg) : [...prev, mg]
-                        )
-                      }
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] border transition-colors cursor-pointer ${
-                        selected
-                          ? `${visual.activeChipCls} font-medium`
-                          : 'bg-zinc-950 text-zinc-400 border-zinc-800 hover:text-zinc-200'
-                      }`}
-                    >
-                      <span className={`w-1.5 h-1.5 rounded-full ${visual.dotCls}`} />
-                      <span>{MUSCLE_LABELS[mg]}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <input
-              type="text"
-              value={exNotes}
-              onChange={(e) => setExNotes(e.target.value)}
-              placeholder={t('catalog.notesPlaceholder')}
-              className="flex-1 min-w-[200px] rounded-xl bg-zinc-900 border border-zinc-800 px-3 py-1.5 text-xs text-zinc-200"
-            />
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setShowExerciseForm(false);
-                  setEditingExercise(null);
-                }}
-                className="px-3 py-1.5 rounded-lg text-xs text-zinc-400 cursor-pointer"
-              >
-                {t('workout.cancel')}
-              </button>
-              <button
-                type="button"
-                disabled={!exName.trim() || saveExerciseMut.isPending}
-                onClick={() => saveExerciseMut.mutate()}
-                className="px-3.5 py-1.5 rounded-lg bg-orange-500 text-zinc-950 font-semibold text-xs disabled:opacity-40 cursor-pointer"
-              >
-                {editingExercise ? t('catalog.updateBtn') : t('catalog.createBtn')}
-              </button>
-            </div>
-          </div>
-        </div>
+        <ExerciseEditorFormCard
+          editingExercise={editingExercise}
+          exName={exName}
+          onExNameChange={setExName}
+          exMuscle={exMuscle}
+          onExMuscleChange={setExMuscle}
+          exSecondaryMuscles={exSecondaryMuscles}
+          onExSecondaryMusclesChange={setExSecondaryMuscles}
+          exPrimarySubgroups={exPrimarySubgroups}
+          onExPrimarySubgroupsChange={setExPrimarySubgroups}
+          exSecondarySubgroups={exSecondarySubgroups}
+          onExSecondarySubgroupsChange={setExSecondarySubgroups}
+          subgroupsTouched={subgroupsTouched}
+          onSubgroupsTouchedChange={setSubgroupsTouched}
+          onApplyInferredSubgroups={applyInferredSubgroups}
+          exEquipment={exEquipment}
+          onExEquipmentChange={setExEquipment}
+          exLoadMode={exLoadMode}
+          onExLoadModeChange={setExLoadMode}
+          exLoadUnit={exLoadUnit}
+          onExLoadUnitChange={setExLoadUnit}
+          exLoadOptionsInput={exLoadOptionsInput}
+          onExLoadOptionsInputChange={setExLoadOptionsInput}
+          exNotes={exNotes}
+          onExNotesChange={setExNotes}
+          isSaving={saveExerciseMut.isPending}
+          onCancel={() => {
+            setShowExerciseForm(false);
+            setEditingExercise(null);
+          }}
+          onSubmit={() => saveExerciseMut.mutate()}
+        />
       )}
 
       {/* Filters */}
@@ -599,7 +336,7 @@ export function ExerciseCatalogSection({
                 }`}
               >
                 <span className={`w-1.5 h-1.5 rounded-full ${visual.dotCls}`} />
-                <span>{MUSCLE_LABELS[mg]}</span>
+                <span>{getMuscleGroupLabel(mg, locale)}</span>
               </button>
             );
           })}
@@ -617,7 +354,7 @@ export function ExerciseCatalogSection({
               <p className="text-xs text-zinc-500">
                 {historyExercise.loadMode === 'weight' ? (
                   <>
-                    <TermTooltip termId="e1rm">1RM estimado (Epley)</TermTooltip>
+                    <TermTooltip termId="e1rm">{t('catalog.epleyLabel')}</TermTooltip>
                     {t('catalog.historyWeightRest')}
                   </>
                 ) : historyExercise.loadMode === 'assisted' ? (
@@ -628,7 +365,7 @@ export function ExerciseCatalogSection({
                   t('catalog.historyBodyweight')
                 )}
                 {historyEquipment !== 'all'
-                  ? ` · ${EQUIPMENT_LABELS[historyEquipment]}`
+                  ? ` · ${getEquipmentLabel(historyEquipment, locale)}`
                   : ''}
               </p>
             </div>
@@ -648,7 +385,7 @@ export function ExerciseCatalogSection({
                             : 'bg-zinc-900 text-zinc-400 border border-zinc-800 hover:text-zinc-200'
                         }`}
                       >
-                        {EQUIPMENT_LABELS[b.equipment]}
+                        {getEquipmentLabel(b.equipment, locale)}
                         {b.best1RmKg != null ? ` · ${formatKg(b.best1RmKg)}kg` : ''}
                       </button>
                     ))}
@@ -656,8 +393,9 @@ export function ExerciseCatalogSection({
                 )}
               <button
                 type="button"
+                aria-label={t('catalog.closeHistoryAria')}
                 onClick={() => setHistoryExercise(null)}
-                className="text-zinc-400 hover:text-zinc-100 cursor-pointer"
+                className="min-h-9 min-w-9 flex items-center justify-center rounded-lg text-zinc-400 hover:text-zinc-100 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -785,12 +523,14 @@ export function ExerciseCatalogSection({
                       type="button"
                       onClick={() => openExerciseHistory(ex)}
                       title={t('catalog.curveTitle')}
-                      className="p-1 rounded-lg text-zinc-400 hover:text-amber-300 cursor-pointer"
+                      aria-label={t('catalog.curveTitle')}
+                      className="min-h-8 min-w-8 flex items-center justify-center rounded-lg text-zinc-400 hover:text-amber-300 cursor-pointer"
                     >
                       <LineChartIcon className="w-3.5 h-3.5" />
                     </button>
                     <button
                       type="button"
+                      aria-label={t('catalog.editExerciseAria', { name: ex.name })}
                       onClick={() => {
                         setEditingExercise(ex);
                         setExName(ex.name);
@@ -806,18 +546,19 @@ export function ExerciseCatalogSection({
                         setExNotes(ex.notes ?? '');
                         setShowExerciseForm(true);
                       }}
-                      className="p-1 rounded-lg text-zinc-400 hover:text-zinc-100 cursor-pointer"
+                      className="min-h-8 min-w-8 flex items-center justify-center rounded-lg text-zinc-400 hover:text-zinc-100 cursor-pointer"
                     >
                       <Edit3 className="w-3.5 h-3.5" />
                     </button>
                     <button
                       type="button"
+                      aria-label={t('catalog.deleteExerciseAria', { name: ex.name })}
                       onClick={() => {
                         if (window.confirm(t('catalog.confirmDelete', { name: ex.name }))) {
                           deleteExerciseMut.mutate(ex.id);
                         }
                       }}
-                      className="p-1 rounded-lg text-zinc-500 hover:text-rose-400 cursor-pointer"
+                      className="min-h-8 min-w-8 flex items-center justify-center rounded-lg text-zinc-500 hover:text-rose-400 cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -831,13 +572,15 @@ export function ExerciseCatalogSection({
                   />
                   <span className="text-[11px] text-zinc-500">
                     {ex.equipment
-                      ? EQUIPMENT_LABELS[ex.equipment]
+                      ? getEquipmentLabel(ex.equipment, locale)
                       : ex.byEquipment.length > 0
                         ? t('catalog.typeAtWorkoutList', {
-                            list: ex.byEquipment.map((b) => EQUIPMENT_LABELS[b.equipment]).join(', '),
+                            list: ex.byEquipment
+                              .map((b) => getEquipmentLabel(b.equipment, locale))
+                              .join(', '),
                           })
                         : t('catalog.typeAtWorkout')}{' '}
-                    · {ex.workoutCount} ses.
+                    · {t('routes.sesShort', { n: ex.workoutCount })}
                   </span>
                 </div>
                 {ex.secondarySubgroups.length > 0 && (
@@ -880,6 +623,7 @@ export function ExerciseCatalogSection({
                               weightKg: s.weightKg,
                               loadLabel: s.loadLabel,
                               reps: s.reps,
+                              locale,
                             })
                           )
                           .join(', '),

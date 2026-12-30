@@ -18,8 +18,9 @@ export function sanitizeCoachProse(text: string): string {
   }
 
   return cleaned
+    .replace(/[\r\n\t]+/g, ' ')
     .replace(/\s+([.,;:!?])/g, '$1')
-    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/ {2,}/g, ' ')
     .trim();
 }
 
@@ -84,8 +85,10 @@ function collectNumbers(
   value: unknown,
   out: Set<number>,
   minuteOut: Set<number>,
+  clockMinutesOut: Set<number>,
   key?: string,
-  parentIsMinutes = false
+  parentIsMinutes = false,
+  depth = 0
 ): void {
   const isPctKey = Boolean(key && /pct$/i.test(key));
   const keyIsMinutes = Boolean(key && DURATION_MINUTE_KEY_RE.test(key) && !isPctKey);
@@ -100,17 +103,25 @@ function collectNumbers(
     return;
   }
   if (typeof value === 'string') {
-    // Capture HH:MM clock values as separate hours/minutes and decimal strings if any
+    // Capture HH:MM clock values into dedicated clock pool (never dump raw h/m into global allowed)
     const clock = value.match(/^(\d{2}):(\d{2})$/);
     if (clock) {
-      out.add(Number(clock[1]));
-      out.add(Number(clock[2]));
+      const h = Number(clock[1]);
+      const m = Number(clock[2]);
+      if (h >= 0 && h <= 23 && m >= 0 && m <= 59) {
+        clockMinutesOut.add(h * 60 + m);
+      }
+      return;
     }
+    // Only allow YYYY-MM-DD components from root/header level (avoid polluting 1..31 from history arrays)
     const dateMatch = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
     if (dateMatch) {
-      out.add(Number(dateMatch[1]));
-      out.add(Number(dateMatch[2]));
-      out.add(Number(dateMatch[3]));
+      if (depth <= 1) {
+        out.add(Number(dateMatch[1]));
+        out.add(Number(dateMatch[2]));
+        out.add(Number(dateMatch[3]));
+      }
+      return;
     }
     // Extract numeric values embedded in deterministic option labels, signals, or conditioned text
     if (key && DETERMINISTIC_TEXT_KEYS.has(key)) {
@@ -132,29 +143,39 @@ function collectNumbers(
     return;
   }
   if (Array.isArray(value)) {
-    for (const item of value) collectNumbers(item, out, minuteOut, key, inMinuteContext);
+    for (const item of value) {
+      collectNumbers(item, out, minuteOut, clockMinutesOut, key, inMinuteContext, depth + 1);
+    }
     return;
   }
   if (value && typeof value === 'object') {
     const obj = value as Record<string, unknown>;
     const objIsMinutes = inMinuteContext || obj.unit === 'min';
     for (const [k, v] of Object.entries(obj)) {
-      collectNumbers(v, out, minuteOut, k, objIsMinutes);
+      collectNumbers(v, out, minuteOut, clockMinutesOut, k, objIsMinutes, depth + 1);
     }
   }
 }
 
 function addDerivedMinuteEquivalents(minuteValues: Set<number>, out: Set<number>): void {
   for (const n of minuteValues) {
-    // For integer minute values (30..3000), also allow hours/minutes breakdown & decimal hours
+    // For integer minute values (30..3000), allow decimal hours (and exact integer hours)
+    // without dumping stray `n % 60` minute remainders into the global allowed pool.
     if (Number.isInteger(n) && n >= 30 && n <= 3000) {
-      const h = Math.floor(n / 60);
-      const m = n % 60;
-      out.add(h);
-      out.add(m);
       out.add(Math.round((n / 60) * 10) / 10);
+      if (n % 60 === 0) {
+        out.add(n / 60);
+      }
     }
   }
+}
+
+function isAllowedClockCandidate(mins: number, allowedClockMinutes: Set<number>): boolean {
+  for (const a of allowedClockMinutes) {
+    const diff = Math.abs(mins - a);
+    if (Math.min(diff, 1440 - diff) <= 2) return true;
+  }
+  return false;
 }
 
 function parseSpanishNumberToken(raw: string): number | null {
@@ -218,7 +239,8 @@ export function flattenCoachOutputText(output: CoachOutputDTO): string {
 export function numberCheck(outputText: string, input: unknown): CoachNumberCheckDTO {
   const allowed = new Set<number>([0, 1, 2, 3, 4, 5, 7, 8, 14, 24, 28, 30, 48, 60, 100]);
   const minuteValues = new Set<number>();
-  collectNumbers(input, allowed, minuteValues);
+  const allowedClockMinutes = new Set<number>();
+  collectNumbers(input, allowed, minuteValues, allowedClockMinutes);
   addDerivedMinuteEquivalents(minuteValues, allowed);
 
   // Also check explicit "Xh Ymin" / "X h Y min" spans as total minutes
@@ -226,6 +248,7 @@ export function numberCheck(outputText: string, input: unknown): CoachNumberChec
   const durationRegex =
     /(\d+)\s*(?:h(?:oras?|ours?|rs?)?)\s*(?:(?:y|and)\s*)?(\d+)\s*m(?:in(?:utos?|utes?|s)?)?/gi;
   const tokens: Array<{ label: string; value: number }> = [];
+  const clockTokens: Array<{ label: string; minutes: number }> = [];
 
   textToScan = textToScan.replace(durationRegex, (full, hStr: string, mStr: string) => {
     const totalMin = Number(hStr) * 60 + Number(mStr);
@@ -233,7 +256,19 @@ export function numberCheck(outputText: string, input: unknown): CoachNumberChec
     return ' ';
   });
 
-  // Strip ISO dates (YYYY-MM-DD) or clock times (HH:MM) after extracting hours/minutes or ignoring pure dates
+  // Validate HH:MM clock times against dedicated allowedClockMinutes (±2 min tolerance)
+  // and remove them before numRegex so they are not split into two loose integers.
+  textToScan = textToScan.replace(/\b(\d{1,2}):(\d{2})\b/g, (full, hStr: string, mStr: string) => {
+    const h = Number(hStr);
+    const m = Number(mStr);
+    if (h >= 0 && h <= 23 && m >= 0 && m <= 59) {
+      clockTokens.push({ label: full, minutes: h * 60 + m });
+      return ' ';
+    }
+    return full;
+  });
+
+  // Strip ISO dates (YYYY-MM-DD)
   textToScan = textToScan.replace(/\b\d{4}-\d{2}-\d{2}\b/g, ' ');
 
   const numRegex =
@@ -249,6 +284,13 @@ export function numberCheck(outputText: string, input: unknown): CoachNumberChec
 
   let matched = 0;
   const unmatched: string[] = [];
+  for (const clk of clockTokens) {
+    if (isAllowedClockCandidate(clk.minutes, allowedClockMinutes)) {
+      matched += 1;
+    } else if (!unmatched.includes(clk.label)) {
+      unmatched.push(clk.label);
+    }
+  }
   for (const tok of tokens) {
     if (isAllowedCandidate(tok.value, allowed)) {
       matched += 1;
@@ -258,7 +300,7 @@ export function numberCheck(outputText: string, input: unknown): CoachNumberChec
   }
 
   return {
-    total: tokens.length,
+    total: tokens.length + clockTokens.length,
     matched,
     unmatched,
   };

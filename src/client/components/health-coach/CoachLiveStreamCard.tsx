@@ -14,16 +14,18 @@ export interface LiveToolTraceItem {
   done: boolean;
 }
 
-const TOOL_LABELS: Record<string, string> = {
-  query_conditioned_split: 'Comparativa condicionada A/B',
-  query_partial_correlation: 'Correlación parcial',
-  inspect_interaction_matrix: 'Matriz de interacción 2×2',
-  inspect_exercise_deep: 'Inspección de ejercicio',
-  inspect_muscle_volume_recovery: 'Volumen y recuperación muscular',
-  inspect_day_timeline: 'Zoom temporal del día',
-  search_similar_episodes: 'Memoria de episodios similares',
-  test_hypothesis_rule: 'Test estadístico de hipótesis',
-};
+const KNOWN_TOOL_NAMES = new Set<string>([
+  'query_conditioned_split',
+  'query_partial_correlation',
+  'inspect_interaction_matrix',
+  'inspect_exercise_deep',
+  'inspect_muscle_volume_recovery',
+  'inspect_day_timeline',
+  'inspect_climbing_sessions',
+  'inspect_cardio_and_gps_sessions',
+  'search_similar_episodes',
+  'test_hypothesis_rule',
+]);
 
 interface CoachLiveStreamCardProps {
   liveState: CoachLiveStateDTO;
@@ -186,7 +188,9 @@ export function CoachLiveStreamCard({
                       <Loader2 className="w-3 h-3 text-violet-400 animate-spin shrink-0" />
                     )}
                     <span className="font-medium text-zinc-200 truncate">
-                      {TOOL_LABELS[tl.toolName] ? t(`coach.tool.${tl.toolName}` as Parameters<typeof t>[0]) : tl.toolName}
+                      {KNOWN_TOOL_NAMES.has(tl.toolName)
+                        ? t(`coach.tool.${tl.toolName}` as Parameters<typeof t>[0])
+                        : tl.toolName}
                     </span>
                   </div>
                   <span className="text-[10px] font-mono text-zinc-500 shrink-0">R{tl.round}</span>

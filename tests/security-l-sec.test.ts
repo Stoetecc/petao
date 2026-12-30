@@ -208,12 +208,12 @@ describe('Auditoría L-SEC (#106)', () => {
   });
 
   it('valida isSafeHttpBaseUrl contra esquemas inseguros, credenciales embebidas e IPs metadata/link-local permitiendo LAN', async () => {
-    expect(isSafeHttpBaseUrl('http://192.168.1.52:1234/v1')).toBe(true);
+    expect(isSafeHttpBaseUrl('http://192.168.1.99:1234/v1')).toBe(true);
     expect(isSafeHttpBaseUrl('http://localhost:1234/v1')).toBe(true);
     expect(isSafeHttpBaseUrl('https://ntfy.example.com')).toBe(true);
 
     expect(isSafeHttpBaseUrl('file:///etc/passwd')).toBe(false);
-    expect(isSafeHttpBaseUrl('http://user:pass@192.168.1.52:1234/v1')).toBe(false);
+    expect(isSafeHttpBaseUrl('http://user:pass@192.168.1.99:1234/v1')).toBe(false);
     expect(isSafeHttpBaseUrl('http://169.254.169.254/latest/meta-data')).toBe(false);
     expect(isSafeHttpBaseUrl('http://0.0.0.0:1234/v1')).toBe(false);
 

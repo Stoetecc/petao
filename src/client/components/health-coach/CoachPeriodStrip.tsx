@@ -1,5 +1,5 @@
 import { formatNumber } from '../../lib/format.js';
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { Calendar, ChevronDown, ChevronUp } from 'lucide-react';
 import type {
   CoachAnalyticsResponseDTO,
@@ -9,8 +9,11 @@ import type {
   CoachPresetId,
   CoachSleepAutonomicSeriesPointDTO,
 } from '../../../shared/types.js';
+import { useI18n } from '../../i18n/index.js';
 import {
+  WEEKDAYS_INITIAL_EN,
   WEEKDAYS_INITIAL_ES,
+  WEEKDAYS_SHORT_EN,
   WEEKDAYS_SHORT_ES,
   buildMonthCalendarWeeks,
   formatCompactSteps,
@@ -122,18 +125,19 @@ function buildDayMap(analytics?: CoachAnalyticsResponseDTO): Map<string, DaySumm
 function getLensLegend(
   activePreset: CoachPresetId,
   sleepGoalHours: number,
-  dailyStepsGoal: number
+  dailyStepsGoal: number,
+  t: ReturnType<typeof useI18n>['t']
 ): string {
   if (activePreset === 'sleep_autonomic') {
-    return `Sueño (meta ${sleepGoalHours.toFixed(1)}h) · ≥meta · -1h · <meta-1h`;
+    return t('coach.strip.legendSleep', { goal: sleepGoalHours.toFixed(1) });
   }
   if (activePreset === 'strength_volume') {
-    return 'Fuerza y Vol. · descanso · ligera · media · alta · ● PR';
+    return t('coach.strip.legendStrength');
   }
   if (activePreset === 'body_energy') {
-    return `Pasos (meta ${formatCompactSteps(dailyStepsGoal)}/d) · ≥100% · 70–99% · <70% · ● pesaje`;
+    return t('coach.strip.legendBody', { goal: formatCompactSteps(dailyStepsGoal) });
   }
-  return 'Readiness · ≥75 alta · 50–74 normal · <50 baja · ● entreno';
+  return t('coach.strip.legendReadiness');
 }
 
 function getCellVisual(
@@ -141,7 +145,8 @@ function getCellVisual(
   activePreset: CoachPresetId,
   sleepGoalHours: number,
   dailyStepsGoal: number,
-  emptyChar: '·' | '—'
+  emptyChar: '·' | '—',
+  t: ReturnType<typeof useI18n>['t']
 ): {
   cellClass: string;
   valueText: string;
@@ -157,7 +162,7 @@ function getCellVisual(
       valueText: info?.sleepHours != null ? `${info.sleepHours.toFixed(1)}h` : emptyChar,
       valueClass: READINESS_SCORE_COLOR[tone],
       dotClass: info?.hasWorkout ? 'bg-orange-400' : null,
-      dotTitle: info?.workoutLabel ?? 'Día con entreno',
+      dotTitle: info?.workoutLabel ?? t('coach.strip.workoutDay'),
     };
   }
 
@@ -177,7 +182,7 @@ function getCellVisual(
       valueText,
       valueClass: STRENGTH_VALUE_COLOR[tone],
       dotClass: prs > 0 ? 'bg-emerald-400' : null,
-      dotTitle: prs > 0 ? `${prs} PR registrado(s)` : undefined,
+      dotTitle: prs > 0 ? t('coach.strip.prsLogged', { count: prs }) : undefined,
     };
   }
 
@@ -189,7 +194,9 @@ function getCellVisual(
       valueClass: READINESS_SCORE_COLOR[tone],
       dotClass: info?.rawWeightKg != null ? 'bg-cyan-400' : null,
       dotTitle:
-        info?.rawWeightKg != null ? `Pesaje: ${info.rawWeightKg.toFixed(1)} kg` : undefined,
+        info?.rawWeightKg != null
+          ? t('coach.strip.weighIn', { weight: info.rawWeightKg.toFixed(1) })
+          : undefined,
     };
   }
 
@@ -199,7 +206,7 @@ function getCellVisual(
     valueText: info?.readinessScore != null ? String(info.readinessScore) : emptyChar,
     valueClass: READINESS_SCORE_COLOR[tone],
     dotClass: info?.hasWorkout ? 'bg-orange-400' : null,
-    dotTitle: info?.workoutLabel ?? 'Día con entreno',
+    dotTitle: info?.workoutLabel ?? t('coach.strip.workoutDay'),
   };
 }
 
@@ -258,15 +265,19 @@ function getWeekSummary(
   };
 }
 
-function formatDayTooltip(dateIso: string, info?: DaySummary): string {
+function formatDayTooltip(
+  dateIso: string,
+  info: DaySummary | undefined,
+  t: ReturnType<typeof useI18n>['t']
+): string {
   if (!info) return dateIso;
   const parts = [dateIso];
   if (info.readinessScore != null) parts.push(`Readiness ${info.readinessScore}`);
-  if (info.sleepHours != null) parts.push(`Sueño ${info.sleepHours.toFixed(1)}h`);
+  if (info.sleepHours != null) parts.push(`${t('coach.strip.ttSleep')} ${info.sleepHours.toFixed(1)}h`);
   if (info.hrvMs != null) parts.push(`HRV ${Math.round(info.hrvMs)} ms`);
-  if (info.steps != null) parts.push(`Pasos ${formatNumber(info.steps)}`);
-  if (info.rawWeightKg != null) parts.push(`Peso ${info.rawWeightKg.toFixed(1)} kg`);
-  if (info.workoutLabel) parts.push(`Entreno: ${info.workoutLabel}`);
+  if (info.steps != null) parts.push(`${t('coach.strip.ttSteps')} ${formatNumber(info.steps)}`);
+  if (info.rawWeightKg != null) parts.push(`${t('coach.strip.ttWeight')} ${info.rawWeightKg.toFixed(1)} kg`);
+  if (info.workoutLabel) parts.push(`${t('coach.strip.ttWorkout')}: ${info.workoutLabel}`);
   return parts.join(' · ');
 }
 
@@ -283,6 +294,10 @@ export function CoachPeriodStrip({
   onSelectDay,
   onSelectWeek,
 }: CoachPeriodStripProps) {
+  const { t, locale } = useI18n();
+  const weekdaysInitial = locale === 'en' ? WEEKDAYS_INITIAL_EN : WEEKDAYS_INITIAL_ES;
+  const weekdaysShort = locale === 'en' ? WEEKDAYS_SHORT_EN : WEEKDAYS_SHORT_ES;
+
   const validWeek = weekAnalytics?.rangeStart === weekStart ? weekAnalytics : undefined;
   const validMonth = monthAnalytics?.rangeStart === monthStart ? monthAnalytics : undefined;
   const todayIso = getTodayIso();
@@ -292,7 +307,7 @@ export function CoachPeriodStrip({
   const weeklyStepsGoal = activeAnalytics?.presets.bodyEnergy.kpis.stepsWeeklyGoal ?? 0;
   const dailyStepsGoal = weeklyStepsGoal > 0 ? Math.round(weeklyStepsGoal / 7) : 8000;
 
-  const legendText = getLensLegend(activePreset, sleepGoalHours, dailyStepsGoal);
+  const legendText = getLensLegend(activePreset, sleepGoalHours, dailyStepsGoal, t);
 
   const weekDayMap = useMemo(() => buildDayMap(validWeek), [validWeek]);
   const monthDayMap = useMemo(() => buildDayMap(validMonth), [validMonth]);
@@ -311,7 +326,7 @@ export function CoachPeriodStrip({
     return (
       <div className="pt-2 border-t border-zinc-800/70 space-y-1.5">
         <div className="flex items-center justify-between text-[10px] text-zinc-500">
-          <span>Semana del día</span>
+          <span>{t('coach.strip.weekOfDay')}</span>
           <span className="truncate">{legendText}</span>
         </div>
         <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
@@ -319,7 +334,7 @@ export function CoachPeriodStrip({
             const dayNum = Number(dateIso.slice(8, 10));
             const isFuture = dateIso > todayIso;
             const info = isFuture ? undefined : weekDayMap.get(dateIso);
-            const visual = getCellVisual(info, activePreset, sleepGoalHours, dailyStepsGoal, '·');
+            const visual = getCellVisual(info, activePreset, sleepGoalHours, dailyStepsGoal, '·', t);
             const isSelected = dateIso === anchorDate;
 
             return (
@@ -328,7 +343,11 @@ export function CoachPeriodStrip({
                 type="button"
                 disabled={isFuture && !isSelected}
                 onClick={() => onSelectDay(dateIso)}
-                title={isFuture ? `${dateIso} · Próximo día` : formatDayTooltip(dateIso, info)}
+                title={
+                  isFuture
+                    ? t('coach.strip.upcomingDay', { date: dateIso })
+                    : formatDayTooltip(dateIso, info, t)
+                }
                 aria-pressed={isSelected}
                 className={`relative flex flex-col items-center justify-center py-1.5 px-1 rounded-xl border transition-all ${
                   isSelected
@@ -339,7 +358,7 @@ export function CoachPeriodStrip({
                 }`}
               >
                 <span className="text-[10px] text-zinc-400 leading-none">
-                  {WEEKDAYS_INITIAL_ES[idx]} {dayNum}
+                  {weekdaysInitial[idx]} {dayNum}
                 </span>
                 <span
                   className={`mt-1 text-xs font-bold tabular-nums leading-none ${
@@ -366,7 +385,7 @@ export function CoachPeriodStrip({
     return (
       <div className="pt-2 border-t border-zinc-800/70 space-y-1.5">
         <div className="flex items-center justify-between gap-2 text-[10px] text-zinc-500">
-          <span>Pulsa un día para abrir su informe diario</span>
+          <span>{t('coach.strip.tapDayHint')}</span>
           <span className="hidden sm:inline truncate">{legendText}</span>
         </div>
         <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
@@ -374,7 +393,7 @@ export function CoachPeriodStrip({
             const dayNum = Number(dateIso.slice(8, 10));
             const isFuture = dateIso > todayIso;
             const info = isFuture ? undefined : weekDayMap.get(dateIso);
-            const visual = getCellVisual(info, activePreset, sleepGoalHours, dailyStepsGoal, '—');
+            const visual = getCellVisual(info, activePreset, sleepGoalHours, dailyStepsGoal, '—', t);
             const isAnchor = dateIso === anchorDate;
 
             const subMetric =
@@ -394,7 +413,11 @@ export function CoachPeriodStrip({
                 type="button"
                 disabled={isFuture && !isAnchor}
                 onClick={() => onSelectDay(dateIso)}
-                title={isFuture ? `${dateIso} · Próximo día` : formatDayTooltip(dateIso, info)}
+                title={
+                  isFuture
+                    ? t('coach.strip.upcomingDay', { date: dateIso })
+                    : formatDayTooltip(dateIso, info, t)
+                }
                 className={`relative flex flex-col items-start justify-between p-1.5 sm:p-2 rounded-xl border text-left transition-all min-h-[62px] ${
                   isAnchor
                     ? 'ring-1 ring-violet-400/50 border-violet-500/50 bg-violet-500/10 cursor-pointer hover:border-violet-400/60'
@@ -405,8 +428,8 @@ export function CoachPeriodStrip({
               >
                 <div className="w-full flex items-center justify-between gap-1">
                   <span className="text-[10px] font-medium text-zinc-400 truncate">
-                    <span className="sm:hidden">{WEEKDAYS_INITIAL_ES[idx]}</span>
-                    <span className="hidden sm:inline">{WEEKDAYS_SHORT_ES[idx]}</span> {dayNum}
+                    <span className="sm:hidden">{weekdaysInitial[idx]}</span>
+                    <span className="hidden sm:inline">{weekdaysShort[idx]}</span> {dayNum}
                   </span>
                   {visual.dotClass && (
                     <span
@@ -450,7 +473,7 @@ export function CoachPeriodStrip({
           className="inline-flex items-center gap-1.5 text-[11px] font-medium text-zinc-300 hover:text-zinc-100 cursor-pointer"
         >
           <Calendar className="w-3.5 h-3.5 text-violet-400" />
-          <span>Calendario del mes</span>
+          <span>{t('coach.strip.monthCalendar')}</span>
           {monthCalendarOpen ? (
             <ChevronUp className="w-3.5 h-3.5 text-zinc-500" />
           ) : (
@@ -464,8 +487,8 @@ export function CoachPeriodStrip({
         <div className="space-y-1">
           {/* Cabecera L..D */}
           <div className="grid grid-cols-[54px_repeat(7,minmax(0,1fr))] sm:grid-cols-[68px_repeat(7,minmax(0,1fr))] gap-1 text-center text-[10px] text-zinc-500">
-            <span className="text-left pl-1">Sem</span>
-            {WEEKDAYS_INITIAL_ES.map((wd, idx) => (
+            <span className="text-left pl-1">{t('coach.strip.weekCol')}</span>
+            {weekdaysInitial.map((wd, idx) => (
               <span key={wd + idx}>{wd}</span>
             ))}
           </div>
@@ -490,14 +513,20 @@ export function CoachPeriodStrip({
                 <button
                   type="button"
                   onClick={() => onSelectWeek(week.weekStart)}
-                  title={`Ver semana ${week.isoWeek} (${week.weekStart})`}
+                  title={t('coach.strip.viewWeekTitle', {
+                    week: week.isoWeek,
+                    date: week.weekStart,
+                  })}
                   className={`flex flex-col items-start justify-center px-1.5 py-1 rounded-lg border text-left transition-colors cursor-pointer ${
                     isAnchorWeek
                       ? 'bg-violet-500/15 border-violet-500/45 text-violet-200'
                       : 'bg-zinc-950/70 border-zinc-800/80 text-zinc-400 hover:border-zinc-600 hover:text-zinc-200'
                   }`}
                 >
-                  <span className="text-[10px] font-medium leading-none">S{week.isoWeek}</span>
+                  <span className="text-[10px] font-medium leading-none">
+                    {t('coach.strip.weekPrefix')}
+                    {week.isoWeek}
+                  </span>
                   <span
                     className={`mt-0.5 text-[11px] font-bold tabular-nums leading-none ${weekSummary.colorClass}`}
                   >
@@ -522,7 +551,8 @@ export function CoachPeriodStrip({
                     activePreset,
                     sleepGoalHours,
                     dailyStepsGoal,
-                    '·'
+                    '·',
+                    t
                   );
                   const isAnchorDay = day.dateIso === anchorDate;
 
@@ -533,7 +563,9 @@ export function CoachPeriodStrip({
                       disabled={isFuture && !isAnchorDay}
                       onClick={() => onSelectDay(day.dateIso)}
                       title={
-                        isFuture ? `${day.dateIso} · Próximo día` : formatDayTooltip(day.dateIso, info)
+                        isFuture
+                          ? t('coach.strip.upcomingDay', { date: day.dateIso })
+                          : formatDayTooltip(day.dateIso, info, t)
                       }
                       className={`relative flex flex-col items-center justify-center py-1 px-0.5 rounded-lg border transition-all ${
                         isAnchorDay

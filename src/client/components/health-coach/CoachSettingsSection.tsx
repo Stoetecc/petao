@@ -477,6 +477,7 @@ export function CoachSettingsSection({ settings }: { settings?: SettingsDTO }) {
             <input
               type="text"
               inputMode="decimal"
+              aria-label={t('coachSettings.sleepGoalPlaceholder')}
               value={goalSleepHours}
               onChange={(e) => {
                 setGoalSleepHours(e.target.value);
@@ -487,7 +488,7 @@ export function CoachSettingsSection({ settings }: { settings?: SettingsDTO }) {
             />
           </div>
           <div>
-            <label className="block text-xs text-zinc-400 mb-1">
+            <label htmlFor="coach-goal-steps" className="block text-xs text-zinc-400 mb-1">
               {t('coachSettings.stepsGoalLabel')}{' '}
               <span className="text-[10px] text-zinc-500">
                 {t('coachSettings.stepsGoalDaily', {
@@ -496,6 +497,7 @@ export function CoachSettingsSection({ settings }: { settings?: SettingsDTO }) {
               </span>
             </label>
             <input
+              id="coach-goal-steps"
               type="number"
               min={3500}
               max={700000}
@@ -509,10 +511,11 @@ export function CoachSettingsSection({ settings }: { settings?: SettingsDTO }) {
             />
           </div>
           <div>
-            <label className="block text-xs text-zinc-400 mb-1">
+            <label htmlFor="coach-goal-weight" className="block text-xs text-zinc-400 mb-1">
               {t('coachSettings.weightGoalLabel')}
             </label>
             <input
+              id="coach-goal-weight"
               type="text"
               value={goalWeightKg}
               onChange={(e) => {

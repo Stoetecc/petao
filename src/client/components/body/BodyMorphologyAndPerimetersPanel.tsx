@@ -21,12 +21,12 @@ import { t, useI18n } from '../../i18n/index.js';
 
 type PerimeterKey = 'waistCm' | 'chestCm' | 'hipCm' | 'armCm' | 'thighCm';
 
-const PERIMETER_SERIES_META: Array<{ key: PerimeterKey; label: string; color: string }> = [
-  { key: 'waistCm', label: 'Cintura', color: '#ec4899' },
-  { key: 'chestCm', label: 'Pecho', color: '#22d3ee' },
-  { key: 'armCm', label: 'Brazo', color: '#10b981' },
-  { key: 'thighCm', label: 'Muslo', color: '#f59e0b' },
-  { key: 'hipCm', label: 'Cadera', color: '#a78bfa' },
+const PERIMETER_SERIES_META: Array<{ key: PerimeterKey; color: string }> = [
+  { key: 'waistCm', color: '#ec4899' },
+  { key: 'chestCm', color: '#22d3ee' },
+  { key: 'armCm', color: '#10b981' },
+  { key: 'thighCm', color: '#f59e0b' },
+  { key: 'hipCm', color: '#a78bfa' },
 ];
 
 function whtrLabel(cat: BodyTelemetryDTO['morphology']['whtrCategory']): {
@@ -63,7 +63,7 @@ export function BodyMorphologyAndPerimetersPanel({
   windowKey: BodyTelemetryWindow;
   onOpenPerimeterLog?: () => void;
 }) {
-  useI18n();
+  const { locale } = useI18n();
   const [activeMetric, setActiveMetric] = useState<PerimeterKey | 'all'>('all');
   const m = telemetry.morphology;
   const comp = telemetry.composition;
@@ -81,14 +81,13 @@ export function BodyMorphologyAndPerimetersPanel({
     return perimeterList
       .filter((p) => p.referenceIndex !== null)
       .map((p) => ({
-        subject: p.label,
+        subject: t(`body.morph.${p.key}` as Parameters<typeof t>[0]),
         referenceIndex: p.referenceIndex!,
         referenceLine: 100,
         latestCm: p.latestCm,
-        referenceCm: p.referenceCm,
         pctOfHeight: p.pctOfHeight,
       }));
-  }, [m.perimeters]);
+  }, [m.perimeters, locale]);
 
   const radarMax = useMemo(() => {
     if (radarData.length === 0) return 120;
@@ -203,7 +202,7 @@ export function BodyMorphologyAndPerimetersPanel({
             className="rounded-xl bg-zinc-950/70 border border-zinc-800/80 p-2.5 space-y-1"
           >
             <div className="flex items-center justify-between text-[11px] text-zinc-400">
-              <span>{p.label}</span>
+              <span>{t(`body.morph.${p.key}` as Parameters<typeof t>[0])}</span>
               {p.pctOfHeight !== null && (
                 <span className="text-[10px] text-zinc-500">{t('body.morph.pctHeight', { p: p.pctOfHeight })}</span>
               )}
@@ -254,7 +253,6 @@ export function BodyMorphologyAndPerimetersPanel({
                             subject: string;
                             referenceIndex: number;
                             latestCm: number | null;
-                            referenceCm: number | null;
                             pctOfHeight: number | null;
                           }
                         | undefined;
@@ -276,9 +274,6 @@ export function BodyMorphologyAndPerimetersPanel({
                             <span className="text-zinc-100 font-medium">
                               {datum.referenceIndex}%
                             </span>
-                            {datum.referenceCm !== null && (
-                              <span className="text-zinc-500"> · ref. {datum.referenceCm} cm</span>
-                            )}
                           </div>
                         </div>
                       );

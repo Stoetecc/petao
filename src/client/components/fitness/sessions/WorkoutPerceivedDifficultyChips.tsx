@@ -92,7 +92,7 @@ export function WorkoutPerceivedDifficultyChips({
               onClick={() => onChange(active ? null : id)}
               aria-pressed={active}
               className={`inline-flex items-center rounded-full border font-medium transition-colors touch-manipulation cursor-pointer disabled:opacity-50 ${
-                compact ? 'px-2.5 py-1 text-[11px]' : 'px-3 py-1.5 text-xs'
+                compact ? 'min-h-9 px-3 py-1.5 text-[11px]' : 'min-h-10 px-3.5 py-2 text-xs'
               } ${
                 active
                   ? meta.activeCls

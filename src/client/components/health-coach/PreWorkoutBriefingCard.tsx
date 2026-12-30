@@ -6,37 +6,36 @@ import {
   BookOpen,
   CheckCircle2,
   ChevronDown,
-  ChevronUp,
-  Dumbbell,
   Eye,
-  Loader2,
   Mountain,
   Play,
-  RefreshCw,
   ShieldAlert,
-  Sparkles,
-  TrendingUp,
 } from 'lucide-react';
-import { CLIMBING_LEVEL_BY_ID } from '../../../shared/climbing.js';
 import type {
   CoachExerciseTargetDTO,
   CoachPreWorkoutBriefingDTO,
-  CoachPreWorkoutLlmAdviceDTO,
   CoachReadinessTrafficLight,
   FitnessRoutineDTO,
-  SettingsDTO,
 } from '../../../shared/types.js';
-import type { DraftTacticalBriefing } from '../../lib/active-workout.js';
 import { apiFetch, isOfflineOrTransientNetworkError } from '../../lib/api.js';
+import {
+  getDiscomfortZoneLabel,
+  getMuscleGroupLabel,
+} from '../../i18n/domain-labels.js';
 import { useI18n } from '../../i18n/index.js';
 import { resolveHealthModuleEnabled, useSettings } from '../../lib/useSettings.js';
 import { invalidateSwApiDataCache, pollForRecoveredResult } from '../../lib/coach-recovery.js';
-import type { GlossaryTermId } from '../../lib/glossary.js';
-import { InlineMarkdown } from '../InlineMarkdown.js';
 import { RoutinePreviewModal } from '../fitness/routines/RoutinePreviewModal.js';
 import { NocturnalMetricsStrip } from './NocturnalMetricsStrip.js';
+import {
+  LiveTacticalBriefingCard,
+  PreWorkoutLlmAdviceBox,
+  PreWorkoutTargetsAndAdvice,
+} from './PreWorkoutTargetsAndAdvice.js';
 import { TermTooltip } from '../TermTooltip.js';
 import { useToast } from '../Toast.js';
+
+export { PreWorkoutLlmAdviceBox, LiveTacticalBriefingCard };
 
 interface PreWorkoutBriefingCardProps {
   routines: FitnessRoutineDTO[];
@@ -55,33 +54,23 @@ type BriefingSelection =
 
 const TRAFFIC_UI: Record<
   CoachReadinessTrafficLight,
-  { label: string; badgeClass: string; borderClass: string; Icon: typeof CheckCircle2 }
+  { badgeClass: string; borderClass: string; Icon: typeof CheckCircle2 }
 > = {
   green: {
-    label: 'Listo para progresar',
     badgeClass: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35',
     borderClass: 'border-emerald-500/25',
     Icon: CheckCircle2,
   },
   amber: {
-    label: 'Precaución / RIR controlado',
     badgeClass: 'bg-amber-500/15 text-amber-300 border-amber-500/35',
     borderClass: 'border-amber-500/25',
     Icon: AlertTriangle,
   },
   red: {
-    label: 'Descarga sugerida',
     badgeClass: 'bg-rose-500/15 text-rose-300 border-rose-500/35',
     borderClass: 'border-rose-500/30',
     Icon: ShieldAlert,
   },
-};
-
-const ACTION_BADGE: Record<string, { label: string; cls: string }> = {
-  push: { label: 'Subir', cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' },
-  hold: { label: 'Consolidar', cls: 'bg-sky-500/15 text-sky-300 border-sky-500/30' },
-  deload: { label: 'Descarga', cls: 'bg-rose-500/15 text-rose-300 border-rose-500/30' },
-  new: { label: 'Nuevo', cls: 'bg-zinc-800 text-zinc-300 border-zinc-700' },
 };
 
 export function PreWorkoutBriefingCard({
@@ -125,8 +114,23 @@ export function PreWorkoutBriefingCard({
   const healthModuleEnabled = resolveHealthModuleEnabled(settingsQ.data);
 
   const briefingQ = useQuery({
-    queryKey: ['coach-pre-workout', queryKeySuffix],
+    queryKey: ['coach-pre-workout', queryKeySuffix, locale],
     queryFn: () => apiFetch<CoachPreWorkoutBriefingDTO>(queryPath),
+  });
+
+  const dismissCarryoverMut = useMutation({
+    mutationFn: () =>
+      apiFetch<{ ok: boolean; dismissedDateIso: string }>(
+        '/api/health-coach/pre-workout/dismiss-carryover',
+        { method: 'POST' }
+      ),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['coach-pre-workout'] });
+      toast.success(t('coach.pre.dismissCarryoverDone'));
+    },
+    onError: (err) => {
+      toast.error(err instanceof Error ? err.message : t('coach.pre.dismissCarryoverError'));
+    },
   });
 
   const generateMut = useMutation({
@@ -173,18 +177,16 @@ export function PreWorkoutBriefingCard({
         if (recovered) {
           return recovered;
         }
-        throw new Error(
-          'Se perdió la conexión esperando a la IA. Si el servidor termina, aparecerá al recargar.'
-        );
+        throw new Error(t('coach.pre.connectionLost'));
       }
     },
     onSuccess: (updated, vars) => {
-      qc.setQueryData(['coach-pre-workout', vars.keySuffix], updated);
+      qc.setQueryData(['coach-pre-workout', vars.keySuffix, locale], updated);
       invalidateSwApiDataCache();
-      toast.success('Briefing pre-entreno listo');
+      toast.success(t('coach.pre.aiGenerated'));
     },
     onError: (err) => {
-      toast.error(err instanceof Error ? err.message : 'No se pudo generar el análisis IA');
+      toast.error(err instanceof Error ? err.message : t('coach.pre.aiError'));
     },
   });
 
@@ -225,10 +227,10 @@ export function PreWorkoutBriefingCard({
               className={`inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap text-xs font-semibold px-2.5 py-1 rounded-full border ${ui.badgeClass}`}
             >
               <TrafficIcon className="w-3.5 h-3.5 shrink-0" />
-              <span>{ui.label}</span>
+              <span>{t(`coach.pre.traffic.${data.trafficLight}` as Parameters<typeof t>[0])}</span>
             </span>
             <span className="text-[11px] text-zinc-500 whitespace-nowrap">
-              Briefing de hoy ({data.dateIso})
+              {t('coach.pre.todayDate', { date: data.dateIso })}
             </span>
           </div>
           <p className="text-xs text-zinc-300 leading-relaxed">{data.trafficReason}</p>
@@ -238,7 +240,7 @@ export function PreWorkoutBriefingCard({
           {routines.length >= 1 && (
             <div className="relative flex-1 min-w-[140px] sm:flex-none sm:min-w-0">
               <select
-                aria-label="Sesión o rutina para briefing"
+                aria-label={t('coach.pre.selectAria')}
                 disabled={generateMut.isPending}
                 value={
                   isClimbingSelected
@@ -266,10 +268,10 @@ export function PreWorkoutBriefingCard({
                   const isAlt = data.recommendedRoutine?.alternativeRoutine?.id === rt.id;
                   const suffix = isRec
                     ? data.recommendedRoutine?.mode === 'fixed_sequence'
-                      ? ' (Toca hoy)'
-                      : ' (Recomendada)'
+                      ? ` (${t('coach.pre.dueToday')})`
+                      : ` (${t('coach.pre.recommended')})`
                     : isAlt
-                      ? ' (Alternativa fresca)'
+                      ? ` (${t('coach.pre.freshAlt')})`
                       : '';
                   return (
                     <option key={rt.id} value={rt.id}>
@@ -278,7 +280,7 @@ export function PreWorkoutBriefingCard({
                     </option>
                   );
                 })}
-                <option value="climbing">Escalada indoor</option>
+                <option value="climbing">{t('coach.pre.climbing')}</option>
               </select>
               <ChevronDown
                 aria-hidden="true"
@@ -291,12 +293,12 @@ export function PreWorkoutBriefingCard({
             <button
               type="button"
               onClick={() => setShowRoutinePreview(true)}
-              title={`Ver ejercicios de ${matchedRoutine.name}`}
-              aria-label={`Ver ejercicios de ${matchedRoutine.name}`}
+              title={t('coach.pre.previewRoutineTitle', { name: matchedRoutine.name })}
+              aria-label={t('coach.pre.previewRoutineTitle', { name: matchedRoutine.name })}
               className="inline-flex items-center justify-center gap-1.5 h-10 sm:h-9 px-3 rounded-xl bg-zinc-950 hover:bg-zinc-900 border border-zinc-800 hover:border-zinc-700 text-zinc-200 text-xs font-medium cursor-pointer whitespace-nowrap shrink-0"
             >
               <Eye className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
-              <span>Ver rutina</span>
+              <span>{t('coach.pre.previewRoutine')}</span>
             </button>
           )}
 
@@ -307,7 +309,7 @@ export function PreWorkoutBriefingCard({
               className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-10 sm:h-9 px-3.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-200 text-xs font-semibold cursor-pointer whitespace-nowrap"
             >
               <Mountain className="w-3.5 h-3.5 shrink-0" />
-              <span>Empezar Escalada</span>
+              <span>{t('coach.pre.startClimbing')}</span>
             </button>
           ) : (
             matchedRoutine && (
@@ -317,7 +319,7 @@ export function PreWorkoutBriefingCard({
                 className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-10 sm:h-9 px-3.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-200 text-xs font-semibold cursor-pointer whitespace-nowrap"
               >
                 <Play className="w-3.5 h-3.5 fill-current shrink-0" />
-                <span>Empezar {matchedRoutine.name}</span>
+                <span>{t('coach.pre.startRoutineName', { name: matchedRoutine.name })}</span>
               </button>
             )
           )}
@@ -351,21 +353,23 @@ export function PreWorkoutBriefingCard({
             </div>
             <div className="rounded-xl bg-zinc-950/75 border border-zinc-800/80 px-3 py-2">
               <span className="text-[10px] uppercase tracking-wider text-zinc-500">
-                <TermTooltip termId="rhr">FC reposo</TermTooltip>
+                <TermTooltip termId="rhr">{t('health.colRhr')}</TermTooltip>
               </span>
               <p className="font-semibold text-zinc-100 tabular-nums mt-0.5">
                 {data.restingHrBpm != null ? `${data.restingHrBpm} bpm` : '—'}
               </p>
             </div>
             <div className="rounded-xl bg-zinc-950/75 border border-zinc-800/80 px-3 py-2">
-              <span className="text-[10px] uppercase tracking-wider text-zinc-500">Sueño</span>
+              <span className="text-[10px] uppercase tracking-wider text-zinc-500">
+                {t('coach.pre.sleepLabel')}
+              </span>
               <p className="font-semibold text-zinc-100 tabular-nums mt-0.5">{sleepLabel}</p>
             </div>
           </>
         )}
         <div className="rounded-xl bg-zinc-950/75 border border-zinc-800/80 px-3 py-2">
           <span className="text-[10px] uppercase tracking-wider text-zinc-500">
-            <TermTooltip termId="acwr">ACWR</TermTooltip> carga
+            <TermTooltip termId="acwr">ACWR</TermTooltip> {t('coach.pre.loadWord')}
           </span>
           <p className="font-semibold text-zinc-100 tabular-nums mt-0.5">
             {data.acwr != null ? data.acwr.toFixed(2) : '—'}
@@ -382,22 +386,37 @@ export function PreWorkoutBriefingCard({
         />
       )}
 
-      {data.discomfortAlerts && data.discomfortAlerts.length > 0 && (
+      {((data.discomfortAlerts && data.discomfortAlerts.length > 0) || data.carriedOverFromYesterday) && (
         <div className="rounded-xl bg-rose-500/10 border border-rose-500/30 px-3.5 py-2.5 space-y-1 text-xs">
-          <div className="flex items-center gap-1.5 font-semibold text-rose-200">
-            <AlertTriangle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
-            <span>Molestias activas detectadas en tu check-in</span>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 font-semibold text-rose-200">
+              <AlertTriangle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+              <span>{t('coach.pre.discomfortTitle')}</span>
+            </div>
+            {data.carriedOverFromYesterday && (
+              <button
+                type="button"
+                disabled={dismissCarryoverMut.isPending}
+                onClick={() => dismissCarryoverMut.mutate()}
+                className="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-zinc-950/70 hover:bg-zinc-900 border border-rose-500/40 text-rose-100 text-[11px] font-medium cursor-pointer disabled:opacity-50"
+              >
+                {t('coach.pre.dismissCarryoverBtn')}
+              </button>
+            )}
           </div>
-          <ul className="space-y-0.5 text-[11px] text-rose-100/90">
-            {data.discomfortAlerts.map((a) => (
-              <li key={a.zone}>
-                <strong>
-                  {a.label} ({a.severity}/3)
-                </strong>
-                {a.affectsSelectedRoutine ? ' · Afecta a la sesión' : ''}: {a.recommendation}
-              </li>
-            ))}
-          </ul>
+          {data.discomfortAlerts && data.discomfortAlerts.length > 0 && (
+            <ul className="space-y-0.5 text-[11px] text-rose-100/90">
+              {data.discomfortAlerts.map((a) => (
+                <li key={a.zone}>
+                  <strong>
+                    {getDiscomfortZoneLabel(a.zone, locale)} ({a.severity}/3)
+                  </strong>
+                  {a.affectsSelectedRoutine ? ` · ${t('coach.pre.affectsSession')}` : ''}:{' '}
+                  {a.recommendation}
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       )}
 
@@ -410,9 +429,9 @@ export function PreWorkoutBriefingCard({
                 <strong className="text-zinc-100">
                   {data.recommendedRoutine.mode === 'fixed_sequence'
                     ? data.recommendedRoutine.recoveredSkipped
-                      ? 'Ciclo fijo · pendiente:'
-                      : 'Ciclo fijo:'
-                    : 'Rotación recomendada:'}
+                      ? t('coach.pre.fixedCyclePending')
+                      : t('coach.pre.fixedCycle')
+                    : t('coach.pre.recommendedRotation')}
                 </strong>{' '}
                 {data.recommendedRoutine.name} — {data.recommendedRoutine.reason}
               </span>
@@ -429,7 +448,11 @@ export function PreWorkoutBriefingCard({
                   <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
                   <span className="text-amber-100/90 leading-relaxed">
                     {altSelected && alt
-                      ? `Has cambiado hoy a ${alt.name} (${alt.avgFreshnessPct}% fresco). ${data.recommendedRoutine.name} quedará pendiente en el ciclo.`
+                      ? t('coach.pre.switchedToday', {
+                          alt: alt.name,
+                          pct: alt.avgFreshnessPct,
+                          orig: data.recommendedRoutine.name,
+                        })
                       : data.recommendedRoutine.warning}
                   </span>
                 </div>
@@ -444,7 +467,7 @@ export function PreWorkoutBriefingCard({
                     }
                     className="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-200 text-[11px] font-semibold cursor-pointer whitespace-nowrap"
                   >
-                    Cambiar hoy a {alt.name}
+                    {t('coach.pre.switchToday', { name: alt.name })}
                   </button>
                 )}
               </div>
@@ -456,7 +479,8 @@ export function PreWorkoutBriefingCard({
       {/* Frescura muscular */}
       <div className="space-y-1.5">
         <p className="text-[11px] font-medium text-zinc-400">
-          <TermTooltip termId="muscle_freshness">Frescura muscular</TermTooltip> (primarios ×1 + secundarios ×0.5 + escalada 48h)
+          <TermTooltip termId="muscle_freshness">{t('coach.pre.muscleFreshness')}</TermTooltip>{' '}
+          {t('coach.pre.muscleFreshnessHint')}
         </p>
         <div className="flex flex-wrap gap-1.5">
           {data.muscleFreshness.map((m) => {
@@ -469,13 +493,20 @@ export function PreWorkoutBriefingCard({
             return (
               <span
                 key={m.muscleGroup}
-                title={`${m.effectiveSets7d} series efectivas 7d${m.lastTrainedDateIso ? ` · Último: ${m.lastTrainedDateIso}` : ''}`}
+                title={`${t('coach.pre.effectiveSets7d', { count: m.effectiveSets7d })}${
+                  m.lastTrainedDateIso
+                    ? ` · ${t('coach.pre.lastTrained', { date: m.lastTrainedDateIso })}`
+                    : ''
+                }`}
                 className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] tabular-nums ${cls}`}
               >
-                <span>{m.label}</span>
+                <span>{getMuscleGroupLabel(m.muscleGroup as Parameters<typeof getMuscleGroupLabel>[0], locale)}</span>
                 <span className="font-semibold">{m.freshnessPct}%</span>
                 {m.recentSecondaryFromClimbing && (
-                  <Mountain className="w-3 h-3 text-cyan-300" aria-label="Solape escalada 48h" />
+                  <Mountain
+                    className="w-3 h-3 text-cyan-300"
+                    aria-label={t('coach.pre.climbingOverlap48h')}
+                  />
                 )}
               </span>
             );
@@ -489,7 +520,7 @@ export function PreWorkoutBriefingCard({
           <span className="inline-flex items-center gap-1 text-[11px] text-violet-300 font-medium mr-1">
             <BookOpen className="w-3.5 h-3.5" />
             <span>
-              <TermTooltip termId="playbook">Playbook</TermTooltip> activo:
+              <TermTooltip termId="playbook">Playbook</TermTooltip> {t('coach.pre.playbookActive')}:
             </span>
           </span>
           {data.activePlaybookRules.map((rule) => (
@@ -504,263 +535,24 @@ export function PreWorkoutBriefingCard({
         </div>
       )}
 
-      {/* Objetivos por ejercicio / Plan sugerido de escalada (colapsable) */}
-      {isClimbingSelected && data.climbingContext ? (
-        <div className="rounded-xl bg-zinc-950/75 border border-zinc-800/80">
-          <button
-            type="button"
-            onClick={() => setShowTargets((v) => !v)}
-            className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs font-medium text-zinc-200 cursor-pointer"
-          >
-            <span className="inline-flex flex-wrap items-center gap-1.5 min-w-0 text-left">
-              <Mountain className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-              <span>
-                Plan sugerido para Escalada indoor · frescura{' '}
-                {data.climbingContext.climbingMusclesFreshnessPct}%
-              </span>
-              {(() => {
-                const badge =
-                  ACTION_BADGE[data.climbingContext.progressionAction] ?? ACTION_BADGE.hold!;
-                return (
-                  <span
-                    className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border tabular-nums ${badge.cls}`}
-                  >
-                    {badge.label} · {data.climbingContext.recommendedMinRoutes}-
-                    {data.climbingContext.recommendedMaxRoutes} rutas
-                  </span>
-                );
-              })()}
-            </span>
-            {showTargets ? (
-              <ChevronUp className="w-4 h-4 text-zinc-400 shrink-0" />
-            ) : (
-              <ChevronDown className="w-4 h-4 text-zinc-400 shrink-0" />
-            )}
-          </button>
-
-          {showTargets && (
-            <div className="px-3.5 pb-3 pt-2 border-t border-zinc-800/70 space-y-2.5 text-xs">
-              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-500/10 border border-sky-500/25 text-sky-200">
-                  <span className="text-sky-300 font-medium">Calent.:</span>
-                  {data.climbingContext.warmupColors.map((c) => (
-                    <span key={c} className="inline-flex items-center gap-1">
-                      <span
-                        className="w-2 h-2 rounded-full border border-white/25"
-                        style={{ backgroundColor: CLIMBING_LEVEL_BY_ID[c].hex }}
-                      />
-                      <span>{CLIMBING_LEVEL_BY_ID[c].colorEs}</span>
-                    </span>
-                  ))}
-                </span>
-
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/25 text-amber-200">
-                  <span className="text-amber-300 font-medium">Bloque:</span>
-                  {data.climbingContext.workingColors.map((c) => (
-                    <span key={c} className="inline-flex items-center gap-1">
-                      <span
-                        className="w-2 h-2 rounded-full border border-white/25"
-                        style={{ backgroundColor: CLIMBING_LEVEL_BY_ID[c].hex }}
-                      />
-                      <span>{CLIMBING_LEVEL_BY_ID[c].colorEs}</span>
-                    </span>
-                  ))}
-                </span>
-
-                {data.climbingContext.projectColors.length > 0 && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-violet-500/10 border border-violet-500/25 text-violet-200">
-                    <span className="text-violet-300 font-medium">Proyecto:</span>
-                    {data.climbingContext.projectColors.map((c) => (
-                      <span key={c} className="inline-flex items-center gap-1">
-                        <span
-                          className="w-2 h-2 rounded-full border border-white/25"
-                          style={{ backgroundColor: CLIMBING_LEVEL_BY_ID[c].hex }}
-                        />
-                        <span>{CLIMBING_LEVEL_BY_ID[c].colorEs}</span>
-                      </span>
-                    ))}
-                  </span>
-                )}
-
-                <span className="px-2 py-0.5 rounded-full bg-zinc-900 border border-zinc-800 text-zinc-300 tabular-nums">
-                  Máx. {data.climbingContext.recommendedMaxAttempts} int./bloque
-                </span>
-              </div>
-
-              <p className="text-zinc-200 leading-relaxed">{data.climbingContext.guidance}</p>
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-zinc-400">
-                {data.climbingContext.lastDateIso ? (
-                  <>
-                    <span>
-                      Última sesión:{' '}
-                      <strong className="text-zinc-200">
-                        {data.climbingContext.daysSinceLast === 0
-                          ? 'hoy'
-                          : data.climbingContext.daysSinceLast === 1
-                            ? 'hace 1 día'
-                            : `hace ${data.climbingContext.daysSinceLast} días`}
-                      </strong>
-                    </span>
-                    <span>
-                      Rutas:{' '}
-                      <strong className="text-zinc-200">
-                        {data.climbingContext.lastCompletedRoutes}/{data.climbingContext.lastTotalRoutes}
-                      </strong>{' '}
-                      completadas
-                    </span>
-                    {data.climbingContext.lastBestRouteLabel && (
-                      <span>
-                        Grado máx:{' '}
-                        <strong className="text-amber-300">
-                          {data.climbingContext.lastBestRouteLabel}
-                        </strong>
-                      </span>
-                    )}
-                    <span>
-                      Últimos 14d:{' '}
-                      <strong className="text-zinc-200">
-                        {data.climbingContext.sessionsLast14d}{' '}
-                        {data.climbingContext.sessionsLast14d === 1 ? 'sesión' : 'sesiones'}
-                      </strong>
-                    </span>
-                  </>
-                ) : (
-                  <span>Sin sesiones de escalada registradas aún</span>
-                )}
-              </div>
-            </div>
-          )}
-        </div>
-      ) : (
-        data.exerciseTargets.length > 0 && (
-          <div className="rounded-xl bg-zinc-950/75 border border-zinc-800/80">
-            <button
-              type="button"
-              onClick={() => setShowTargets((v) => !v)}
-              className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs font-medium text-zinc-200 cursor-pointer"
-            >
-              <span className="inline-flex items-center gap-1.5 min-w-0 text-left">
-                <Dumbbell className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                <span>
-                  Objetivos sugeridos para {targetRoutineMeta?.name ?? 'la rutina'} (
-                  {data.exerciseTargets.length})
-                </span>
-              </span>
-              {showTargets ? (
-                <ChevronUp className="w-4 h-4 text-zinc-400 shrink-0" />
-              ) : (
-                <ChevronDown className="w-4 h-4 text-zinc-400 shrink-0" />
-              )}
-            </button>
-
-            {showTargets && (
-              <div className="px-3.5 pb-3 pt-1 border-t border-zinc-800/70 space-y-2">
-                {data.exerciseTargets.map((t) => {
-                  const badge = ACTION_BADGE[t.progressionAction] ?? ACTION_BADGE.hold!;
-                  return (
-                    <div
-                      key={t.exerciseId}
-                      className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 sm:gap-2 text-xs py-1.5 border-b border-zinc-900 last:border-0"
-                    >
-                      <div className="min-w-0">
-                        <p className="font-medium text-zinc-100 truncate">{t.exerciseName}</p>
-                        <p className="text-[11px] text-zinc-400">{t.rationale}</p>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2 shrink-0 tabular-nums">
-                        {t.lastWeightKg != null && t.lastReps != null && (
-                          <span className="text-[11px] text-zinc-500">
-                            Últ: {t.lastWeightKg}kg × {t.lastReps}
-                          </span>
-                        )}
-                        <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${badge.cls}`}>
-                          <TrendingUp className="w-3 h-3 inline mr-1" />
-                          {t.recommendedWeightKg != null
-                            ? `${t.recommendedWeightKg}kg × ${t.recommendedReps ?? '-'}`
-                            : `${t.recommendedReps ?? '-'} reps`}
-                          {t.recommendedRir != null ? ` · RIR ${t.recommendedRir}` : ''}{' '}
-                          ({badge.label})
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        )
-      )}
-
-      {/* Consejero IA Pre-entreno (bajo demanda + cache) */}
-      <div className="pt-1 border-t border-zinc-800/80 space-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs font-medium text-violet-300 min-w-0">
-            <Sparkles className="w-3.5 h-3.5 shrink-0" />
-            <span>{t('coach.pre.title')}</span>
-            {data.llmAdvice && data.llmModel && (
-              <span className="text-[10px] text-zinc-500 font-normal">
-                · {data.llmModel}
-                {data.llmCached ? ' (cache)' : ''}
-              </span>
-            )}
-          </div>
-
-          <div className="flex items-center gap-1.5 shrink-0">
-            {data.llmAdvice && (data.llmLocale ?? 'es') !== locale && (
-              <button
-                type="button"
-                disabled={generateMut.isPending}
-                onClick={() =>
-                  generateMut.mutate({
-                    forceRefresh: true,
-                    keySuffix: queryKeySuffix,
-                    selection,
-                    fallbackRoutineId: briefingQ.data?.selectedRoutine?.id ?? null,
-                    previousRunId: briefingQ.data?.llmRunId ?? null,
-                    queryPath,
-                  })
-                }
-                className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-200 text-[11px] font-medium cursor-pointer disabled:opacity-50"
-              >
-                <RefreshCw className="w-3 h-3" />
-                <span>{locale === 'en' ? t('coach.regen.toEn') : t('coach.regen.toEs')}</span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              disabled={generateMut.isPending}
-              onClick={() =>
-                generateMut.mutate({
-                  forceRefresh: Boolean(data.llmAdvice),
-                  keySuffix: queryKeySuffix,
-                  selection,
-                  fallbackRoutineId: briefingQ.data?.selectedRoutine?.id ?? null,
-                  previousRunId: briefingQ.data?.llmRunId ?? null,
-                  queryPath,
-                })
-              }
-              className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-violet-500/15 hover:bg-violet-500/25 border border-violet-500/35 text-violet-200 text-xs font-medium cursor-pointer disabled:opacity-50"
-            >
-              {generateMut.isPending ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : data.llmAdvice ? (
-                <RefreshCw className="w-3.5 h-3.5" />
-              ) : (
-                <Sparkles className="w-3.5 h-3.5" />
-              )}
-              <span>
-                {generateMut.isPending
-                  ? t('coach.live.thinking')
-                  : data.llmAdvice
-                    ? t('coach.pre.regenerateAi')
-                    : t('coach.pre.generateAi')}
-              </span>
-            </button>
-          </div>
-        </div>
-
-        {data.llmAdvice && <PreWorkoutLlmAdviceBox advice={data.llmAdvice} />}
-      </div>
+      <PreWorkoutTargetsAndAdvice
+        data={data}
+        isClimbingSelected={isClimbingSelected}
+        targetRoutineName={targetRoutineMeta?.name ?? t('coach.pre.theRoutine')}
+        showTargets={showTargets}
+        onToggleTargets={() => setShowTargets((v) => !v)}
+        isGenerating={generateMut.isPending}
+        onGenerateAi={(forceRefresh) =>
+          generateMut.mutate({
+            forceRefresh,
+            keySuffix: queryKeySuffix,
+            selection,
+            fallbackRoutineId: briefingQ.data?.selectedRoutine?.id ?? null,
+            previousRunId: briefingQ.data?.llmRunId ?? null,
+            queryPath,
+          })
+        }
+      />
 
       <RoutinePreviewModal
         routine={matchedRoutine}
@@ -770,88 +562,5 @@ export function PreWorkoutBriefingCard({
         onStartRoutine={(rt) => onStartRoutine(rt, data.exerciseTargets, data)}
       />
     </section>
-  );
-}
-
-export function PreWorkoutLlmAdviceBox({ advice }: { advice: CoachPreWorkoutLlmAdviceDTO }) {
-  const seenTerms = new Set<GlossaryTermId>();
-  return (
-    <div className="rounded-xl bg-violet-500/5 border border-violet-500/20 p-3 space-y-2 text-xs">
-      <p className="font-semibold text-zinc-100">
-        <InlineMarkdown text={advice.headline} annotateGlossary seenTerms={seenTerms} />
-      </p>
-      <p className="text-zinc-300 leading-relaxed">
-        <InlineMarkdown
-          text={advice.strategySummary}
-          annotateGlossary
-          seenTerms={seenTerms}
-          strongClassName="font-bold text-zinc-100"
-        />
-      </p>
-      {advice.warnings.length > 0 && (
-        <ul className="space-y-1 text-amber-200/90 list-disc list-inside">
-          {advice.warnings.map((w, idx) => (
-            <li key={idx}>
-              <InlineMarkdown
-                text={w}
-                annotateGlossary
-                seenTerms={seenTerms}
-                strongClassName="font-bold text-amber-100"
-              />
-            </li>
-          ))}
-        </ul>
-      )}
-      {advice.adjustments.length > 0 && (
-        <ul className="space-y-1 text-emerald-200/90 list-disc list-inside">
-          {advice.adjustments.map((a, idx) => (
-            <li key={idx}>
-              <InlineMarkdown
-                text={a}
-                annotateGlossary
-                seenTerms={seenTerms}
-                strongClassName="font-bold text-emerald-100"
-              />
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
-
-export function LiveTacticalBriefingCard({
-  briefing,
-}: {
-  briefing: DraftTacticalBriefing | null | undefined;
-}) {
-  const [open, setOpen] = useState(false);
-  if (!briefing?.llmAdvice) return null;
-
-  return (
-    <div className="rounded-xl bg-violet-500/5 border border-violet-500/25">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className="w-full px-3 py-2 flex items-center justify-between gap-2 text-xs text-left cursor-pointer"
-      >
-        <span className="inline-flex items-center gap-1.5 min-w-0 text-violet-200 font-medium">
-          <Sparkles className="w-3.5 h-3.5 text-violet-400 shrink-0" />
-          <span className="truncate">
-            Lectura táctica IA · {briefing.llmAdvice.headline}
-          </span>
-        </span>
-        {open ? (
-          <ChevronUp className="w-4 h-4 text-violet-300 shrink-0" />
-        ) : (
-          <ChevronDown className="w-4 h-4 text-violet-300 shrink-0" />
-        )}
-      </button>
-      {open && (
-        <div className="px-3 pb-3 pt-1 border-t border-violet-500/15">
-          <PreWorkoutLlmAdviceBox advice={briefing.llmAdvice} />
-        </div>
-      )}
-    </div>
   );
 }

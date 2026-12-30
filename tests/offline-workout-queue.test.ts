@@ -816,4 +816,116 @@ describe('Cola offline persistente de sesiones (offline-workout-queue)', () => {
     expect(rBoth.synced).toHaveLength(2);
     expect(rBoth.remainingPending).toBe(0);
   });
+
+  it('regresión: mutación local antes de resolver IndexedDB fusiona ambos entrenos sin perder el de IDB', async () => {
+    installMockStorage();
+    resetOfflineWorkoutQueueForTests();
+
+    const idbItemA = {
+      queueId: 'wreq_race_idb_A',
+      sessionKind: 'strength',
+      name: 'Entreno IDB A',
+      dateIso: '2026-12-29',
+      summaryLabel: '1 serie',
+      request: {
+        endpoint: '/api/fitness/workouts',
+        method: 'POST',
+        payload: { clientRequestId: 'wreq_race_idb_A', name: 'Entreno IDB A' },
+      },
+      draftSnapshot: makeStrengthDraft({ clientRequestId: 'wreq_race_idb_A', name: 'Entreno IDB A' }),
+      queuedAt: 1000,
+      attempts: 0,
+      lastAttemptAt: null,
+      lastError: null,
+      status: 'pending',
+    };
+    const idbItemRemoved = {
+      ...idbItemA,
+      queueId: 'wreq_race_idb_deleted',
+      name: 'Entreno borrado antes de hidratar',
+      request: {
+        endpoint: '/api/fitness/workouts',
+        method: 'POST',
+        payload: { clientRequestId: 'wreq_race_idb_deleted', name: 'Entreno borrado antes de hidratar' },
+      },
+      draftSnapshot: makeStrengthDraft({ clientRequestId: 'wreq_race_idb_deleted' }),
+      queuedAt: 1500,
+    };
+
+    const idbStore = new Map<string, Record<string, unknown>>([
+      [idbItemA.queueId, idbItemA],
+      [idbItemRemoved.queueId, idbItemRemoved],
+    ]);
+    const objectStoreNames = new Set<string>(['workout_queue']);
+    let releaseGetAll!: () => void;
+
+    Object.defineProperty(globalThis, 'indexedDB', {
+      configurable: true,
+      writable: true,
+      value: {
+        open: () => {
+          const req: Record<string, unknown> = {};
+          const db = {
+            objectStoreNames: { contains: (name: string) => objectStoreNames.has(name) },
+            createObjectStore: (name: string) => {
+              objectStoreNames.add(name);
+            },
+            close: () => {},
+            transaction: () => {
+              const tx: Record<string, unknown> = {
+                objectStore: () => ({
+                  getAll: () => {
+                    const getReq: Record<string, unknown> = {};
+                    releaseGetAll = () => {
+                      getReq.result = Array.from(idbStore.values());
+                      (getReq.onsuccess as (() => void) | undefined)?.();
+                    };
+                    return getReq;
+                  },
+                  clear: () => {
+                    idbStore.clear();
+                  },
+                  put: (item: Record<string, unknown>) => {
+                    if (typeof item.queueId === 'string') {
+                      idbStore.set(item.queueId, item);
+                    }
+                  },
+                }),
+              };
+              queueMicrotask(() => {
+                (tx.oncomplete as (() => void) | undefined)?.();
+              });
+              return tx;
+            },
+          };
+          queueMicrotask(() => {
+            req.result = db;
+            (req.onsuccess as (() => void) | undefined)?.();
+          });
+          return req;
+        },
+      },
+    });
+
+    // Arranca hidratación con localStorage vacío
+    expect(getOfflineWorkoutQueue()).toEqual([]);
+
+    // Mutaciones locales antes de que IDB resuelva getAll()
+    const exMap = new Map<number, FitnessExerciseDTO>([[1, makeExercise()]]);
+    const draftB = makeStrengthDraft({ clientRequestId: 'wreq_race_local_B', name: 'Entreno Local B' });
+    enqueueWorkoutSubmission(buildWorkoutSubmissionFromDraft(draftB, exMap, 1_700_003_600), draftB);
+    removeQueuedWorkout('wreq_race_idb_deleted');
+
+    // Esperar a que se haya registrado releaseGetAll y resolver la lectura de IDB
+    await new Promise((r) => setTimeout(r, 15));
+    expect(typeof releaseGetAll).toBe('function');
+    releaseGetAll();
+    await new Promise((r) => setTimeout(r, 25));
+
+    const queue = getOfflineWorkoutQueue();
+    expect(queue.map((it) => it.queueId)).toEqual(['wreq_race_idb_A', 'wreq_race_local_B']);
+    expect(idbStore.has('wreq_race_idb_A')).toBe(true);
+    expect(idbStore.has('wreq_race_local_B')).toBe(true);
+    expect(idbStore.has('wreq_race_idb_deleted')).toBe(false);
+  });
 });

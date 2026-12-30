@@ -22,10 +22,11 @@ import {
   HEVY_MUSCLE_GROUPS,
 } from '../../../shared/hevy-constants.js';
 import { apiFetch } from '../../lib/api.js';
-import { EQUIPMENT_LABELS, MUSCLE_LABELS } from '../../lib/fitness-constants.js';
+import { getEquipmentLabel } from '../../lib/fitness-constants.js';
 import { useToast } from '../Toast.js';
 import { ModalDialog } from '../ModalDialog.js';
 import { useI18n } from '../../i18n/index.js';
+import { getMuscleGroupLabel } from '../../i18n/domain-labels.js';
 
 interface HevyMappingModalProps {
   isOpen: boolean;
@@ -34,52 +35,6 @@ interface HevyMappingModalProps {
 }
 
 type FilterMode = 'all' | 'pending' | 'mapped';
-
-const HEVY_EXERCISE_TYPE_LABELS: Record<(typeof HEVY_CUSTOM_EXERCISE_TYPES)[number], string> = {
-  weight_reps: 'Peso y repeticiones',
-  reps_only: 'Solo repeticiones',
-  bodyweight_reps: 'Peso corporal + reps',
-  bodyweight_assisted_reps: 'Asistido (contrapeso)',
-  duration: 'Duración',
-  weight_duration: 'Peso y duración',
-  distance_duration: 'Distancia y duración',
-  short_distance_weight: 'Distancia corta y peso',
-};
-
-const HEVY_EQUIPMENT_LABELS: Record<(typeof HEVY_EQUIPMENT_CATEGORIES)[number], string> = {
-  none: 'Sin equipo',
-  barbell: 'Barra',
-  dumbbell: 'Mancuerna',
-  kettlebell: 'Kettlebell',
-  machine: 'Máquina / Polea',
-  plate: 'Disco',
-  resistance_band: 'Banda elástica',
-  suspension: 'Suspensión',
-  other: 'Otro',
-};
-
-const HEVY_MUSCLE_LABELS: Record<(typeof HEVY_MUSCLE_GROUPS)[number], string> = {
-  chest: 'Pecho',
-  lats: 'Dorsal',
-  upper_back: 'Espalda alta',
-  traps: 'Trapecios',
-  lower_back: 'Lumbar',
-  shoulders: 'Hombros',
-  biceps: 'Bíceps',
-  triceps: 'Tríceps',
-  forearms: 'Antebrazos',
-  quadriceps: 'Cuádriceps',
-  hamstrings: 'Isquios',
-  glutes: 'Glúteos',
-  abductors: 'Abductores',
-  adductors: 'Aductores',
-  calves: 'Gemelos',
-  abdominals: 'Abdominales',
-  cardio: 'Cardio',
-  neck: 'Cuello',
-  full_body: 'Cuerpo completo',
-  other: 'Otro',
-};
 
 function inferHevyMuscleGroup(
   muscleGroup: MuscleGroup,
@@ -192,7 +147,7 @@ function TemplateThumbnail({ url, title }: { url: string | null; title: string }
 
 export function HevyMappingModal({ isOpen, onClose, onChanged }: HevyMappingModalProps) {
   const toast = useToast();
-  const { t: tr } = useI18n();
+  const { t: tr, locale } = useI18n();
   const qc = useQueryClient();
   const [filter, setFilter] = useState<FilterMode>('all');
   const [searchTerm, setSearchTerm] = useState('');
@@ -460,21 +415,15 @@ export function HevyMappingModal({ isOpen, onClose, onChanged }: HevyMappingModa
                         </span>
                         {t.effectiveEquipment && (
                           <span className="text-[10px] px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-300 border border-zinc-700">
-                            {EQUIPMENT_LABELS[t.effectiveEquipment]}
+                            {getEquipmentLabel(t.effectiveEquipment, locale)}
                           </span>
                         )}
                         <span className="text-[10px] px-2 py-0.5 rounded-full bg-zinc-950 text-zinc-400 border border-zinc-800">
-                          {MUSCLE_LABELS[t.muscleGroup]}
+                          {getMuscleGroupLabel(t.muscleGroup, locale)}
                         </span>
                         {t.loadMode !== 'weight' && (
                           <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
-                            {t.loadMode === 'assisted'
-                              ? 'Asistido'
-                              : t.loadMode === 'bodyweight'
-                                ? 'Peso corporal'
-                                : t.loadMode === 'options'
-                                  ? 'Opciones'
-                                  : 'Numérico'}
+                            {tr(`hevy.loadMode.${t.loadMode}` as Parameters<typeof tr>[0])}
                           </span>
                         )}
                       </div>
@@ -713,7 +662,7 @@ export function HevyMappingModal({ isOpen, onClose, onChanged }: HevyMappingModa
                           >
                             {HEVY_CUSTOM_EXERCISE_TYPES.map((et) => (
                               <option key={et} value={et}>
-                                {HEVY_EXERCISE_TYPE_LABELS[et]}
+                                {tr(`hevy.type.${et}` as Parameters<typeof tr>[0])}
                               </option>
                             ))}
                           </select>
@@ -733,7 +682,7 @@ export function HevyMappingModal({ isOpen, onClose, onChanged }: HevyMappingModa
                           >
                             {HEVY_EQUIPMENT_CATEGORIES.map((eq) => (
                               <option key={eq} value={eq}>
-                                {HEVY_EQUIPMENT_LABELS[eq]}
+                                {tr(`hevy.equip.${eq}` as Parameters<typeof tr>[0])}
                               </option>
                             ))}
                           </select>
@@ -751,7 +700,7 @@ export function HevyMappingModal({ isOpen, onClose, onChanged }: HevyMappingModa
                           >
                             {HEVY_MUSCLE_GROUPS.map((mg) => (
                               <option key={mg} value={mg}>
-                                {HEVY_MUSCLE_LABELS[mg]}
+                                {tr(`hevy.muscle.${mg}` as Parameters<typeof tr>[0])}
                               </option>
                             ))}
                           </select>

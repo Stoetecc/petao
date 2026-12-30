@@ -1203,7 +1203,7 @@ describe('Health Coach Backend', () => {
       return new Response('Not Found', { status: 404 });
     };
 
-    const llm = new LlmClient(() => 'http://192.168.1.52:1234/v1', mockFetch);
+    const llm = new LlmClient(() => 'http://192.168.1.99:1234/v1', mockFetch);
     const res = await llm.chatJson<{ titular: string }>({
       model: 'google/gemma-4-12b-qat',
       system: 'sys',

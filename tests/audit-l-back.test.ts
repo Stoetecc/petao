@@ -520,8 +520,8 @@ describe('Auditoría L-BACK (#107)', () => {
     });
     expect(rel.relativeStrengthTop.length).toBeGreaterThan(0);
     const topItem = rel.relativeStrengthTop[0]!;
-    // e1RM sube 70->85 (+21.43%) y peso EMA baja 78.0->77.6 => +22.0% fuerza relativa
-    expect(topItem.deltaRatioPct).toBe(22);
+    // e1RM sube 70->85 (+21.43%) y peso EMA continuo (dt=52d) baja 78.0->76.0 => +24.6% fuerza relativa
+    expect(topItem.deltaRatioPct).toBe(24.6);
 
     const commonParams = {
       period: 'month' as const,

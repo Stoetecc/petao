@@ -71,7 +71,7 @@ export function CoachTemporalContextBar({
   dayAnalytics,
   onSelectPeriod,
 }: CoachTemporalContextBarProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const validMonth = monthAnalytics?.rangeStart === monthStart ? monthAnalytics : undefined;
   const validWeek = weekAnalytics?.rangeStart === weekStart ? weekAnalytics : undefined;
   const validDay = dayAnalytics?.rangeStart === anchorDate ? dayAnalytics : undefined;
@@ -91,19 +91,19 @@ export function CoachTemporalContextBar({
     {
       id: 'month',
       levelLabel: t('coach.temporal.month'),
-      dateLabel: formatShortMonthEs(monthStart),
+      dateLabel: formatShortMonthEs(monthStart, locale),
       analytics: validMonth,
     },
     {
       id: 'week',
       levelLabel: t('coach.temporal.weekShort', { n: getIsoWeekNumber(weekStart) }),
-      dateLabel: formatShortWeekEs(weekStart),
+      dateLabel: formatShortWeekEs(weekStart, locale),
       analytics: validWeek,
     },
     {
       id: 'day',
       levelLabel: t('coach.temporal.day'),
-      dateLabel: formatShortDayEs(anchorDate),
+      dateLabel: formatShortDayEs(anchorDate, locale),
       analytics: validDay,
       extraDelta: dayDeltaVsWeek,
     },

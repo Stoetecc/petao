@@ -23,10 +23,10 @@ interface PostWorkoutDebriefModalProps {
   onClose: () => void;
 }
 
-const DROP_LABELS: Record<'low' | 'moderate' | 'high', { label: string; cls: string }> = {
-  low: { label: 'Baja', cls: 'text-emerald-300' },
-  moderate: { label: 'Moderada', cls: 'text-amber-300' },
-  high: { label: 'Alta', cls: 'text-rose-300' },
+const DROP_CLS: Record<'low' | 'moderate' | 'high', string> = {
+  low: 'text-emerald-300',
+  moderate: 'text-amber-300',
+  high: 'text-rose-300',
 };
 
 export function PostWorkoutDebriefModal({ workoutId, onClose }: PostWorkoutDebriefModalProps) {
@@ -35,7 +35,7 @@ export function PostWorkoutDebriefModal({ workoutId, onClose }: PostWorkoutDebri
   const qc = useQueryClient();
 
   const debriefQ = useQuery({
-    queryKey: ['coach-post-workout', workoutId],
+    queryKey: ['coach-post-workout', workoutId, locale],
     enabled: workoutId != null,
     queryFn: () => apiFetch<CoachPostWorkoutDebriefDTO>(`/api/health-coach/post-workout/${workoutId}`),
   });
@@ -65,18 +65,16 @@ export function PostWorkoutDebriefModal({ workoutId, onClose }: PostWorkoutDebri
         if (recovered) {
           return recovered;
         }
-        throw new Error(
-          'Se perdió la conexión esperando a la IA. Si el servidor termina, aparecerá al recargar.'
-        );
+        throw new Error(t('coach.pre.connectionLost'));
       }
     },
     onSuccess: (updated) => {
-      qc.setQueryData(['coach-post-workout', workoutId], updated);
+      qc.setQueryData(['coach-post-workout', workoutId, locale], updated);
       invalidateSwApiDataCache();
-      toast.success('Debrief IA generado');
+      toast.success(t('coach.post.aiGenerated'));
     },
     onError: (err) => {
-      toast.error(err instanceof Error ? err.message : 'Error generando debrief IA');
+      toast.error(err instanceof Error ? err.message : t('coach.post.aiError'));
     },
   });
 
@@ -88,13 +86,13 @@ export function PostWorkoutDebriefModal({ workoutId, onClose }: PostWorkoutDebri
       }),
     onSuccess: (_, perceivedDifficulty) => {
       qc.setQueryData<CoachPostWorkoutDebriefDTO | undefined>(
-        ['coach-post-workout', workoutId],
+        ['coach-post-workout', workoutId, locale],
         (prev) => (prev ? { ...prev, perceivedDifficulty } : prev)
       );
       void qc.invalidateQueries({ queryKey: ['fitness-overview'] });
       void qc.invalidateQueries({ queryKey: ['coach-pre-workout'] });
     },
-    onError: (err) => toast.error(err instanceof Error ? err.message : 'Error al guardar sensación'),
+    onError: (err) => toast.error(err instanceof Error ? err.message : t('coach.post.difficultyError')),
   });
 
   if (workoutId == null) return null;
@@ -122,10 +120,10 @@ export function PostWorkoutDebriefModal({ workoutId, onClose }: PostWorkoutDebri
             {data && (
               <p className="text-xs text-zinc-400 tabular-nums">
                 {data.activityKind === 'indoor_climbing' || data.climbingSummary
-                  ? `${data.dateIso} · ${data.durationMinutes} min · ${data.climbingSummary?.completedRoutes ?? 0}/${data.climbingSummary?.totalRoutes ?? 0} rutas${data.climbingSummary?.bestGradeLabel ? ` · máx ${data.climbingSummary.bestGradeLabel}` : ''}`
+                  ? `${data.dateIso} · ${data.durationMinutes} min · ${data.climbingSummary?.completedRoutes ?? 0}/${data.climbingSummary?.totalRoutes ?? 0} ${t('coach.post.routesWord')}${data.climbingSummary?.bestGradeLabel ? ` · ${t('coach.post.maxShort')} ${data.climbingSummary.bestGradeLabel}` : ''}`
                   : data.cardioSummary && data.totalSets === 0
                     ? `${data.dateIso} · ${data.durationMinutes} min${data.cardioSummary.distanceMeters != null && data.cardioSummary.distanceMeters > 0 ? ` · ${(data.cardioSummary.distanceMeters / 1000).toFixed(2)} km` : ''}${data.cardioSummary.paceSecPerKm != null ? ` · ${formatPace(data.cardioSummary.paceSecPerKm)}` : ''}`
-                    : `${data.dateIso} · ${data.durationMinutes} min · ${data.totalSets} series · ${formatNumber(data.totalVolumeKg)} kg`}
+                    : `${data.dateIso} · ${data.durationMinutes} min · ${data.totalSets} ${t('coach.post.setsWord')} · ${formatNumber(data.totalVolumeKg)} kg`}
               </p>
             )}
           </div>
@@ -142,13 +140,13 @@ export function PostWorkoutDebriefModal({ workoutId, onClose }: PostWorkoutDebri
         {debriefQ.isLoading && (
           <div className="py-8 flex items-center justify-center text-xs text-zinc-400 gap-2">
             <Loader2 className="w-4 h-4 animate-spin" />
-            <span>Calculando métricas de sesión...</span>
+            <span>{t('coach.post.calculating')}</span>
           </div>
         )}
 
         {debriefQ.isError && (
           <p className="text-xs text-rose-400 py-4">
-            No se pudo cargar el debrief de este entrenamiento.
+            {t('coach.post.loadError')}
           </p>
         )}
 
@@ -169,14 +167,16 @@ export function PostWorkoutDebriefModal({ workoutId, onClose }: PostWorkoutDebri
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
                   <div className="rounded-xl bg-zinc-950 border border-zinc-800 p-2.5">
                     <span className="text-[10px] text-zinc-500 uppercase">
-                      <TermTooltip termId="session_load">Carga sesión</TermTooltip>
+                      <TermTooltip termId="session_load">{t('coach.post.sessionLoad')}</TermTooltip>
                     </span>
                     <p className="font-semibold text-zinc-100 tabular-nums mt-0.5">
                       {data.sessionLoadScore} pts
                     </p>
                   </div>
                   <div className="rounded-xl bg-zinc-950 border border-zinc-800 p-2.5">
-                    <span className="text-[10px] text-zinc-500 uppercase">Rutas encadenadas</span>
+                    <span className="text-[10px] text-zinc-500 uppercase">
+                      {t('coach.post.routesSent')}
+                    </span>
                     <p className="font-semibold text-zinc-100 tabular-nums mt-0.5">
                       {data.climbingSummary?.completedRoutes ?? 0}/
                       {data.climbingSummary?.totalRoutes ?? 0}
@@ -186,22 +186,24 @@ export function PostWorkoutDebriefModal({ workoutId, onClose }: PostWorkoutDebri
                     </p>
                   </div>
                   <div className="rounded-xl bg-zinc-950 border border-zinc-800 p-2.5">
-                    <span className="text-[10px] text-zinc-500 uppercase">Grado máximo</span>
+                    <span className="text-[10px] text-zinc-500 uppercase">
+                      {t('coach.post.maxGrade')}
+                    </span>
                     <p className="font-semibold text-amber-300 tabular-nums mt-0.5 truncate">
                       {data.climbingSummary?.bestGradeLabel ?? '—'}
                     </p>
                   </div>
                   <div className="rounded-xl bg-zinc-950 border border-zinc-800 p-2.5">
                     <span className="text-[10px] text-zinc-500 uppercase">
-                      <TermTooltip termId="climbing_flash">A vista / Flash</TermTooltip>
+                      <TermTooltip termId="climbing_flash">{t('coach.post.flashOnsight')}</TermTooltip>
                     </span>
                     <p className="font-semibold text-emerald-300 tabular-nums mt-0.5">
-                      {data.climbingSummary?.flashCount ?? 0} ({data.climbingSummary?.totalAttempts ?? 0} int.)
+                      {data.climbingSummary?.flashCount ?? 0} ({data.climbingSummary?.totalAttempts ?? 0} {t('coach.post.attShort')})
                     </p>
                   </div>
                   <div className="rounded-xl bg-zinc-950 border border-zinc-800 p-2.5">
                     <span className="text-[10px] text-zinc-500 uppercase">
-                      <TermTooltip termId="acwr">ACWR</TermTooltip> tras sesión
+                      <TermTooltip termId="acwr">ACWR</TermTooltip> {t('coach.post.afterSession')}
                     </span>
                     <p className="font-semibold text-zinc-100 tabular-nums mt-0.5">
                       {data.acwrAfter != null ? data.acwrAfter.toFixed(2) : '—'}
@@ -209,7 +211,7 @@ export function PostWorkoutDebriefModal({ workoutId, onClose }: PostWorkoutDebri
                   </div>
                   <div className="rounded-xl bg-zinc-950 border border-zinc-800 p-2.5">
                     <span className="text-[10px] text-zinc-500 uppercase">
-                      <TermTooltip termId="pr">PRs</TermTooltip> logrados
+                      <TermTooltip termId="pr">PRs</TermTooltip> {t('coach.post.achieved')}
                     </span>
                     <p className="font-semibold text-amber-300 tabular-nums mt-0.5 inline-flex items-center gap-1">
                       <Award className="w-3.5 h-3.5" />
@@ -242,14 +244,14 @@ export function PostWorkoutDebriefModal({ workoutId, onClose }: PostWorkoutDebri
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
                   <div className="rounded-xl bg-zinc-950 border border-zinc-800 p-2.5">
                     <span className="text-[10px] text-zinc-500 uppercase">
-                      <TermTooltip termId="aerobic_load">Carga aeróbica</TermTooltip>
+                      <TermTooltip termId="aerobic_load">{t('coach.post.aerobicLoad')}</TermTooltip>
                     </span>
                     <p className="font-semibold text-sky-300 tabular-nums mt-0.5">
                       {data.cardioSummary.aerobicLoadScore} pts
                     </p>
                   </div>
                   <div className="rounded-xl bg-zinc-950 border border-zinc-800 p-2.5">
-                    <span className="text-[10px] text-zinc-500 uppercase">Distancia</span>
+                    <span className="text-[10px] text-zinc-500 uppercase">{t('coach.post.distance')}</span>
                     <p className="font-semibold text-zinc-100 tabular-nums mt-0.5">
                       {data.cardioSummary.distanceMeters != null && data.cardioSummary.distanceMeters > 0
                         ? `${(data.cardioSummary.distanceMeters / 1000).toFixed(2)} km`
@@ -263,7 +265,7 @@ export function PostWorkoutDebriefModal({ workoutId, onClose }: PostWorkoutDebri
                     </p>
                   </div>
                   <div className="rounded-xl bg-zinc-950 border border-zinc-800 p-2.5">
-                    <span className="text-[10px] text-zinc-500 uppercase">Ritmo medio</span>
+                    <span className="text-[10px] text-zinc-500 uppercase">{t('coach.post.avgPace')}</span>
                     <p className="font-semibold text-zinc-100 tabular-nums mt-0.5">
                       {data.cardioSummary.paceSecPerKm != null
                         ? formatPace(data.cardioSummary.paceSecPerKm)
@@ -271,7 +273,7 @@ export function PostWorkoutDebriefModal({ workoutId, onClose }: PostWorkoutDebri
                     </p>
                   </div>
                   <div className="rounded-xl bg-zinc-950 border border-zinc-800 p-2.5">
-                    <span className="text-[10px] text-zinc-500 uppercase">FC media / máx.</span>
+                    <span className="text-[10px] text-zinc-500 uppercase">{t('coach.post.hrAvgMax')}</span>
                     <p className="font-semibold text-rose-300 tabular-nums mt-0.5">
                       {data.cardioSummary.avgHrBpm != null ? `${data.cardioSummary.avgHrBpm} bpm` : '—'}
                       {data.cardioSummary.maxHrBpm != null && (
@@ -283,8 +285,8 @@ export function PostWorkoutDebriefModal({ workoutId, onClose }: PostWorkoutDebri
                   </div>
                   <div className="rounded-xl bg-zinc-950 border border-zinc-800 p-2.5">
                     <span className="text-[10px] text-zinc-500 uppercase">
-                      <TermTooltip termId="elevation_gain">Desnivel</TermTooltip> /{' '}
-                      <TermTooltip termId="cadence_spm">Cadencia</TermTooltip>
+                      <TermTooltip termId="elevation_gain">{t('coach.post.elevation')}</TermTooltip> /{' '}
+                      <TermTooltip termId="cadence_spm">{t('coach.post.cadence')}</TermTooltip>
                     </span>
                     <p className="font-semibold text-amber-300 tabular-nums mt-0.5">
                       {data.cardioSummary.elevationGainMeters != null
@@ -299,7 +301,7 @@ export function PostWorkoutDebriefModal({ workoutId, onClose }: PostWorkoutDebri
                   </div>
                   <div className="rounded-xl bg-zinc-950 border border-zinc-800 p-2.5">
                     <span className="text-[10px] text-zinc-500 uppercase">
-                      <TermTooltip termId="cardiac_drift">Deriva cardíaca</TermTooltip>
+                      <TermTooltip termId="cardiac_drift">{t('coach.post.cardiacDrift')}</TermTooltip>
                     </span>
                     <p
                       className={`font-semibold tabular-nums mt-0.5 ${
@@ -331,7 +333,7 @@ export function PostWorkoutDebriefModal({ workoutId, onClose }: PostWorkoutDebri
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-teal-500/15 hover:bg-teal-500/25 border border-teal-500/35 text-xs font-medium text-teal-200"
                     >
                       <Route className="w-3.5 h-3.5 text-teal-400" />
-                      <span>Abrir en Rutas y Cardio</span>
+                      <span>{t('coach.post.openInRoutes')}</span>
                     </Link>
                   </div>
                 )}
@@ -340,28 +342,36 @@ export function PostWorkoutDebriefModal({ workoutId, onClose }: PostWorkoutDebri
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
                 <div className="rounded-xl bg-zinc-950 border border-zinc-800 p-2.5">
                   <span className="text-[10px] text-zinc-500 uppercase">
-                    <TermTooltip termId="session_load">Carga sesión</TermTooltip>
+                    <TermTooltip termId="session_load">{t('coach.post.sessionLoad')}</TermTooltip>
                   </span>
                   <p className="font-semibold text-zinc-100 tabular-nums mt-0.5">
                     {data.sessionLoadScore} pts
                   </p>
                 </div>
                 <div className="rounded-xl bg-zinc-950 border border-zinc-800 p-2.5">
-                  <span className="text-[10px] text-zinc-500 uppercase">Volumen vs media</span>
+                  <span className="text-[10px] text-zinc-500 uppercase">
+                    {t('coach.post.volumeVsAvg')}
+                  </span>
                   <p className="font-semibold text-zinc-100 tabular-nums mt-0.5">
                     {data.volumeVsRoutineAvgPct != null
                       ? `${data.volumeVsRoutineAvgPct >= 0 ? '+' : ''}${data.volumeVsRoutineAvgPct}%`
-                      : 'Base inicial'}
+                      : t('coach.post.initialBaseline')}
                   </p>
                 </div>
                 <div className="rounded-xl bg-zinc-950 border border-zinc-800 p-2.5">
                   <span className="text-[10px] text-zinc-500 uppercase">
-                    <TermTooltip termId="intra_set_fatigue">Fatiga intra-serie</TermTooltip>
+                    <TermTooltip termId="intra_set_fatigue">{t('coach.post.intraSetFatigue')}</TermTooltip>
                   </span>
                   <p className="font-semibold tabular-nums mt-0.5">
                     {data.intraSetFatigueDropPct != null && data.intraSetDropClass ? (
-                      <span className={DROP_LABELS[data.intraSetDropClass].cls}>
-                        {data.intraSetFatigueDropPct}% ({DROP_LABELS[data.intraSetDropClass].label})
+                      <span className={DROP_CLS[data.intraSetDropClass]}>
+                        {data.intraSetFatigueDropPct}% (
+                        {data.intraSetDropClass === 'low'
+                          ? t('coach.post.dropLow')
+                          : data.intraSetDropClass === 'moderate'
+                            ? t('coach.post.dropMod')
+                            : t('coach.post.dropHigh')}
+                        )
                       </span>
                     ) : (
                       <span className="text-zinc-400">—</span>
@@ -370,7 +380,7 @@ export function PostWorkoutDebriefModal({ workoutId, onClose }: PostWorkoutDebri
                 </div>
                 <div className="rounded-xl bg-zinc-950 border border-zinc-800 p-2.5">
                   <span className="text-[10px] text-zinc-500 uppercase">
-                    <TermTooltip termId="rir">RIR</TermTooltip> medio
+                    <TermTooltip termId="rir">RIR</TermTooltip> {t('coach.post.avgWord')}
                   </span>
                   <p className="font-semibold text-zinc-100 tabular-nums mt-0.5">
                     {data.avgRir != null ? data.avgRir : '—'}
@@ -378,7 +388,7 @@ export function PostWorkoutDebriefModal({ workoutId, onClose }: PostWorkoutDebri
                 </div>
                 <div className="rounded-xl bg-zinc-950 border border-zinc-800 p-2.5">
                   <span className="text-[10px] text-zinc-500 uppercase">
-                    <TermTooltip termId="acwr">ACWR</TermTooltip> tras sesión
+                    <TermTooltip termId="acwr">ACWR</TermTooltip> {t('coach.post.afterSession')}
                   </span>
                   <p className="font-semibold text-zinc-100 tabular-nums mt-0.5">
                     {data.acwrAfter != null ? data.acwrAfter.toFixed(2) : '—'}
@@ -386,7 +396,7 @@ export function PostWorkoutDebriefModal({ workoutId, onClose }: PostWorkoutDebri
                 </div>
                 <div className="rounded-xl bg-zinc-950 border border-zinc-800 p-2.5">
                   <span className="text-[10px] text-zinc-500 uppercase">
-                    <TermTooltip termId="pr">PRs</TermTooltip> logrados
+                    <TermTooltip termId="pr">PRs</TermTooltip> {t('coach.post.achieved')}
                   </span>
                   <p className="font-semibold text-amber-300 tabular-nums mt-0.5 inline-flex items-center gap-1">
                     <Award className="w-3.5 h-3.5" />
@@ -402,7 +412,8 @@ export function PostWorkoutDebriefModal({ workoutId, onClose }: PostWorkoutDebri
                 <p className="text-xs font-semibold text-emerald-300 inline-flex items-center gap-1.5">
                   <TrendingUp className="w-3.5 h-3.5" />
                   <span>
-                    Progresos en <TermTooltip termId="e1rm">1RM estimado</TermTooltip>
+                    {t('coach.post.e1rmProgressPrefix')}{' '}
+                    <TermTooltip termId="e1rm">{t('coach.post.e1rmTerm')}</TermTooltip>
                   </span>
                 </p>
                 <div className="space-y-1">
@@ -425,7 +436,7 @@ export function PostWorkoutDebriefModal({ workoutId, onClose }: PostWorkoutDebri
             <div className="rounded-xl bg-zinc-950/80 border border-zinc-800/80 p-3 flex items-start gap-2.5 text-xs">
               <Moon className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
               <div>
-                <p className="font-semibold text-zinc-200">Recuperación para la próxima sesión</p>
+                <p className="font-semibold text-zinc-200">{t('coach.post.recoveryNext')}</p>
                 <p className="text-zinc-400 mt-0.5 leading-relaxed">
                   {data.nextSessionSleepRecommendation}
                 </p>

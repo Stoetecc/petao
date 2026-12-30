@@ -3,8 +3,11 @@ package app.petao.wear
 import app.petao.wear.model.ActiveWorkoutDraft
 import app.petao.wear.model.DraftClimbingRoute
 import app.petao.wear.model.DraftExerciseBlock
+import app.petao.wear.model.DraftMutations
 import app.petao.wear.model.DraftSetRow
 import app.petao.wear.model.ExercisePreviousSet
+import app.petao.wear.model.RoutineItemSummary
+import app.petao.wear.model.RoutineSummary
 import app.petao.wear.model.WorkoutDomainLogic
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -236,5 +239,91 @@ class WorkoutDomainLogicTest {
         // Default reps rounds cleanly (8-9 -> 9, matching TS)
         assertEquals(9.0, WorkoutDomainLogic.computeDefaultReps(8, 9), 0.001)
         assertEquals(listOf(0, 60, 90, 120, 180, 240), WorkoutDomainLogic.REST_ALERT_PRESETS)
+    }
+
+    @Test
+    fun mergeDraftsRespectsBlockUidStructureTimestampAndTombstones() {
+        val blk1 = DraftExerciseBlock(
+            uid = "blk_1",
+            exerciseId = 10,
+            equipment = "barbell",
+            blockNote = "Nota 1",
+            updatedAtMs = 100L,
+            sets = listOf(DraftSetRow(uid = "s1", weightInput = "60", repsInput = "8", updatedAtMs = 100L))
+        )
+        val blk2 = DraftExerciseBlock(
+            uid = "blk_2",
+            exerciseId = 10,
+            equipment = "dumbbell",
+            blockNote = "Nota 2",
+            updatedAtMs = 100L,
+            sets = listOf(DraftSetRow(uid = "s2", weightInput = "20", repsInput = "10", updatedAtMs = 100L))
+        )
+
+        // 1) 2 bloques del mismo exerciseId con distinto uid + structureUpdatedAtMs independiente de metaUpdatedAtMs
+        val server = ActiveWorkoutDraft(
+            clientRequestId = "wk_uid_1",
+            sessionKind = "strength",
+            name = "Viejo",
+            startedAt = 100L,
+            metaUpdatedAtMs = 1000L,
+            structureUpdatedAtMs = 3000L,
+            blocks = listOf(blk2, blk1)
+        )
+        val local = ActiveWorkoutDraft(
+            clientRequestId = "wk_uid_1",
+            sessionKind = "strength",
+            name = "Nuevo",
+            startedAt = 100L,
+            metaUpdatedAtMs = 5000L,
+            structureUpdatedAtMs = 1500L,
+            blocks = listOf(
+                blk1.copy(sets = listOf(blk1.sets[0].copy(isCompleted = true, updatedAtMs = 4000L))),
+                blk2.copy(blockNote = "Nota 2 editada", updatedAtMs = 4000L)
+            )
+        )
+        val merged = WorkoutDomainLogic.mergeDrafts(server, local)!!
+        assertEquals("Nuevo", merged.name)
+        assertEquals(5000L, merged.metaUpdatedAtMs)
+        assertEquals(3000L, merged.structureUpdatedAtMs)
+        assertEquals(listOf("blk_2", "blk_1"), merged.blocks.map { it.uid })
+        assertEquals("Nota 2 editada", merged.blocks[0].blockNote)
+        assertEquals(listOf("s2"), merged.blocks[0].sets.map { it.uid })
+        assertTrue(merged.blocks[1].sets[0].isCompleted)
+
+        // 2) Tombstone de bloque impide resurrección aunque el otro lado añada serie concurrente
+        val srvWithDeleted = server.copy(
+            blocks = listOf(blk1),
+            deletedItemUids = listOf("blk_2"),
+            structureUpdatedAtMs = 6000L
+        )
+        val locWithNewSetInDeleted = local.copy(
+            blocks = listOf(
+                blk1,
+                blk2.copy(sets = blk2.sets + DraftSetRow(uid = "s3", weightInput = "22", repsInput = "8", isCompleted = true, updatedAtMs = 7000L))
+            ),
+            structureUpdatedAtMs = 1000L
+        )
+        val mergedDeleted = WorkoutDomainLogic.mergeDrafts(srvWithDeleted, locWithNewSetInDeleted)!!
+        assertEquals(listOf("blk_1"), mergedDeleted.blocks.map { it.uid })
+
+        // 3) DraftMutations asigna block.uid y structureUpdatedAtMs
+        val routine = RoutineSummary(
+            id = 1,
+            name = "Torso",
+            items = listOf(RoutineItemSummary(id = 1, exerciseId = 10, targetSets = 2, targetRepsMin = 8))
+        )
+        val (offlineDraft, _) = DraftMutations.buildOfflineStrengthDraft(
+            routine = routine,
+            clientRequestId = "wk_off_1",
+            dateIso = "2026-12-30",
+            startedAtSec = 1000L,
+            restAlertSec = 120,
+            nowMs = 9000L,
+            makeSetUid = { "set_x" },
+            makeBlockUid = { "blk_off_1" }
+        )
+        assertEquals("blk_off_1", offlineDraft.blocks.first().uid)
+        assertEquals(9000L, offlineDraft.structureUpdatedAtMs)
     }
 }

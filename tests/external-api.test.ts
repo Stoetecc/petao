@@ -293,8 +293,9 @@ describe('Petao External API (/api/v1) & #76 Schema Foundations', () => {
       const sum = (await sumRes.json()) as ExternalSummaryDTO;
       expect(sum.healthModuleEnabled).toBe(false);
       expect(sum.healthToday).toBeNull();
-      expect(sum.fitnessSummary.emaWeightKg).toBe(79.6);
-      expect(sum.fitnessSummary.emaWeightDelta30dKg).toBe(-0.4);
+      // Continuous-time EMA (dt=14d) responds smoothly across gaps
+      expect(sum.fitnessSummary.emaWeightKg).toBe(78.2);
+      expect(sum.fitnessSummary.emaWeightDelta30dKg).toBe(-1.8);
 
       const healthRes = await ctx.app.request('/api/v1/health/daily?days=7', {
         headers: { Cookie: cookie },

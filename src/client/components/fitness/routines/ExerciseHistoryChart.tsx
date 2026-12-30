@@ -9,6 +9,7 @@ import {
 } from 'recharts';
 import type { ExerciseHistoryPointDTO, ExerciseLoadMode } from '../../../../shared/types.js';
 import { formatDateIso } from '../../../lib/format.js';
+import { useI18n } from '../../../i18n/index.js';
 
 export interface ExerciseHistoryChartProps {
   items: ReadonlyArray<ExerciseHistoryPointDTO>;
@@ -18,6 +19,7 @@ export interface ExerciseHistoryChartProps {
 
 /** Gráfica de evolución por sesión para un ejercicio (cargada bajo demanda). */
 export function ExerciseHistoryChart({ items, loadMode, loadUnit }: ExerciseHistoryChartProps) {
+  const { t } = useI18n();
   return (
     <div className="h-56 w-full">
       <ResponsiveContainer width="100%" height="100%">
@@ -53,7 +55,7 @@ export function ExerciseHistoryChart({ items, loadMode, loadUnit }: ExerciseHist
               <Line
                 type="monotone"
                 dataKey="estimated1RmKg"
-                name="1RM est. (kg)"
+                name={t('catalog.chart.est1rmKg')}
                 stroke="#f59e0b"
                 strokeWidth={2}
                 dot={{ r: 3 }}
@@ -61,7 +63,7 @@ export function ExerciseHistoryChart({ items, loadMode, loadUnit }: ExerciseHist
               <Line
                 type="monotone"
                 dataKey="maxWeightKg"
-                name="Peso máx. (kg)"
+                name={t('catalog.chart.maxWeightKg')}
                 stroke="#ec4899"
                 strokeWidth={2}
                 dot={{ r: 3 }}
@@ -72,7 +74,7 @@ export function ExerciseHistoryChart({ items, loadMode, loadUnit }: ExerciseHist
               <Line
                 type="monotone"
                 dataKey="maxWeightKg"
-                name="Ayuda mín. (kg)"
+                name={t('catalog.chart.minAssistKg')}
                 stroke="#38bdf8"
                 strokeWidth={2}
                 dot={{ r: 3 }}
@@ -80,7 +82,7 @@ export function ExerciseHistoryChart({ items, loadMode, loadUnit }: ExerciseHist
               <Line
                 type="monotone"
                 dataKey="bestSetReps"
-                name="Reps máx."
+                name={t('catalog.chart.maxReps')}
                 stroke="#34d399"
                 strokeWidth={2}
                 dot={{ r: 3 }}
@@ -91,7 +93,9 @@ export function ExerciseHistoryChart({ items, loadMode, loadUnit }: ExerciseHist
               <Line
                 type="monotone"
                 dataKey="maxWeightKg"
-                name={`Máx. (${loadUnit || 'valor'})`}
+                name={t('catalog.chart.maxUnit', {
+                  unit: loadUnit || t('catalog.historyValueFallback'),
+                })}
                 stroke="#ec4899"
                 strokeWidth={2}
                 dot={{ r: 3 }}
@@ -99,7 +103,7 @@ export function ExerciseHistoryChart({ items, loadMode, loadUnit }: ExerciseHist
               <Line
                 type="monotone"
                 dataKey="bestSetReps"
-                name="Máx. reps"
+                name={t('catalog.chart.maxReps')}
                 stroke="#f59e0b"
                 strokeWidth={2}
                 dot={{ r: 3 }}
@@ -109,7 +113,7 @@ export function ExerciseHistoryChart({ items, loadMode, loadUnit }: ExerciseHist
             <Line
               type="monotone"
               dataKey="bestSetReps"
-              name="Máx. reps"
+              name={t('catalog.chart.maxReps')}
               stroke="#ec4899"
               strokeWidth={2}
               dot={{ r: 3 }}

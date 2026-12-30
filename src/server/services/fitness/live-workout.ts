@@ -222,12 +222,12 @@ export class LiveWorkoutService {
         }
         nextDraft = null;
       } else {
-        if (!params.forceReplace && normalizedIncoming.clientRequestId) {
+        if (normalizedIncoming.clientRequestId && normalizedIncoming.editingWorkoutId == null) {
           const alreadySaved = this.sqlite
             .prepare('SELECT 1 FROM fitness_workouts WHERE client_request_id = ? LIMIT 1')
             .get(normalizedIncoming.clientRequestId);
           if (alreadySaved) {
-            // No resucitar una sesión que ya fue guardada en fitness_workouts
+            // No resucitar una sesión que ya fue guardada en fitness_workouts (ni con forceReplace)
             skippedWrite = true;
             return;
           }
@@ -422,6 +422,7 @@ export class LiveWorkoutService {
       }).map((row) => ({ ...row, updatedAtMs: nowMs }));
 
       return {
+        uid: makeLiveUid('blk'),
         exerciseId: it.exerciseId,
         equipment: fixedEquip,
         targetHint: it.targetRepsMax
@@ -459,6 +460,7 @@ export class LiveWorkoutService {
           }
         : null,
       metaUpdatedAtMs: nowMs,
+      structureUpdatedAtMs: nowMs,
     };
 
     return this.putState({ draft, source: params.source, forceReplace: true });

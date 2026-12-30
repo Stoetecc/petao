@@ -220,7 +220,8 @@ describe('Coach Pre-Workout & Post-Workout (H5)', () => {
     // Climbing 75m (5 equiv x 0.5 = 2.5) + 3 sets on Remo Barra (0.5x = 1.5) = 4
     expect(biceps!.effectiveSets7d).toBeGreaterThanOrEqual(4);
     expect(biceps!.recentSecondaryFromClimbing).toBe(true);
-    expect(biceps!.freshnessPct).toBeLessThan(85);
+    // Con decaimiento exponencial continuo sin doble penalización volumePenalty, bíceps queda algo por debajo de 90
+    expect(biceps!.freshnessPct).toBeLessThan(90);
 
     const triceps = briefing.muscleFreshness.find((m) => m.muscleGroup === 'triceps');
     expect(triceps).toBeDefined();
@@ -262,9 +263,10 @@ describe('Coach Pre-Workout & Post-Workout (H5)', () => {
     const biceps = briefing.muscleFreshness.find((m) => m.muscleGroup === 'biceps');
     const forearms = briefing.muscleFreshness.find((m) => m.muscleGroup === 'forearms');
 
+    // 3 series @ RIR 2 hace 3h con decaimiento exponencial continuo (sin doble volumePenalty) -> recovering (~46%)
     expect(biceps).toBeDefined();
-    expect(biceps!.status).toBe('fatigued');
-    expect(biceps!.freshnessPct).toBeLessThan(45);
+    expect(biceps!.status).toBe('recovering');
+    expect(biceps!.freshnessPct).toBeLessThan(55);
 
     expect(forearms).toBeDefined();
     expect(forearms!.effectiveSets7d).toBe(1.5);
@@ -746,7 +748,7 @@ describe('Coach Pre-Workout & Post-Workout (H5)', () => {
     expect(tNew.recommendedReps).toBe(10);
     expect(tNew.recommendedRir).toBe(2);
 
-    // 3. Descarga (deload) con semáforo rojo y última marca 7.5 -> redondea a 8 reps enteras y RIR 3
+    // 3. Descarga (deload) con semáforo rojo -> baja reps a target_reps_min (6) y peso con RIR 3 (sin subir tonelaje)
     ctx.dbCtx.sqlite
       .prepare(`UPDATE health_daily_logs SET hrv_ms = 20 WHERE date_iso = ?`)
       .run(todayIso);
@@ -756,7 +758,7 @@ describe('Coach Pre-Workout & Post-Workout (H5)', () => {
     const tDeload75 = redBriefing.exerciseTargets.find((t) => t.exerciseId === push75Id)!;
     expect(tDeload75.progressionAction).toBe('deload');
     expect(tDeload75.lastReps).toBe(7.5);
-    expect(tDeload75.recommendedReps).toBe(8);
+    expect(tDeload75.recommendedReps).toBe(6);
     expect(tDeload75.recommendedWeightKg).toBe(27.5);
     expect(tDeload75.recommendedRir).toBe(3);
   });
@@ -862,13 +864,14 @@ describe('Coach Pre-Workout & Post-Workout (H5)', () => {
     insertRoute.run(climbId, 8, '["red"]', 2, 0, now);
 
     // 2. Semáforo verde + fresco + >=1 día desde última sesión -> 'push'
+    // 6 completadas [green, orange, yellow, yellow, purple, purple] -> P75 = yellow
     const pushBriefing = ctx.healthCoach.getPreWorkoutBriefing(null, 'indoor_climbing');
     expect(pushBriefing.climbingContext).toMatchObject({
       progressionAction: 'push',
       recommendedMinRoutes: 7,
       recommendedMaxRoutes: 10,
-      warmupColors: ['orange', 'yellow'],
-      workingColors: ['purple'],
+      warmupColors: ['green', 'orange'],
+      workingColors: ['yellow'],
       projectColors: ['red'],
       recommendedMaxAttempts: 4,
     });
@@ -883,7 +886,7 @@ describe('Coach Pre-Workout & Post-Workout (H5)', () => {
     expect(holdBriefing.trafficLight).toBe('amber');
     expect(holdBriefing.climbingContext?.progressionAction).toBe('hold');
     expect(holdBriefing.climbingContext?.recommendedMaxAttempts).toBe(3);
-    expect(holdBriefing.climbingContext?.workingColors).toEqual(['purple']);
+    expect(holdBriefing.climbingContext?.workingColors).toEqual(['yellow']);
     expect(holdBriefing.climbingContext?.projectColors).toEqual(['red']);
 
     // 4. Semáforo rojo -> 'deload' (sin projectColors y menor volumen/intentos)
@@ -896,8 +899,8 @@ describe('Coach Pre-Workout & Post-Workout (H5)', () => {
     expect(deloadBriefing.climbingContext?.progressionAction).toBe('deload');
     expect(deloadBriefing.climbingContext?.projectColors).toEqual([]);
     expect(deloadBriefing.climbingContext?.recommendedMaxAttempts).toBe(2);
-    expect(deloadBriefing.climbingContext?.workingColors).toEqual(['yellow']);
-    expect(deloadBriefing.climbingContext?.warmupColors).toEqual(['orange']);
+    expect(deloadBriefing.climbingContext?.workingColors).toEqual(['orange']);
+    expect(deloadBriefing.climbingContext?.warmupColors).toEqual(['green']);
   });
 
   it('recomienda reducir ayuda al llegar al techo en verde y subir ayuda en semáforo rojo para ejercicios assisted', () => {
@@ -1476,5 +1479,158 @@ describe('Coach Pre-Workout & Post-Workout (H5)', () => {
 
     const briefing = ctx.healthCoach.getPreWorkoutBriefing();
     expect(briefing.activePlaybookRules.map((r) => r.title)).toEqual(['Sueño bueno hoy']);
+  });
+
+  it('hereda molestia 3/3 como 2/3 y enfermo como ámbar con check-in parcial, y permite descartarlo en 1 toque', async () => {
+    const ctx = createTestContext();
+    const { todayIso, pushRoutineId } = seedFitnessFixtures(ctx);
+    seedBaselineHealth(ctx, todayIso, 62);
+    const cookie = await loginCookie(ctx);
+    const yesterdayIso = shiftDateIso(todayIso, -1);
+
+    // Ayer: molestia 3/3 en hombro y etiqueta enfermo
+    const yRes = await ctx.app.request(`/api/checkins/${yesterdayIso}`, {
+      method: 'PUT',
+      headers: { Cookie: cookie, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        energyScore: 2,
+        stressScore: 4,
+        tags: ['enfermo'],
+        discomforts: { shoulder: 3 },
+      }),
+    });
+    expect(yRes.status).toBe(200);
+
+    // Hoy: check-in parcial sin molestias ni enfermo
+    const tRes = await ctx.app.request(`/api/checkins/${todayIso}`, {
+      method: 'PUT',
+      headers: { Cookie: cookie, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        energyScore: 4,
+        discomforts: {},
+      }),
+    });
+    expect(tRes.status).toBe(200);
+
+    const carried = ctx.healthCoach.getPreWorkoutBriefing(pushRoutineId);
+    expect(carried.carriedOverFromYesterday).toBe(true);
+    expect(carried.trafficLight).toBe('amber');
+    expect(carried.trafficReason.toLowerCase()).toContain('enfermo');
+    const shoulderAlert = carried.discomfortAlerts?.find((a) => a.zone === 'shoulder');
+    expect(shoulderAlert).toBeDefined();
+    expect(shoulderAlert?.severity).toBe(2);
+
+    // Descarte en 1 toque
+    const dismissRes = await ctx.app.request('/api/health-coach/pre-workout/dismiss-carryover', {
+      method: 'POST',
+      headers: { Cookie: cookie },
+    });
+    expect(dismissRes.status).toBe(200);
+    expect(await dismissRes.json()).toEqual({ ok: true, dismissedDateIso: todayIso });
+
+    const dismissed = ctx.healthCoach.getPreWorkoutBriefing(pushRoutineId);
+    expect(dismissed.carriedOverFromYesterday).toBe(false);
+    expect(dismissed.discomfortAlerts).toHaveLength(0);
+    expect(dismissed.trafficLight).toBe('green');
+  });
+
+  it('sin RIR bloquea push con failure o solo 1 serie en techo y permite push con >=2 series en techo sin failure', () => {
+    const ctx = createTestContext();
+    const now = nowUnix();
+    const todayIso = getTodayIsoMadrid(new Date(), 'Europe/Madrid');
+    seedBaselineHealth(ctx, todayIso, 65);
+
+    const insertEx = (name: string) =>
+      Number(
+        ctx.dbCtx.sqlite
+          .prepare(
+            `INSERT INTO fitness_exercises (name, norm_name, muscle_group, secondary_muscles_json, equipment, load_mode, created_at, updated_at)
+             VALUES (?, ?, 'chest', '[]', 'barbell', 'weight', ?, ?)`
+          )
+          .run(name, name.toLowerCase(), now, now).lastInsertRowid
+      );
+
+    const exOneSet = insertEx('Banca una en techo');
+    const exFailure = insertEx('Banca fallo');
+    const exTwoSets = insertEx('Banca dos en techo');
+
+    const routineId = Number(
+      ctx.dbCtx.sqlite
+        .prepare(
+          `INSERT INTO fitness_routines (name, color, created_at, updated_at)
+           VALUES ('Sin RIR', '#10b981', ?, ?)`
+        )
+        .run(now, now).lastInsertRowid
+    );
+    ctx.dbCtx.sqlite
+      .prepare(
+        `INSERT INTO fitness_routine_items (routine_id, exercise_id, sort_order, target_sets, target_reps_min, target_reps_max)
+         VALUES (?, ?, 1, 3, 6, 8), (?, ?, 2, 3, 6, 8), (?, ?, 3, 3, 6, 8)`
+      )
+      .run(routineId, exOneSet, routineId, exFailure, routineId, exTwoSets);
+
+    const d4 = shiftDateIso(todayIso, -4);
+    const t4 = now - 4 * 86400;
+    const wId = Number(
+      ctx.dbCtx.sqlite
+        .prepare(
+          `INSERT INTO fitness_workouts (routine_id, name, date_iso, started_at, finished_at, duration_minutes, source, created_at, updated_at)
+           VALUES (?, 'Sin RIR', ?, ?, ?, 45, 'manual', ?, ?)`
+        )
+        .run(routineId, d4, t4, t4 + 2700, now, now).lastInsertRowid
+    );
+    const insertSet = ctx.dbCtx.sqlite.prepare(
+      `INSERT INTO fitness_workout_sets (workout_id, exercise_id, equipment, set_number, set_type, weight_kg, reps, rir, is_completed, created_at)
+       VALUES (?, ?, 'barbell', ?, ?, ?, ?, NULL, 1, ?)`
+    );
+    // 1 serie en techo (8 reps) + 1 por debajo (7 reps), sin RIR -> hold
+    insertSet.run(wId, exOneSet, 1, 'normal', 80, 8, now);
+    insertSet.run(wId, exOneSet, 2, 'normal', 80, 7, now);
+    // 2 series en techo pero una marked as failure -> hold
+    insertSet.run(wId, exFailure, 1, 'normal', 80, 8, now);
+    insertSet.run(wId, exFailure, 2, 'failure', 80, 8, now);
+    // 2 series en techo sin failure -> push (+2.5 kg)
+    insertSet.run(wId, exTwoSets, 1, 'normal', 80, 8, now);
+    insertSet.run(wId, exTwoSets, 2, 'normal', 80, 8, now);
+
+    const briefing = ctx.healthCoach.getPreWorkoutBriefing(routineId);
+    expect(briefing.trafficLight).toBe('green');
+    const byEx = new Map(briefing.exerciseTargets.map((t) => [t.exerciseId, t]));
+    expect(byEx.get(exOneSet)?.progressionAction).toBe('hold');
+    expect(byEx.get(exFailure)?.progressionAction).toBe('hold');
+    expect(byEx.get(exTwoSets)?.progressionAction).toBe('push');
+    expect(byEx.get(exTwoSets)?.recommendedWeightKg).toBe(82.5);
+  });
+
+  it('usa P75 en escalada: 7 naranjas y 1 amarilla aislada fijan workingColors orange y projectColors yellow', () => {
+    const ctx = createTestContext();
+    const now = nowUnix();
+    const todayIso = getTodayIsoMadrid(new Date(), 'Europe/Madrid');
+    seedBaselineHealth(ctx, todayIso, 65);
+
+    const d3 = shiftDateIso(todayIso, -3);
+    const t3 = now - 3 * 86400;
+    const climbId = Number(
+      ctx.dbCtx.sqlite
+        .prepare(
+          `INSERT INTO fitness_workouts (name, date_iso, started_at, finished_at, duration_minutes, source, exercise_type, created_at, updated_at)
+           VALUES ('Boulder P75', ?, ?, ?, 60, 'manual', 'climbing', ?, ?)`
+        )
+        .run(d3, t3, t3 + 3600, now, now).lastInsertRowid
+    );
+    const insertRoute = ctx.dbCtx.sqlite.prepare(
+      `INSERT INTO fitness_climbing_routes (workout_id, route_number, colors_json, manual_grade, grade_score, attempts, is_completed, is_pr, created_at)
+       VALUES (?, ?, ?, NULL, 50, 1, 1, 0, ?)`
+    );
+    for (let i = 1; i <= 7; i++) {
+      insertRoute.run(climbId, i, '["orange"]', now);
+    }
+    insertRoute.run(climbId, 8, '["yellow"]', now);
+
+    const briefing = ctx.healthCoach.getPreWorkoutBriefing(null, 'indoor_climbing');
+    expect(briefing.trafficLight).toBe('green');
+    expect(briefing.climbingContext?.progressionAction).toBe('push');
+    expect(briefing.climbingContext?.workingColors).toEqual(['orange']);
+    expect(briefing.climbingContext?.projectColors).toEqual(['yellow']);
   });
 });

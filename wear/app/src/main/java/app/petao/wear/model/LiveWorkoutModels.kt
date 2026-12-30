@@ -28,6 +28,7 @@ data class DraftSuggestedTarget(
 
 @Serializable
 data class DraftExerciseBlock(
+    val uid: String? = null,
     val exerciseId: Int,
     val equipment: String? = null,
     val targetHint: String? = null,
@@ -103,6 +104,7 @@ data class ActiveWorkoutDraft(
     val climbingPlan: DraftClimbingPlan? = null,
     val tacticalBriefing: DraftTacticalBriefing? = null,
     val metaUpdatedAtMs: Long? = null,
+    val structureUpdatedAtMs: Long? = null,
     val deletedItemUids: List<String>? = null
 )
 

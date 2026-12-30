@@ -35,7 +35,7 @@ export function buildEvidenceCatalog(params: {
   correlations: CoachCorrelationDTO[];
   conditioned: CoachConditionedComparisonDTO[];
   partialCorrelations: CoachPartialCorrelationDTO[];
-  interactionMatrices: CoachInteractionMatrix2x2DTO[];
+  interactionMatrices?: CoachInteractionMatrix2x2DTO[];
   muscleVolumeCurves: CoachMuscleVolumeCurveDTO[];
   exerciseTrends: CoachAnalyticsResponseDTO['presets']['strengthVolume']['exerciseTrends'];
   climbingSummary?: CoachClimbingPeriodSummaryDTO | null;
@@ -129,36 +129,7 @@ export function buildEvidenceCatalog(params: {
     });
   }
 
-  for (const m of params.interactionMatrices) {
-    const minCellN = Math.min(
-      m.cells.highA_highB.n,
-      m.cells.highA_lowB.n,
-      m.cells.lowA_highB.n,
-      m.cells.lowA_lowB.n
-    );
-    pushEvidence(items, byId, {
-      id: `mat2x2:${m.id}`,
-      kind: 'interaction_2x2',
-      domain: 'sinergias',
-      title: m.title,
-      summary: m.interpretation,
-      metrics: {
-        highA_highB: m.cells.highA_highB.mean,
-        highA_lowB: m.cells.highA_lowB.mean,
-        lowA_highB: m.cells.lowA_highB.mean,
-        lowA_lowB: m.cells.lowA_lowB.mean,
-        interactionEffect: m.interactionEffect,
-      },
-      unit: m.unit,
-      direction: 'neutral',
-      n:
-        m.cells.highA_highB.n +
-        m.cells.highA_lowB.n +
-        m.cells.lowA_highB.n +
-        m.cells.lowA_lowB.n,
-      confidence: minCellN >= 8 ? 'alta' : minCellN >= 5 ? 'media' : 'baja',
-    });
-  }
+  // Las matrices 2×2 se podan del catálogo de evidencias para evitar sobreinterpretación LLM.
 
   for (const curve of params.muscleVolumeCurves) {
     pushEvidence(items, byId, {
@@ -380,15 +351,23 @@ export function buildEvidenceCatalog(params: {
   }
 
   if (bp.implicitEnergyBalanceKcal !== null) {
+    const pct = bp.watchUncertaintyPct ?? 15;
+    const intakePart =
+      bp.implicitIntakeRange != null
+        ? ` · Ingesta implícita ${bp.implicitIntakeRange[0]}–${bp.implicitIntakeRange[1]} kcal/día (±${pct}% reloj)`
+        : bp.implicitIntakeKcal != null
+          ? ` · Ingesta implícita ~${bp.implicitIntakeKcal} kcal/día (±${pct}% reloj)`
+          : '';
     pushEvidence(items, byId, {
       id: 'body:tdee',
       kind: 'body',
       domain: 'composicion',
       title: 'Balance energético implícito',
-      summary: `Balance estimado ${bp.implicitEnergyBalanceKcal > 0 ? `+${bp.implicitEnergyBalanceKcal}` : bp.implicitEnergyBalanceKcal} kcal/día${bp.implicitIntakeKcal != null ? ` · Ingesta implícita ~${bp.implicitIntakeKcal} kcal/día` : ''}.`,
+      summary: `Balance estimado ${bp.implicitEnergyBalanceKcal > 0 ? `+${bp.implicitEnergyBalanceKcal}` : bp.implicitEnergyBalanceKcal} kcal/día${intakePart}.`,
       metrics: {
         implicitEnergyBalanceKcal: bp.implicitEnergyBalanceKcal,
         implicitIntakeKcal: bp.implicitIntakeKcal,
+        watchUncertaintyPct: pct,
       },
       unit: 'kcal/día',
       direction: bp.implicitEnergyBalanceKcal >= 0 ? 'up' : 'down',

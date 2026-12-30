@@ -9,14 +9,6 @@ interface CoachSignalsBannerProps {
   onSelectPreset: (preset: CoachPresetId) => void;
 }
 
-const PRESET_SHORT_LABELS: Record<CoachPresetId, string> = {
-  assimilation: 'Carga × Recup.',
-  sleep_autonomic: 'Sueño × HRV',
-  strength_volume: 'Fuerza y Vol.',
-  body_energy: 'Cuerpo y Energía',
-  synergies: 'Sinergias',
-};
-
 const SEVERITY_STYLES: Record<
   CoachSignalDTO['severity'],
   { box: string; title: string; badge: string }
@@ -104,7 +96,7 @@ export function CoachSignalsBanner({ analytics, onSelectPreset }: CoachSignalsBa
             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-amber-300/90 tabular-nums">
               {respPenalized && (
                 <span>
-                  <TermTooltip termId="respiratory_rate">FR</TermTooltip>{' '}
+                  <TermTooltip termId="respiratory_rate">{locale === 'en' ? 'RR' : 'FR'}</TermTooltip>{' '}
                   <TermTooltip termId="z_score">z</TermTooltip>: {readiness.components.respiratoryZ}
                 </span>
               )}

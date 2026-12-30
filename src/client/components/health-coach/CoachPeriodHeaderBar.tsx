@@ -94,7 +94,7 @@ export function CoachPeriodHeaderBar({
               type="button"
               onClick={() => onStepPeriod(-1)}
               className="p-1.5 rounded-xl border border-zinc-800 bg-zinc-950 hover:bg-zinc-800 text-zinc-300 cursor-pointer"
-              title="Periodo anterior"
+              title={t('coach.header.prevPeriod')}
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -102,13 +102,13 @@ export function CoachPeriodHeaderBar({
               className="text-xs font-medium text-zinc-200 min-w-[130px] text-center"
               title={rangeStart}
             >
-              {formatPeriodRangeHeaderEs(period, rangeStart)}
+              {formatPeriodRangeHeaderEs(period, rangeStart, locale)}
             </span>
             <button
               type="button"
               onClick={() => onStepPeriod(1)}
               className="p-1.5 rounded-xl border border-zinc-800 bg-zinc-950 hover:bg-zinc-800 text-zinc-300 cursor-pointer"
-              title="Periodo siguiente"
+              title={t('coach.header.nextPeriod')}
             >
               <ChevronRight className="w-4 h-4" />
             </button>
@@ -117,7 +117,7 @@ export function CoachPeriodHeaderBar({
               onClick={() => onJumpLatest()}
               className="px-2.5 py-1.5 rounded-xl border border-zinc-800 bg-zinc-950 hover:bg-zinc-800 text-[11px] text-zinc-400 hover:text-zinc-200 cursor-pointer"
             >
-              Último
+              {t('coach.header.latest')}
             </button>
           </div>
 
@@ -137,7 +137,9 @@ export function CoachPeriodHeaderBar({
                   : t('coach.panel.llmOffline')}
               </span>
               {(statusData?.pending ?? 0) > 0 && (
-                <span className="text-amber-300">· {statusData!.pending} pend.</span>
+                <span className="text-amber-300">
+                  · {t('coach.header.pendingShort', { count: statusData!.pending })}
+                </span>
               )}
             </span>
 
@@ -180,10 +182,10 @@ export function CoachPeriodHeaderBar({
                 type="button"
                 onClick={() => onToggleAdvancedGen()}
                 className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-zinc-800 bg-zinc-950 hover:bg-zinc-800 text-xs text-zinc-300 cursor-pointer"
-                title="Probar con otra estrategia o modelo"
+                title={t('coach.header.testTitle')}
               >
                 <FlaskConical className="w-3.5 h-3.5 text-violet-400" />
-                <span>Probar</span>
+                <span>{t('coach.header.test')}</span>
               </button>
             )}
           </div>
@@ -221,16 +223,18 @@ export function CoachPeriodHeaderBar({
           <div className="pt-3 border-t border-zinc-800/80 flex flex-wrap items-end gap-3">
             <div className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-violet-500/10 border border-violet-500/25 text-[11px] text-violet-200">
               <Sparkles className="w-3.5 h-3.5 text-violet-400" />
-              <span>Agente Investigador v2</span>
+              <span>{t('coach.header.agentBadge')}</span>
             </div>
             <div className="min-w-[200px] flex-1">
-              <label className="block text-[11px] text-zinc-400 mb-1">Modelo (opcional)</label>
+              <label className="block text-[11px] text-zinc-400 mb-1">
+                {t('coach.header.modelOptional')}
+              </label>
               <input
                 type="text"
                 list="coach-available-models"
                 value={overrideModel}
                 onChange={(e) => onChangeOverrideModel(e.target.value)}
-                placeholder="Dejar vacío para usar los de Ajustes"
+                placeholder={t('coach.header.modelPlaceholder')}
                 className="w-full px-2.5 py-1.5 rounded-xl bg-zinc-950 border border-zinc-800 text-xs text-zinc-200"
               />
               <datalist id="coach-available-models">
@@ -241,17 +245,24 @@ export function CoachPeriodHeaderBar({
             </div>
             {statusData?.altBaseUrl && (
               <div>
-                <label className="block text-[11px] text-zinc-400 mb-1">Servidor</label>
+                <label className="block text-[11px] text-zinc-400 mb-1">
+                  {t('coach.header.server')}
+                </label>
                 <select
                   value={overrideServer}
                   onChange={(e) => onChangeOverrideServer(e.target.value as '' | 'primary' | 'alt')}
                   className="px-2.5 py-1.5 rounded-xl bg-zinc-950 border border-zinc-800 text-xs text-zinc-200"
                 >
                   <option value="">
-                    Activo ({statusData.activeServer === 'alt' ? 'Alternativo' : 'Principal'})
+                    {t('coach.header.serverActive', {
+                      server:
+                        statusData.activeServer === 'alt'
+                          ? t('coach.header.serverAlt')
+                          : t('coach.header.serverPrimary'),
+                    })}
                   </option>
-                  <option value="primary">Principal</option>
-                  <option value="alt">Alternativo</option>
+                  <option value="primary">{t('coach.header.serverPrimary')}</option>
+                  <option value="alt">{t('coach.header.serverAlt')}</option>
                 </select>
               </div>
             )}
@@ -261,7 +272,7 @@ export function CoachPeriodHeaderBar({
               onClick={() => onGenerate(true, true)}
               className="px-3 py-1.5 rounded-xl bg-violet-500 hover:bg-violet-400 disabled:opacity-50 text-zinc-950 font-semibold text-xs cursor-pointer"
             >
-              Ejecutar prueba
+              {t('coach.header.runTest')}
             </button>
           </div>
         )}
@@ -269,7 +280,9 @@ export function CoachPeriodHeaderBar({
         {/* Run selector if multiple overview runs exist for the same period */}
         {overviewRuns.length > 1 && (
           <div className="pt-2 border-t border-zinc-800/60 flex flex-wrap items-center gap-1.5 text-[11px]">
-            <span className="text-zinc-500 mr-1">Ejecuciones ({overviewRuns.length}):</span>
+            <span className="text-zinc-500 mr-1">
+              {t('coach.header.runsCount', { count: overviewRuns.length })}
+            </span>
             {overviewRuns.map((r) => (
               <button
                 key={r.id}
@@ -282,7 +295,7 @@ export function CoachPeriodHeaderBar({
                 }`}
               >
                 #{r.id} · {r.strategy}
-                {r.isPrimary ? ' (principal)' : ''}
+                {r.isPrimary ? ` ${t('coach.header.primaryTag')}` : ''}
               </button>
             ))}
           </div>

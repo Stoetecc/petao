@@ -17,6 +17,13 @@ import type {
   CoachExerciseTrendCardDTO,
   SubgroupCoverageStatus,
 } from '../../../../shared/types.js';
+import {
+  getMuscleGroupLabel,
+  getMuscleSubgroupLabel,
+  getTrendLabelText,
+} from '../../../i18n/domain-labels.js';
+import { useI18n } from '../../../i18n/index.js';
+import type { TranslationKey } from '../../../i18n/types.js';
 import { formatDateIso, formatNumber } from '../../../lib/format.js';
 import { MuscleBadge } from '../../fitness/MuscleBadge.js';
 import { RoutinePatchCards } from '../../fitness/routines/RoutinePatchCards.js';
@@ -26,30 +33,25 @@ import { CardioRoutesAnalyticsCard } from './CardioRoutesAnalyticsCard.js';
 
 const TREND_BADGES: Record<
   CoachExerciseTrendCardDTO['trend'],
-  { label: string; cls: string; stroke: string }
+  { cls: string; stroke: string }
 > = {
   progresando: {
-    label: 'Progresando',
     cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
     stroke: '#34d399',
   },
   estable: {
-    label: 'Estable',
     cls: 'bg-zinc-800 text-zinc-300 border-zinc-700',
     stroke: '#a1a1aa',
   },
   estancado: {
-    label: 'Estancado',
     cls: 'bg-amber-500/15 text-amber-300 border-amber-500/35',
     stroke: '#fbbf24',
   },
   bajon_puntual: {
-    label: 'Bajón puntual',
     cls: 'bg-zinc-800/90 text-zinc-400 border-zinc-700/80',
     stroke: '#71717a',
   },
   retroceso: {
-    label: 'Retroceso',
     cls: 'bg-rose-500/15 text-rose-300 border-rose-500/35',
     stroke: '#fb7185',
   },
@@ -57,30 +59,30 @@ const TREND_BADGES: Record<
 
 const SUBGROUP_STATUS_META: Record<
   SubgroupCoverageStatus,
-  { label: string; cls: string }
+  { labelKey: TranslationKey; cls: string }
 > = {
   covered: {
-    label: 'Óptimo',
+    labelKey: 'preset.strength.sgStatusCovered',
     cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35',
   },
   synergy_covered: {
-    label: 'Por sinergia',
+    labelKey: 'preset.strength.sgStatusSynergy',
     cls: 'bg-teal-500/15 text-teal-300 border-teal-500/35',
   },
   understimulated: {
-    label: 'Bajo volumen',
+    labelKey: 'preset.strength.sgStatusUnder',
     cls: 'bg-amber-500/15 text-amber-300 border-amber-500/35',
   },
   indirect_only: {
-    label: 'Solo indirecto',
+    labelKey: 'preset.strength.sgStatusIndirect',
     cls: 'bg-sky-500/15 text-sky-300 border-sky-500/35',
   },
   adherence_gap: {
-    label: 'En rutina · sin hacer',
+    labelKey: 'preset.strength.sgStatusAdherence',
     cls: 'bg-violet-500/15 text-violet-300 border-violet-500/35',
   },
   structural_gap: {
-    label: 'Fuera de rutinas',
+    labelKey: 'preset.strength.sgStatusStructural',
     cls: 'bg-rose-500/15 text-rose-300 border-rose-500/35',
   },
 };
@@ -90,9 +92,19 @@ export function StrengthVolumePresetView({
 }: {
   data: CoachAnalyticsResponseDTO['presets']['strengthVolume'];
 }) {
+  const { locale, t } = useI18n();
   const { kpis, activities, muscleGroups, exerciseTrends, deloadWeeks, climbing, cardio, subgroupAudit } =
     data;
   const [subgroupFilter, setSubgroupFilter] = useState<'gaps' | 'antagonists' | 'all'>('gaps');
+
+  const localizedMuscleGroups = useMemo(
+    () =>
+      muscleGroups.map((mg) => ({
+        ...mg,
+        label: getMuscleGroupLabel(mg.muscleGroup, locale),
+      })),
+    [muscleGroups, locale]
+  );
 
   const filteredSubgroups = useMemo(() => {
     if (!subgroupAudit) return [];
@@ -127,18 +139,21 @@ export function StrengthVolumePresetView({
       {/* KPI cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
         <div className="rounded-xl bg-zinc-950/80 border border-zinc-800 p-3 space-y-1 tabular-nums">
-          <div className="text-[11px] text-zinc-400">Sesiones de carga</div>
+          <div className="text-[11px] text-zinc-400">{t('preset.strength.loadSessions')}</div>
           <div className="text-xl font-bold text-zinc-100">{kpis.workoutsCount}</div>
           <div className="text-[10px] text-zinc-500">
-            Previo: {kpis.prevWorkoutsCount ?? '—'} · Último entreno:{' '}
-            {kpis.daysSinceLastWorkout != null ? `hace ${kpis.daysSinceLastWorkout}d` : '—'}
+            {t('preset.strength.prev')}: {kpis.prevWorkoutsCount ?? '—'} ·{' '}
+            {t('preset.strength.lastWorkout')}:{' '}
+            {kpis.daysSinceLastWorkout != null
+              ? t('preset.strength.daysAgo', { days: kpis.daysSinceLastWorkout })
+              : '—'}
           </div>
         </div>
 
         <div className="rounded-xl bg-zinc-950/80 border border-zinc-800 p-3 space-y-1 tabular-nums">
           <div className="text-[11px] text-zinc-400">
-            <TermTooltip termId="effective_sets">Series efectivas</TermTooltip> /{' '}
-            <TermTooltip termId="pr">PRs</TermTooltip>
+            <TermTooltip termId="effective_sets">{t('preset.strength.effectiveSets')}</TermTooltip>{' '}
+            / <TermTooltip termId="pr">PRs</TermTooltip>
           </div>
           <div className="text-xl font-bold text-zinc-100">
             {kpis.effectiveSets}{' '}
@@ -153,34 +168,36 @@ export function StrengthVolumePresetView({
             </span>
           </div>
           <div className="text-[10px] text-zinc-500">
-            Previo: {kpis.prevEffectiveSets ?? '—'} · <TermTooltip termId="rir">RIR</TermTooltip> medio:{' '}
+            {t('preset.strength.prev')}: {kpis.prevEffectiveSets ?? '—'} ·{' '}
+            <TermTooltip termId="rir">RIR</TermTooltip> {t('preset.strength.avgLabel')}:{' '}
             {kpis.avgRir ?? '—'}
           </div>
         </div>
 
         <div className="rounded-xl bg-zinc-950/80 border border-zinc-800 p-3 space-y-1 tabular-nums">
           <div className="text-[11px] text-zinc-400">
-            <TermTooltip termId="tonnage">Tonelaje acumulado</TermTooltip>
+            <TermTooltip termId="tonnage">{t('preset.strength.tonnage')}</TermTooltip>
           </div>
           <div className="text-xl font-bold text-zinc-100">
             {formatNumber(Math.round(kpis.volumeKg))}{' '}
             <span className="text-xs font-normal text-zinc-400">kg</span>
           </div>
           <div className="text-[10px] text-zinc-500">
-            Previo: {kpis.prevVolumeKg != null ? `${formatNumber(Math.round(kpis.prevVolumeKg))} kg` : '—'}
+            {t('preset.strength.prev')}:{' '}
+            {kpis.prevVolumeKg != null ? `${formatNumber(Math.round(kpis.prevVolumeKg))} kg` : '—'}
           </div>
         </div>
 
         <div className="rounded-xl bg-zinc-950/80 border border-zinc-800 p-3 space-y-1 tabular-nums">
           <div className="text-[11px] text-zinc-400">
-            <TermTooltip termId="linked_telemetry">Telemetría vinculada</TermTooltip>
+            <TermTooltip termId="linked_telemetry">{t('preset.strength.linkedTelemetry')}</TermTooltip>
           </div>
           <div className="text-xl font-bold text-zinc-100">
             {kpis.avgHrBpm ?? '—'}{' '}
             <span className="text-xs font-normal text-zinc-400">bpm</span>
           </div>
           <div className="text-[10px] text-zinc-500">
-            Media kcal/sesión: {kpis.avgCaloriesKcal ?? '—'}
+            {t('preset.strength.avgKcalSession', { val: kpis.avgCaloriesKcal ?? '—' })}
           </div>
         </div>
       </div>
@@ -193,9 +210,9 @@ export function StrengthVolumePresetView({
               key={a.kind}
               className="rounded-xl bg-zinc-950/70 border border-zinc-800 px-3 py-2 text-xs tabular-nums flex items-center gap-2"
             >
-              <span className="font-semibold text-zinc-200">{a.label}</span>
+              <span className="font-semibold text-zinc-200">{t(`heatmap.activity.${a.kind}`)}</span>
               <span className="text-zinc-400">
-                {a.sessionsCount} ses. · {a.totalMinutes} min
+                {a.sessionsCount} {t('preset.strength.sesShort')} · {a.totalMinutes} min
                 {a.totalDistanceKm != null && a.totalDistanceKm > 0
                   ? ` · ${a.totalDistanceKm} km`
                   : ''}
@@ -207,9 +224,11 @@ export function StrengthVolumePresetView({
                 <span className="text-teal-300">{a.gpsSessionsCount} GPS</span>
               )}
               {a.avgHrBpm != null && <span className="text-rose-300">{a.avgHrBpm} bpm</span>}
-              {a.totalCaloriesKcal != null && (
-                <span className="text-amber-300">{a.totalCaloriesKcal} kcal</span>
-              )}
+              {a.totalCaloriesKcal != null &&
+                a.kind !== 'strength' &&
+                a.kind !== 'indoor_climbing' && (
+                  <span className="text-amber-300">{a.totalCaloriesKcal} kcal</span>
+                )}
             </div>
           ))}
         </div>
@@ -232,20 +251,18 @@ export function StrengthVolumePresetView({
       <div className="rounded-xl bg-zinc-950/75 border border-zinc-800/80 p-3.5 space-y-3">
         <div>
           <h4 className="text-xs font-semibold text-zinc-200">
-            <TermTooltip termId="effective_sets">Series efectivas</TermTooltip> por grupo muscular
-            (directas + 0,5× secundarias · actual vs previo y media 4 sem)
+            <TermTooltip termId="effective_sets">{t('preset.strength.effectiveSets')}</TermTooltip>{' '}
+            {t('preset.strength.mgTitleSuffix')}
           </h4>
         </div>
 
-        {muscleGroups.length === 0 ? (
-          <p className="text-xs text-zinc-500 py-3">
-            No hay series efectivas registradas en este periodo.
-          </p>
+        {localizedMuscleGroups.length === 0 ? (
+          <p className="text-xs text-zinc-500 py-3">{t('preset.strength.mgEmpty')}</p>
         ) : (
           <div className="grid md:grid-cols-2 gap-4 items-center">
             <div className="h-56 w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={muscleGroups} layout="vertical" margin={{ left: 12, right: 12 }}>
+                <BarChart data={localizedMuscleGroups} layout="vertical" margin={{ left: 12, right: 12 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#27272a" />
                   <XAxis type="number" tick={{ fill: '#a1a1aa', fontSize: 10 }} />
                   <YAxis
@@ -262,14 +279,24 @@ export function StrengthVolumePresetView({
                       fontSize: '11px',
                     }}
                   />
-                  <Bar dataKey="currentSets" name="Actual" fill="#10b981" radius={[0, 4, 4, 0]} />
-                  <Bar dataKey="avg4wSets" name="Media 4 sem" fill="#71717a" radius={[0, 4, 4, 0]} />
+                  <Bar
+                    dataKey="currentSets"
+                    name={t('preset.strength.seriesCurrent')}
+                    fill="#10b981"
+                    radius={[0, 4, 4, 0]}
+                  />
+                  <Bar
+                    dataKey="avg4wSets"
+                    name={t('preset.strength.seriesAvg4w')}
+                    fill="#71717a"
+                    radius={[0, 4, 4, 0]}
+                  />
                 </BarChart>
               </ResponsiveContainer>
             </div>
 
             <div className="space-y-1.5">
-              {muscleGroups.map((mg) => (
+              {localizedMuscleGroups.map((mg) => (
                 <div
                   key={mg.muscleGroup}
                   className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-zinc-900/70 px-3 py-1.5 text-xs tabular-nums"
@@ -277,14 +304,16 @@ export function StrengthVolumePresetView({
                   <span className="font-medium text-zinc-200">{mg.label}</span>
                   <div className="flex items-center gap-2 text-[11px]">
                     <span className="font-semibold text-zinc-100">
-                      {mg.currentSets} series
+                      {mg.currentSets} {t('preset.strength.setsWord')}
                       {mg.indirectSets != null && mg.indirectSets > 0 && (
                         <span className="ml-1 font-normal text-zinc-500">
                           ({mg.directSets ?? 0}d + {mg.indirectSets}i)
                         </span>
                       )}
                     </span>
-                    <span className="text-zinc-500">prev {mg.previousSets}</span>
+                    <span className="text-zinc-500">
+                      {t('preset.strength.prevShort')} {mg.previousSets}
+                    </span>
                     <span
                       className={`px-1.5 py-0.5 rounded font-mono ${
                         mg.deltaSets > 0
@@ -310,21 +339,31 @@ export function StrengthVolumePresetView({
           <div className="flex flex-wrap items-start justify-between gap-2.5">
             <div>
               <h4 className="text-xs font-semibold text-zinc-100">
-                Cobertura de Subgrupos Musculares (28 días + Escalada)
+                {t('preset.strength.sgTitle')}
               </h4>
               <p className="text-[11px] text-zinc-500 mt-0.5">
-                Diagnóstico ejecutado vs. planificado sobre los {subgroupAudit.totalSubgroups}{' '}
-                subgrupos anatómicos (incluye estímulo implícito de escalada y{' '}
-                <TermTooltip termId="climbing_antagonists">antagonistas</TermTooltip>)
+                {t('preset.strength.sgSubtitlePrefix', { total: subgroupAudit.totalSubgroups })}{' '}
+                <TermTooltip termId="climbing_antagonists">
+                  {t('preset.strength.sgAntagonistsTerm')}
+                </TermTooltip>
+                )
               </p>
             </div>
 
             <div className="flex items-center gap-1 rounded-xl bg-zinc-900/80 border border-zinc-800 p-1">
               {(
                 [
-                  { id: 'gaps', label: `Huecos y bajos (${subgroupAudit.totalSubgroups - subgroupCounts.covered})` },
-                  { id: 'antagonists', label: 'Antagonistas escalada' },
-                  { id: 'all', label: `Todos (${subgroupAudit.totalSubgroups})` },
+                  {
+                    id: 'gaps',
+                    label: t('preset.strength.tabGaps', {
+                      count: subgroupAudit.totalSubgroups - subgroupCounts.covered,
+                    }),
+                  },
+                  { id: 'antagonists', label: t('preset.strength.tabAntagonists') },
+                  {
+                    id: 'all',
+                    label: t('preset.strength.tabAll', { count: subgroupAudit.totalSubgroups }),
+                  },
                 ] as const
               ).map((tab) => (
                 <button
@@ -346,32 +385,30 @@ export function StrengthVolumePresetView({
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 tabular-nums">
             <div className="rounded-lg bg-zinc-900/75 border border-zinc-800/80 px-3 py-2">
               <div className="text-[10px] text-zinc-400">
-                Cubiertos al <TermTooltip termId="mev_mrv">MEV</TermTooltip>
+                {t('preset.strength.coveredAtMev')} <TermTooltip termId="mev_mrv">MEV</TermTooltip>
               </div>
               <div className="text-base font-bold text-emerald-300">
                 {subgroupCounts.covered} / {subgroupAudit.totalSubgroups}
               </div>
             </div>
             <div className="rounded-lg bg-zinc-900/75 border border-zinc-800/80 px-3 py-2">
-              <div className="text-[10px] text-zinc-400">Bajos / Solo indirecto</div>
+              <div className="text-[10px] text-zinc-400">{t('preset.strength.lowOrIndirect')}</div>
               <div className="text-base font-bold text-amber-300">{subgroupCounts.lowOrIndirect}</div>
             </div>
             <div className="rounded-lg bg-zinc-900/75 border border-zinc-800/80 px-3 py-2">
-              <div className="text-[10px] text-zinc-400">Sin trabajo directo</div>
+              <div className="text-[10px] text-zinc-400">{t('preset.strength.noDirectWork')}</div>
               <div className="text-base font-bold text-rose-300">{subgroupCounts.untrained}</div>
             </div>
             <div className="rounded-lg bg-zinc-900/75 border border-zinc-800/80 px-3 py-2">
-              <div className="text-[10px] text-zinc-400">Escalada (28d)</div>
+              <div className="text-[10px] text-zinc-400">{t('preset.strength.climbing28d')}</div>
               <div className="text-base font-bold text-sky-300">
-                {subgroupAudit.climbingSessions28d} ses.
+                {subgroupAudit.climbingSessions28d} {t('preset.strength.sesShort')}
               </div>
             </div>
           </div>
 
           {filteredSubgroups.length === 0 ? (
-            <p className="text-xs text-emerald-300/90 py-2">
-              Todos los subgrupos de este filtro alcanzan su volumen mínimo efectivo semanal.
-            </p>
+            <p className="text-xs text-emerald-300/90 py-2">{t('preset.strength.sgEmpty')}</p>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2">
               {filteredSubgroups.map((sg) => {
@@ -389,29 +426,30 @@ export function StrengthVolumePresetView({
                           {sg.isPriorityAntagonist && (
                             <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 text-[10px]">
                               <Mountain className="w-2.5 h-2.5" />
-                              <span>Antag.</span>
+                              <span>{t('preset.strength.antagShort')}</span>
                             </span>
                           )}
                         </div>
                         <p className="text-xs font-semibold text-zinc-100 leading-snug">
-                          {sg.label}
+                          {getMuscleSubgroupLabel(sg.subgroup, locale)}
                         </p>
                       </div>
                       <span
                         className={`px-1.5 py-0.5 rounded-full border text-[10px] font-medium shrink-0 ${statusMeta.cls}`}
                       >
-                        {statusMeta.label}
+                        {t(statusMeta.labelKey)}
                       </span>
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] tabular-nums">
                       <span className="text-zinc-300">
-                        <strong>{sg.executedEffectiveWeeklySets}</strong> / {sg.mevWeeklySets} ser/sem
+                        <strong>{sg.executedEffectiveWeeklySets}</strong> / {sg.mevWeeklySets}{' '}
+                        {t('preset.strength.setsPerWeekShort')}
                       </span>
                       <span className="text-[10px] text-zinc-500">
                         {sg.executedDirectWeeklySets}d + {sg.executedIndirectWeeklySets}i
                         {sg.climbingImplicitWeeklySets > 0
-                          ? ` + ${sg.climbingImplicitWeeklySets} esc.`
+                          ? ` + ${sg.climbingImplicitWeeklySets} ${t('preset.strength.climbShort')}`
                           : ''}
                       </span>
                     </div>
@@ -424,7 +462,7 @@ export function StrengthVolumePresetView({
 
           <div className="pt-2 border-t border-zinc-800/80 space-y-2.5">
             <h5 className="text-xs font-semibold text-zinc-200">
-              Ajustes recomendados para tus rutinas (1 clic)
+              {t('preset.strength.patchesTitle')}
             </h5>
             <RoutinePatchCards patches={subgroupAudit.patches} accent="violet" />
           </div>
@@ -435,25 +473,23 @@ export function StrengthVolumePresetView({
       <div className="space-y-2">
         <div className="flex items-center justify-between gap-2">
           <h4 className="text-xs font-semibold text-zinc-300">
-            Progresión de ejercicios (ventana rodante 8 semanas)
+            {t('preset.strength.trendsTitle')}
           </h4>
           {deloadWeeks.length > 0 && (
             <span className="text-[11px] text-amber-300">
-              <TermTooltip termId="deload">Descargas detectadas</TermTooltip>:{' '}
+              <TermTooltip termId="deload">{t('preset.strength.deloadsDetected')}</TermTooltip>:{' '}
               {deloadWeeks.map((d) => formatDateIso(d.weekStartIso)).join(', ')}
             </span>
           )}
         </div>
 
         {exerciseTrends.length === 0 ? (
-          <p className="text-xs text-zinc-500">
-            Registra al menos 2 sesiones de un mismo ejercicio en las últimas 8 semanas para ver su
-            progresión.
-          </p>
+          <p className="text-xs text-zinc-500">{t('preset.strength.trendsEmpty')}</p>
         ) : (
           <div className="grid md:grid-cols-2 gap-2.5">
             {exerciseTrends.map((ex) => {
               const badge = TREND_BADGES[ex.trend];
+              const trendLabel = getTrendLabelText(ex.trend, locale);
               return (
                 <div
                   key={ex.key}
@@ -466,14 +502,14 @@ export function StrengthVolumePresetView({
                         className={`px-1.5 py-0.5 rounded-full text-[10px] font-medium border ${badge.cls}`}
                       >
                         {ex.trend === 'estancado' ? (
-                          <TermTooltip termId="plateau">{badge.label}</TermTooltip>
+                          <TermTooltip termId="plateau">{trendLabel}</TermTooltip>
                         ) : (
-                          badge.label
+                          trendLabel
                         )}
                       </span>
                       {ex.trend === 'retroceso' && ex.regressionReason === 'molestia' && (
                         <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-rose-500/10 text-rose-200 border border-rose-500/25">
-                          con molestia
+                          {t('preset.strength.withDiscomfort')}
                         </span>
                       )}
                       {ex.prCount > 0 && (
@@ -487,7 +523,7 @@ export function StrengthVolumePresetView({
                       <span
                         title={
                           ex.loadMode === 'weight'
-                            ? 'e1RM ajustado por RIR (si la serie tiene RIR registrado)'
+                            ? t('preset.strength.e1rmRirTitle')
                             : undefined
                         }
                       >
@@ -498,7 +534,10 @@ export function StrengthVolumePresetView({
                           ({ex.deltaPct > 0 ? `+${ex.deltaPct}` : ex.deltaPct}%)
                         </span>
                       )}
-                      <span className="text-zinc-500"> · {ex.sessionsCount} ses.</span>
+                      <span className="text-zinc-500">
+                        {' '}
+                        · {ex.sessionsCount} {t('preset.strength.sesShort')}
+                      </span>
                     </div>
                   </div>
 

@@ -5,8 +5,6 @@ import {
   CLIMBING_LEVEL_BY_ID,
   COMMON_CLIMBING_GRADES,
   computeClimbingRouteScore,
-  formatClimbingRouteLabel,
-  formatClimbingRouteShortBadge,
   NATURAL_CLIMB_LEVELS,
   normalizeClimbingColors,
   normalizeManualClimbingGrade,
@@ -21,9 +19,9 @@ import {
   getClimbingColorRole,
 } from '../../../lib/active-workout.js';
 import {
-  CLIMBING_COLOR_ROLE_META,
+  getClimbingColorRoleMeta,
+  getSuggestedActionMeta,
   makeUid,
-  SUGGESTED_ACTION_META,
 } from '../../../lib/fitness-constants.js';
 import { DateInput } from '../../DateInput.js';
 import { LiveTacticalBriefingCard } from '../../health-coach/PreWorkoutBriefingCard.js';
@@ -31,7 +29,12 @@ import { TermTooltip } from '../../TermTooltip.js';
 import { useToast } from '../../Toast.js';
 import { useSettings } from '../../../lib/useSettings.js';
 import { useI18n } from '../../../i18n/index.js';
-import { getClimbingColorLabel, getClimbingLevelLabel } from '../../../i18n/domain-labels.js';
+import {
+  formatLocalizedClimbingRouteLabel,
+  formatLocalizedClimbingRouteShortBadge,
+  getClimbingColorLabel,
+  getClimbingLevelLabel,
+} from '../../../i18n/domain-labels.js';
 import { ElapsedWorkoutClock } from './ElapsedWorkoutClock.js';
 import { InterSetCadenceTimer } from './InterSetCadenceTimer.js';
 import { LiveRestTimerBar } from './LiveRestTimerBar.js';
@@ -87,11 +90,11 @@ export function ActiveClimbingWorkoutPanel({
       const score = computeClimbingRouteScore(colors, grade);
       if (score > 0 && score >= bestScore) {
         bestScore = score;
-        bestLabel = formatClimbingRouteShortBadge({ colors, manualGrade: grade });
+        bestLabel = formatLocalizedClimbingRouteShortBadge({ colors, manualGrade: grade }, locale);
       }
     }
     return { totalRoutes: routes.length, completedRoutes: completed.length, bestLabel };
-  }, [draft]);
+  }, [draft, locale]);
 
   const handleAddQuickManualGrade = () => {
     const norm = normalizeManualClimbingGrade(quickManualGradeInput);
@@ -131,7 +134,7 @@ export function ActiveClimbingWorkoutPanel({
                 />
               )}
             </span>
-            {cadenceEnabled && draft.editingWorkoutId != null && cadence.anchorCompletedAt !== null && (
+            {cadenceEnabled && cadence.anchorCompletedAt !== null && (
               <InterSetCadenceTimer
                 anchorCompletedAt={cadence.anchorCompletedAt}
                 itemLabel={t('workout.routeOne')}
@@ -222,7 +225,7 @@ export function ActiveClimbingWorkoutPanel({
       {/* Plan Pre-entreno de Escalada en vivo */}
       {!draft.editingWorkoutId && draft.climbingPlan && (() => {
         const plan = draft.climbingPlan;
-        const actionMeta = SUGGESTED_ACTION_META[plan.progressionAction];
+        const actionMeta = getSuggestedActionMeta(plan.progressionAction, locale);
         const inRange =
           liveClimbingStats.totalRoutes >= plan.recommendedMinRoutes &&
           liveClimbingStats.totalRoutes <= plan.recommendedMaxRoutes;
@@ -364,7 +367,7 @@ export function ActiveClimbingWorkoutPanel({
             const role = !draft.editingWorkoutId
               ? getClimbingColorRole(draft.climbingPlan, lvl.id)
               : null;
-            const roleMeta = role ? CLIMBING_COLOR_ROLE_META[role] : null;
+            const roleMeta = role ? getClimbingColorRoleMeta(role, locale) : null;
             return (
               <button
                 key={lvl.id}
@@ -429,7 +432,7 @@ export function ActiveClimbingWorkoutPanel({
               }}
               placeholder={t('workout.climbing.manualGradePlaceholder')}
               aria-label={t('workout.climbing.manualGradeAria')}
-              className="flex-1 h-10 rounded-xl bg-zinc-900 border border-zinc-800 px-3 text-base sm:text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-amber-500/60"
+              className="flex-1 min-w-0 h-10 rounded-xl bg-zinc-900 border border-zinc-800 px-3 text-base sm:text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-amber-500/60"
             />
             <button
               type="button"
@@ -459,7 +462,7 @@ export function ActiveClimbingWorkoutPanel({
                     climbingRoutes: [...(draft.climbingRoutes ?? []), newRoute],
                   });
                 }}
-                className="px-2 py-1 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-[11px] font-medium text-zinc-300 tabular-nums cursor-pointer"
+                className="min-h-9 min-w-10 px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-[11px] font-medium text-zinc-300 tabular-nums touch-manipulation cursor-pointer"
               >
                 {g}
               </button>
@@ -479,10 +482,10 @@ export function ActiveClimbingWorkoutPanel({
             const normGrade = normalizeManualClimbingGrade(route.manualGradeInput);
             const hasInvalidGrade =
               route.manualGradeInput.trim().length > 0 && normGrade === null;
-            const routeTitle = formatClimbingRouteLabel({
-              colors: route.colors,
-              manualGrade: normGrade,
-            });
+            const routeTitle = formatLocalizedClimbingRouteLabel(
+              { colors: route.colors, manualGrade: normGrade },
+              locale
+            );
 
             const updateRoute = (patch: Partial<DraftClimbingRoute>) => {
               const nextRoutes = (draft.climbingRoutes ?? []).map((item, i) =>
@@ -697,6 +700,7 @@ export function ActiveClimbingWorkoutPanel({
         value={draft.notes}
         onChange={(e) => onChangeDraft({ ...draft, notes: e.target.value })}
         placeholder={t('workout.climbing.notesPlaceholder')}
+        aria-label={t('workout.climbing.notesPlaceholder')}
         className="h-11 w-full rounded-xl bg-zinc-950 border border-zinc-800 px-3 text-base sm:text-xs text-zinc-200 focus:outline-none focus:border-amber-500/60"
       />
 

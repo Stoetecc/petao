@@ -19,6 +19,7 @@ import androidx.wear.ongoing.Status
 import app.petao.wear.MainActivity
 import app.petao.wear.R
 import app.petao.wear.data.LocalWorkoutStore
+import app.petao.wear.model.WorkoutDomainLogic
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -59,19 +60,37 @@ class LiveWorkoutOngoingService : Service() {
                 return START_NOT_STICKY
             }
             ACTION_UPDATE, null -> {
+                var title = intent?.getStringExtra(EXTRA_TITLE) ?: "Entreno activo"
+                var subtitle = intent?.getStringExtra(EXTRA_SUBTITLE) ?: "Petao"
+                var anchorCompletedAt = intent?.getLongExtra(EXTRA_ANCHOR_SEC, 0L) ?: 0L
+                var restAlertSec = intent?.getIntExtra(EXTRA_REST_ALERT_SEC, 120) ?: 120
+
                 if (intent == null) {
-                    val savedDraft = LocalWorkoutStore(applicationContext).load().localDraft
+                    val savedState = LocalWorkoutStore(applicationContext).load()
+                    val savedDraft = savedState.localDraft
                     if (savedDraft == null) {
                         releaseWakeLock()
                         stopForeground(STOP_FOREGROUND_REMOVE)
                         stopSelf()
                         return START_NOT_STICKY
                     }
+                    val workoutName = savedDraft.name.ifBlank {
+                        if (savedDraft.sessionKind == "indoor_climbing") "Escalada" else "Entreno"
+                    }
+                    val startedAtEpochSec = savedDraft.startedAt
+                    val reconstructedSubtitle = if (savedDraft.sessionKind == "indoor_climbing") {
+                        val done = savedDraft.climbingRoutes.count { it.isCompleted }
+                        "$done/${savedDraft.climbingRoutes.size} vías"
+                    } else {
+                        val done = savedDraft.blocks.sumOf { b -> b.sets.count { it.isCompleted } }
+                        val total = savedDraft.blocks.sumOf { it.sets.size }
+                        "$done/$total series"
+                    }
+                    title = workoutName
+                    subtitle = if (startedAtEpochSec > 0L) reconstructedSubtitle else "Petao"
+                    restAlertSec = savedDraft.restAlertSec ?: savedState.restAlertSec
+                    anchorCompletedAt = WorkoutDomainLogic.findAnchorCompletedAt(savedDraft) ?: 0L
                 }
-                val title = intent?.getStringExtra(EXTRA_TITLE) ?: "Entreno activo"
-                val subtitle = intent?.getStringExtra(EXTRA_SUBTITLE) ?: "Petao"
-                val anchorCompletedAt = intent?.getLongExtra(EXTRA_ANCHOR_SEC, 0L) ?: 0L
-                val restAlertSec = intent?.getIntExtra(EXTRA_REST_ALERT_SEC, 120) ?: 120
 
                 val notification = buildOngoingNotification(title, subtitle)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {

@@ -339,8 +339,8 @@
     "id": "energy_flux",
     "title": "Flujo Energético, Balance Tisular e Ingesta Inferida",
     "category": "Metabolismo",
-    "description": "Modelo empírico de 28 días que deduce tu déficit o superávit real desde la pendiente del peso EMA (≈7.700 kcal/kg) y lo suma al gasto del reloj para estimar tu ingesta diaria.",
-    "howToRead": "Balance negativo (−kcal/d) confirma pérdida tisular neta; positivo (+kcal/d) superávit; la ingesta inferida orienta tus calorías reales sin pesar alimentos."
+    "description": "Modelo empírico sobre los últimos 28 días cerrados que deduce tu déficit o superávit real desde la pendiente del peso EMA (≈7.700 kcal/kg) y lo cruza con el gasto del reloj aplicando un rango de incertidumbre de muñeca (±15%, o ±20% si predominan fuerza/escalada).",
+    "howToRead": "Balance negativo (−kcal/d) confirma pérdida tisular real por báscula; la ingesta inferida se muestra en horquilla orientativa porque los relojes tienen error absoluto individual alto."
   },
   "cliffs_delta": {
     "id": "cliffs_delta",

@@ -9,7 +9,10 @@ import type {
   CoachScope,
   CoachSignalDTO,
 } from '../../../shared/types.js';
-import { rankSignalsWithEditorialCadence } from '../health-coach/editorial-cadence.js';
+import {
+  isSignalMutedByEditorialGuidance,
+  rankSignalsWithEditorialCadence,
+} from '../health-coach/editorial-cadence.js';
 import type { CoachInput, CoachOpenHypothesisContext } from './health-features.js';
 
 const PRESET_TITLES: Record<CoachPresetId, string> = {
@@ -394,9 +397,6 @@ export function buildCoachLlmDigest(params: {
         ...(analytics.v2?.partialCorrelations?.length
           ? { partialCorrelations: analytics.v2.partialCorrelations.slice(0, 6) }
           : {}),
-        ...(analytics.v2?.interactionMatrices?.length
-          ? { interactionMatrices: analytics.v2.interactionMatrices }
-          : {}),
         ...(analytics.checkinsSummary
           ? { checkinsSummary: slimCheckinsSummary(analytics.checkinsSummary) }
           : {}),
@@ -410,7 +410,10 @@ export function buildCoachLlmDigest(params: {
   const assim = analytics.presets.assimilation;
   const be = analytics.presets.bodyEnergy;
 
-  const topSignals = rankedSignals.slice(0, 8).map(slimSignal);
+  const topSignals = rankedSignals
+    .filter((s) => !isSignalMutedByEditorialGuidance(s, editorialGuidance))
+    .slice(0, 8)
+    .map(slimSignal);
   const signalMetrics = new Set(rankedSignals.flatMap((s) => s.metricLabels));
 
   const activeCorrelations = analytics.presets.synergies.correlations
@@ -430,10 +433,13 @@ export function buildCoachLlmDigest(params: {
 
   const hasTrainingInPeriod =
     sv.kpis.workoutsCount > 0 || sv.activities.length > 0 || (input.training?.periodWorkoutsCount ?? 0) > 0;
-  const exerciseHighlights = sv.exerciseTrends
-    .filter((e) => (e.trend !== 'estable' && e.trend !== 'bajon_puntual') || e.prCount > 0)
-    .slice(0, 6)
-    .map(({ history: _h, key: _k, ...rest }) => compactRecord(rest));
+  const includeExerciseHighlights = input.period !== 'day' || sv.kpis.effectiveSets > 0;
+  const exerciseHighlights = includeExerciseHighlights
+    ? sv.exerciseTrends
+        .filter((e) => (e.trend !== 'estable' && e.trend !== 'bajon_puntual') || e.prCount > 0)
+        .slice(0, 6)
+        .map(({ history: _h, key: _k, ...rest }) => compactRecord(rest))
+    : [];
 
   const hasBodySignal = analytics.signals.some((s) => s.preset === 'body_energy');
   const includeBodyDerived = input.body.measurementsCount > 0 || hasBodySignal;
@@ -515,19 +521,38 @@ export function buildCoachLlmDigest(params: {
             })(),
           }
         : {}),
-      sleep: compactRecord({
-        durationMin: compactRecord(input.sleep.durationMin),
-        deepPct: sa.kpis.deepPct,
-        remPct: sa.kpis.remPct,
-        awakePct: sa.kpis.awakePct,
-        debt7dMin: sa.kpis.debt7dMin,
-        avgDeltaGoalMin: input.sleep.avgDeltaGoalMin,
-        avgBedtime: sa.kpis.avgBedtime,
-        avgWaketime: sa.kpis.avgWaketime,
-        bedtimeStdMin: sa.kpis.bedtimeStdMin,
-        weekendDeltaMin: sa.kpis.weekendDeltaMin,
-        napDays: input.sleep.napDays || undefined,
-      }),
+      sleep:
+        input.period === 'day'
+          ? compactRecord({
+              durationMin: compactRecord(input.sleep.durationMin),
+              deepPct: sa.kpis.deepPct,
+              remPct: sa.kpis.remPct,
+              awakePct: sa.kpis.awakePct,
+              debt7dMin: sa.kpis.debt7dMin,
+              deltaGoalMin: input.sleep.avgDeltaGoalMin,
+              bedtime: sa.kpis.avgBedtime,
+              waketime: sa.kpis.avgWaketime,
+              avgBedtime7d: input.sleep.regularity7d.avgBedtime,
+              avgWaketime7d: input.sleep.regularity7d.avgWaketime,
+              bedtimeStd7dMin: input.sleep.regularity7d.bedtimeStdMin,
+              sleepSessions:
+                (input.sleep.periodSleepSessions ?? 0) > 1
+                  ? input.sleep.periodSleepSessions
+                  : undefined,
+            })
+          : compactRecord({
+              durationMin: compactRecord(input.sleep.durationMin),
+              deepPct: sa.kpis.deepPct,
+              remPct: sa.kpis.remPct,
+              awakePct: sa.kpis.awakePct,
+              debt7dMin: sa.kpis.debt7dMin,
+              avgDeltaGoalMin: input.sleep.avgDeltaGoalMin,
+              avgBedtime: sa.kpis.avgBedtime,
+              avgWaketime: sa.kpis.avgWaketime,
+              bedtimeStdMin: sa.kpis.bedtimeStdMin,
+              weekendDeltaMin: sa.kpis.weekendDeltaMin,
+              napDays: input.sleep.napDays || undefined,
+            }),
       activity: compactRecord({
         steps: compactRecord(input.activity.steps),
         activeMinutes: compactRecord(input.activity.activeMinutes),

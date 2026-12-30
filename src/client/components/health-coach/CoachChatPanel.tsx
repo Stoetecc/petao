@@ -29,7 +29,7 @@ import type {
   CoachPeriod,
 } from '../../../shared/types.js';
 import { apiFetch } from '../../lib/api.js';
-import { getLocale } from '../../i18n/index.js';
+import { getLocale, useI18n } from '../../i18n/index.js';
 import { InlineMarkdown } from '../InlineMarkdown.js';
 import { useToast } from '../Toast.js';
 import { EvidenceChips, EvidenceDetailModal } from './EvidenceChips.js';
@@ -164,13 +164,14 @@ export function computeNextAutoScrollPinned(params: {
   return wasPinned;
 }
 
-const SUGGESTED_PROMPTS = [
-  '¿Cómo afecta la escalada a mi pull?',
-  '¿Por qué ha cambiado mi HRV esta semana?',
-  '¿Qué músculo está más cerca de su MRV?',
-];
+const SUGGESTED_PROMPT_KEYS = [
+  'coach.chat.prompt1',
+  'coach.chat.prompt2',
+  'coach.chat.prompt3',
+] as const;
 
 export function CoachChatPanel({ period, rangeStart }: CoachChatPanelProps) {
+  const { t } = useI18n();
   const toast = useToast();
   const qc = useQueryClient();
 
@@ -235,7 +236,7 @@ export function CoachChatPanel({ period, rangeStart }: CoachChatPanelProps) {
       apiFetch<CoachChatThreadDTO>('/api/health-coach/chat/threads', {
         method: 'POST',
         body: JSON.stringify({
-          title: title ?? 'Nueva consulta',
+          title: title ?? t('coach.chat.newChat'),
           contextPeriod: period,
           contextRangeStart: rangeStart,
         }),
@@ -246,7 +247,7 @@ export function CoachChatPanel({ period, rangeStart }: CoachChatPanelProps) {
       qc.invalidateQueries({ queryKey: ['health-coach-chat-threads'] });
     },
     onError: (err) => {
-      toast.error(err instanceof Error ? err.message : 'No se pudo crear la conversación');
+      toast.error(err instanceof Error ? err.message : t('coach.chat.createError'));
     },
   });
 
@@ -261,10 +262,10 @@ export function CoachChatPanel({ period, rangeStart }: CoachChatPanelProps) {
         setLiveCatalog(null);
       }
       qc.invalidateQueries({ queryKey: ['health-coach-chat-threads'] });
-      toast.success('Conversación eliminada');
+      toast.success(t('coach.chat.deleted'));
     },
     onError: (err) => {
-      toast.error(err instanceof Error ? err.message : 'No se pudo eliminar');
+      toast.error(err instanceof Error ? err.message : t('coach.chat.deleteError'));
     },
   });
 
@@ -356,7 +357,7 @@ export function CoachChatPanel({ period, rangeStart }: CoachChatPanelProps) {
     let targetThreadId = activeThreadId;
     if (targetThreadId == null) {
       try {
-        const created = await createThreadMut.mutateAsync('Nueva consulta');
+        const created = await createThreadMut.mutateAsync(t('coach.chat.newChat'));
         targetThreadId = created.id;
       } catch {
         return;
@@ -457,7 +458,7 @@ export function CoachChatPanel({ period, rangeStart }: CoachChatPanelProps) {
         return;
       }
       if (isCurrent()) {
-        toast.error(err instanceof Error ? err.message : 'Error enviando mensaje al Coach');
+        toast.error(err instanceof Error ? err.message : t('coach.chat.sendError'));
       }
     } finally {
       if (activeStreamIdRef.current === streamId) {
@@ -481,30 +482,30 @@ export function CoachChatPanel({ period, rangeStart }: CoachChatPanelProps) {
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-xs font-semibold text-zinc-200">
             <MessageSquare className="w-4 h-4 text-violet-400" />
-            <span>Conversaciones ({threads.length})</span>
+            <span>{t('coach.chat.conversationsCount', { count: threads.length })}</span>
           </div>
           <button
             type="button"
             disabled={createThreadMut.isPending || isStreaming}
-            onClick={() => createThreadMut.mutate('Nueva consulta')}
+            onClick={() => createThreadMut.mutate(t('coach.chat.newChat'))}
             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-violet-500/20 hover:bg-violet-500/30 border border-violet-500/40 text-violet-200 text-xs font-medium cursor-pointer disabled:opacity-50"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>Nueva</span>
+            <span>{t('coach.chat.newShort')}</span>
           </button>
         </div>
 
         {threads.length === 0 ? (
           <p className="text-xs text-zinc-500 py-4 text-center">
-            Crea una conversación o elige una pregunta rápida para empezar.
+            {t('coach.chat.emptySidebar')}
           </p>
         ) : (
           <div className="space-y-1.5 max-h-60 lg:max-h-[460px] overflow-y-auto pr-1">
-            {threads.map((t) => {
-              const isSelected = t.id === activeThreadId;
+            {threads.map((thread) => {
+              const isSelected = thread.id === activeThreadId;
               return (
                 <div
-                  key={t.id}
+                  key={thread.id}
                   className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs transition-colors ${
                     isSelected
                       ? 'bg-violet-500/15 border-violet-500/40 text-violet-100'
@@ -514,24 +515,26 @@ export function CoachChatPanel({ period, rangeStart }: CoachChatPanelProps) {
                   <button
                     type="button"
                     onClick={() => {
-                      if (t.id !== activeThreadId) {
+                      if (thread.id !== activeThreadId) {
                         abortActiveStream();
-                        setActiveThreadId(t.id);
+                        setActiveThreadId(thread.id);
                         setLiveCatalog(null);
                       }
                     }}
                     className="flex-1 text-left min-w-0 cursor-pointer"
                   >
-                    <p className="font-medium truncate">{t.title}</p>
+                    <p className="font-medium truncate">{thread.title}</p>
                     <p className="text-[10px] text-zinc-500 mt-0.5">
-                      {t.contextRangeStart ? `${t.contextPeriod ?? 'day'} · ${t.contextRangeStart}` : 'Contexto actual'}
+                      {thread.contextRangeStart
+                        ? `${thread.contextPeriod ?? 'day'} · ${thread.contextRangeStart}`
+                        : t('coach.chat.currentContext')}
                     </p>
                   </button>
                   <button
                     type="button"
                     disabled={isStreaming}
-                    onClick={() => deleteThreadMut.mutate(t.id)}
-                    title="Eliminar conversación"
+                    onClick={() => deleteThreadMut.mutate(thread.id)}
+                    title={t('coach.chat.deleteThread')}
                     className="p-1 text-zinc-500 hover:text-rose-400 cursor-pointer disabled:opacity-40"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -549,11 +552,11 @@ export function CoachChatPanel({ period, rangeStart }: CoachChatPanelProps) {
           <div className="flex items-center gap-2">
             <Sparkles className="w-4 h-4 text-violet-400" />
             <h3 className="text-sm font-semibold text-zinc-100">
-              Chat analítico con herramientas
+              {t('coach.chat.headerTitle')}
             </h3>
           </div>
           <span className="text-[11px] text-zinc-500">
-            Consulta directa a SQLite + Playbook + RAG
+            {t('coach.chat.headerSubtitle')}
           </span>
         </div>
 
@@ -572,20 +575,23 @@ export function CoachChatPanel({ period, rangeStart }: CoachChatPanelProps) {
           {messages.length === 0 && !pendingUserMessage && (
             <div className="py-8 space-y-4 text-center">
               <p className="text-xs text-zinc-400 max-w-md mx-auto">
-                Pregunta sobre tus entrenamientos, correlaciones de sueño/HRV, volumen por músculo o progresión. El Coach verificará tus datos reales con sus herramientas antes de responder.
+                {t('coach.chat.emptyBody')}
               </p>
               <div className="flex flex-wrap justify-center gap-2">
-                {SUGGESTED_PROMPTS.map((q) => (
-                  <button
-                    key={q}
-                    type="button"
-                    disabled={isStreaming}
-                    onClick={() => void sendPrompt(q)}
-                    className="px-3 py-1.5 rounded-xl bg-zinc-950 hover:bg-violet-500/15 border border-zinc-800 hover:border-violet-500/35 text-xs text-zinc-300 hover:text-violet-200 cursor-pointer transition-colors"
-                  >
-                    {q}
-                  </button>
-                ))}
+                {SUGGESTED_PROMPT_KEYS.map((key) => {
+                  const q = t(key);
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      disabled={isStreaming}
+                      onClick={() => void sendPrompt(q)}
+                      className="px-3 py-1.5 rounded-xl bg-zinc-950 hover:bg-violet-500/15 border border-zinc-800 hover:border-violet-500/35 text-xs text-zinc-300 hover:text-violet-200 cursor-pointer transition-colors"
+                    >
+                      {q}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -613,7 +619,7 @@ export function CoachChatPanel({ period, rangeStart }: CoachChatPanelProps) {
                         className="inline-flex items-center gap-1 text-[11px] text-violet-300 hover:text-violet-200 cursor-pointer"
                       >
                         <Wrench className="w-3 h-3" />
-                        <span>{m.toolCalls.length} consulta(s) a herramientas</span>
+                        <span>{t('coach.chat.toolCallsCount', { count: m.toolCalls.length })}</span>
                         {toolsOpen ? (
                           <ChevronUp className="w-3 h-3" />
                         ) : (
@@ -677,14 +683,14 @@ export function CoachChatPanel({ period, rangeStart }: CoachChatPanelProps) {
               <div className="max-w-[90%] rounded-2xl px-3.5 py-2.5 text-xs bg-zinc-950/90 border border-violet-500/35 text-zinc-200 space-y-2">
                 <div className="flex items-center gap-1.5 text-[11px] text-violet-300">
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  <span>Investigando tus datos...</span>
+                  <span>{t('coach.chat.investigating')}</span>
                 </div>
                 {streamingTools.length > 0 && (
                   <ul className="space-y-1 text-[11px] text-zinc-400">
-                    {streamingTools.map((t, i) => (
+                    {streamingTools.map((tool, i) => (
                       <li key={i} className="font-mono">
-                        · {t.toolName}
-                        {t.summary ? ` → ${t.summary}` : '...'}
+                        · {tool.toolName}
+                        {tool.summary ? ` → ${tool.summary}` : '...'}
                       </li>
                     ))}
                   </ul>
@@ -706,11 +712,11 @@ export function CoachChatPanel({ period, rangeStart }: CoachChatPanelProps) {
             <button
               type="button"
               onClick={scrollToBottomAndPin}
-              aria-label="Ir al final de la conversación"
+              aria-label={t('coach.chat.scrollBottomAria')}
               className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-10 inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-zinc-900/95 hover:bg-zinc-800 border border-violet-500/45 text-violet-200 text-[11px] font-medium shadow-lg shadow-black/40 backdrop-blur-sm cursor-pointer transition-colors"
             >
               <ChevronDown className="w-3.5 h-3.5" />
-              <span>Ir al final</span>
+              <span>{t('coach.chat.scrollBottom')}</span>
             </button>
           )}
         </div>
@@ -728,7 +734,7 @@ export function CoachChatPanel({ period, rangeStart }: CoachChatPanelProps) {
             value={inputText}
             onChange={(e) => setInputText(e.target.value)}
             disabled={isStreaming}
-            placeholder="Pregunta sobre tu entrenamiento, sueño, HRV o volumen..."
+            placeholder={t('coach.chat.placeholder')}
             className="flex-1 h-10 px-3.5 rounded-xl bg-zinc-950 border border-zinc-800 text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-violet-500/50 disabled:opacity-50"
           />
           {isStreaming ? (
@@ -738,7 +744,7 @@ export function CoachChatPanel({ period, rangeStart }: CoachChatPanelProps) {
               className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/45 text-rose-100 text-xs font-semibold cursor-pointer"
             >
               <Square className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Detener</span>
+              <span className="hidden sm:inline">{t('coach.chat.stop')}</span>
             </button>
           ) : (
             <button
@@ -747,7 +753,7 @@ export function CoachChatPanel({ period, rangeStart }: CoachChatPanelProps) {
               className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl bg-violet-500/25 hover:bg-violet-500/35 border border-violet-500/45 text-violet-100 text-xs font-semibold cursor-pointer disabled:opacity-40"
             >
               <Send className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Enviar</span>
+              <span className="hidden sm:inline">{t('coach.chat.send')}</span>
             </button>
           )}
         </form>

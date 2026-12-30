@@ -32,7 +32,7 @@ export function RoutesKpisGrid({
               {formatNumber(kpis.totalDistanceKm)} km
             </div>
             <div className="text-[10px] text-zinc-400">
-              {kpis.sessionsCount} ses.
+              {t('routes.sesShort', { n: kpis.sessionsCount })}
               {distDelta && (
                 <span className={`ml-1 font-mono ${distDelta.startsWith('+') ? 'text-emerald-300' : 'text-amber-300'}`}>
                   {distDelta}
@@ -96,11 +96,13 @@ export function RoutesKpisGrid({
             <div className="text-lg font-bold text-emerald-300">
               {kpis.aerobicEfficiencyMetersPerBeat ?? '—'}
               {kpis.aerobicEfficiencyMetersPerBeat != null && (
-                <span className="text-[11px] font-normal text-zinc-400 ml-0.5">m/lat</span>
+                <span className="text-[11px] font-normal text-zinc-400 ml-0.5">
+                  {t('telemetry.metersPerBeatUnit')}
+                </span>
               )}
             </div>
             <div className="text-[10px] text-zinc-400">
-              FC {kpis.avgHrBpm ?? '—'} bpm
+              {t('routes.hrAvgShort', { hr: kpis.avgHrBpm ?? '—' })}
               {kpis.avgCardiacDriftPct != null ? t('routes.driftShort', { pct: kpis.avgCardiacDriftPct }) : ''}
             </div>
           </div>

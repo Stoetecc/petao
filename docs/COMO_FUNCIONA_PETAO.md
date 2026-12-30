@@ -231,7 +231,7 @@ Cada serie efectiva (no calentamiento) suma:
    - `56–84 h`: **`12%`**.
    - Más de `84 h`: **`3%`**.
 2. Además resta una penalización suave por **volumen acumulado en 7 días** (hasta `-25` pts).
-3. Si hiciste **escalada indoor en los últimos 2 días (`<= 48 h`)**, la sesión se convierte en **series secundarias (`equivSets × 0.5`)** sobre antebrazos, espalda, bíceps y core (entrando en fatiga aguda y volumen 7d) y activa el flag `recentSecondaryFromClimbing`.
+3. Toda sesión de **escalada indoor dentro de la ventana de 7 días** (`168 h`) aporta **series secundarias (`equivSets × 0.5`)** sobre antebrazos, espalda, bíceps y core (alimentando tanto la fatiga aguda con su curva de decaimiento como `effectiveSets7d`). Si además ocurrió en los últimos 2 días (`<= 48 h`), activa el indicador `recentSecondaryFromClimbing`.
 4. Clasificación:
    - **`>= 75%`:** fresco (`fresh`).
    - **`45–74%`:** recuperándose (`recovering`).
@@ -261,7 +261,7 @@ La auditoría revisa tus últimos **28 días** (ignorando fechas futuras) compar
   - *Estancamiento:* ≥ 4 sesiones sin superar en `0.5%` tu mejor e1RM base en las últimas 3 (con RIR medio `<= 2.5`).
   - *Conflicto con molestias:* molestia ≥ 2 en zonas que toca la rutina.
   - *Sesión larga:* media `>= 80 min` (o `>= 75 min` con `>= 18` series).
-  - *Antagonistas de escalada pendientes:* solo si escalaste ≥ 4 veces en 28 días.
+  - *Antagonistas de escalada pendientes:* en el optimizador de rutinas (`routine-optimizer`) se vigila si escalaste **≥ 4 veces en 28 días** (para proponer cobertura y parches de antagonistas), mientras que en el motor de señales del Coach (`signals.ts`) el aviso de antagonistas puede dispararse con un umbral más sensible según la frecuencia reciente en la ventana analizada.
   - *Baja adherencia:* rutinas hechas `<= 1` vez en 28 días (si hiciste ≥ 4 sesiones de fuerza).
 
 ### 3.4. Cómo decide qué rutina toca hoy
@@ -286,7 +286,7 @@ Tu línea base personal se calcula de forma robusta con tus días anteriores (ne
 - **Penalización por biosensores nocturnos (hasta `−20` pts):**
   - Frecuencia respiratoria alta (`z >= 1.8`): **`−9` pts** *(y activa veto)*.
   - Temperatura cutánea alterada (`>= +0.5 °C` o `<= −0.8 °C`): **`−9` pts** *(y activa veto)*.
-  - SpO₂ nocturna baja (`< 94%`): **`−12` pts** *(y activa veto)*.
+  - SpO₂ nocturna baja (`< 94%`, y en semáforo/alertas con `spo2Z <= -2` cuando existe línea base 30d suficiente): **`−12` pts** *(y activa veto)*.
 - **Etiqueta final:**
   - **`alta`:** `>= 75` puntos **y sin veto** de biosensores.
   - **`normal`:** `50–74` puntos (o `>= 75` con algún veto activo).
@@ -327,7 +327,7 @@ El motor analítico detecta automáticamente señales ordenadas por prioridad (y
 - **Autonómicas y biosensores:** caída autonómica (`hrvZ <= -1.5` o `rhrZ >= 1.5`), pico autonómico positivo, tensión nocturna (FR `>= 2`, temp. fuera de rango, SpO₂ `< 94%`), resiliencia autonómica (aguantas bien estrés/deuda/carga sin caer).
 - **Sueño y ritmo circadiano:** deuda alta (`>= 3 h` en 7 días), irregularidad de horarios (desviación `>= 55 min` o cambio de fin de semana `>= 75 min`), impacto del pre-entreno en el sueño.
 - **«Brote verde» de sueño:** si vienes arrastrando deuda o horarios irregulares y **anoche dormiste al menos 6 h** mejorando en `>= 35 min` (o acercándote al objetivo) o acostándote `>= 40 min` antes, la app celebra el paso adelante y suaviza el tono de la deuda acumulada.
-- **Entrenamiento, cuerpo y subjetivo:** pico de ACWR, semana de descarga, progresión/estancamiento/retroceso de ejercicios, cambio brusco de volumen muscular (`±40%`) o cardio (`±45%`), deriva cardíaca alta (`> 8%`), divergencia del peso respecto a tu meta, enfermedad, molestia persistente y desajuste entre cómo te sientes (energía baja/estrés alto) y tu HRV/FC estables.
+- **Entrenamiento, cuerpo y subjetivo:** pico de ACWR, semana de descarga, progresión/estancamiento/retroceso de ejercicios, cambio brusco de volumen muscular (`±40%`) o cardio (`±45%`), deriva cardíaca alta (`> 8%`), divergencia del peso respecto a tu meta, flujo energético de **28 días cerrados** (`body:tdee`, apoyado en la **frescura de pesajes EMA** y su base de 30d estrictamente previa cuando aplica), enfermedad, molestia persistente y desajuste entre cómo te sientes (energía baja/estrés alto) y tu HRV/FC estables.
 
 ### 4.5. Qué pasa si no usas el módulo de Salud
 
@@ -418,7 +418,8 @@ Se evalúan sobre el **e1RM ajustado por RIR** en ejercicios de peso (o mejor ca
   1. Tienes una meta de peso a **`>= 1.0 kg`** de tu EMA actual.
   2. Tienes al menos **`6` pesajes** y el último fue hace **`<= 7 días`**.
   3. En un tramo continuo reciente (sin huecos `> 7 días`) de **`>= 14 días`**, tu peso EMA se ha movido **`<= 0.5%`** y tu ritmo hacia la meta es **`< 0.1%` por semana** *(nota: alejarse de la meta también cumple `< 0.1%`)*.
-- **Estimación de ingesta calórica y balance (28 días):** combina tu gasto diario medio del reloj con el ritmo de peso EMA (`7700 kcal ≈ 1 kg`).
+- **Estimación de ingesta calórica y balance (28 días cerrados):** calcula primero el **balance tisular real** desde la pendiente del peso EMA (`7700 kcal ≈ 1 kg`), sin depender del reloj. Para el gasto medio del reloj y la **ingesta inferida**, usa únicamente los **últimos 28 días cerrados** (excluyendo el día en curso incompleto) y exige al menos **`7` días cerrados** con calorías totales registradas. Dado que los relojes de muñeca presentan un error individual típico de **`±15%`** (y mayor en trabajo anaeróbico/agarre isométrico), Petao aplica una horquilla de **`±15%`** por defecto —ampliada a **`±20%`** si al menos la mitad de tus sesiones en esos 28 días son de fuerza o escalada— y muestra la ingesta inferida como rango orientativo en vez de una cifra exacta.
+- **Calorías del reloj en sesiones y heatmap de Salud:** en el listado compacto de sesiones y resumen de fuerza del Coach, las calorías del reloj se priorizan en cardio/rutas GPS (donde el error es menor) y se dejan solo en el detalle expandido de fuerza y escalada. En el heatmap anual de `/health`, los niveles `1–4` de **Kcal activas** se calculan por percentiles personales (`p25 / p50 / p80` sobre tus días cerrados con `>= 14` registros) para neutralizar el sesgo fijo de cada wearable, usando los cortes base (`250 / 450 / 700 kcal`) solo como respaldo inicial.
 - **Clasificación de etapa corporal:** compara los dos extremos de la ventana con datos de composición corporal (corte preservando músculo vs catabólico, volumen limpio vs alto, recomposición o mantenimiento).
 
 ---
@@ -427,7 +428,7 @@ Se evalúan sobre el **e1RM ajustado por RIR** en ejercicios de peso (o mejor ca
 
 ### 9.1. Cuándo se generan los informes y cómo funciona la caché
 
-- **Informe matinal (`morning`):** se dispara a partir de las `05:00` en cuanto detecta un despertar válido (sueño `>= 90 min` terminado a partir de las `04:00`) o al llegar a la hora de respaldo (por defecto **`11:30`**).
+- **Informe matinal (`morning`):** se dispara a partir de las `05:00` en cuanto detecta un despertar válido (sueño `>= 90 min` terminado a partir de las `04:00`) o al llegar a la hora de respaldo (por defecto **`11:30`**). Si regeneras manualmente el informe diario de **hoy** desde la interfaz antes de la hora del cierre nocturno, se mantiene como edición **`morning`** (sin marcar como récord negativo pasos/calorías de un día aún abierto ni bloquear el cierre automático de la noche).
 - **Segundo despertar (`wakeup_update`):** si te vuelves a dormir y antes de las **`14:15`** tu sueño aumenta **`>= 30 min`** (o llega sueño que faltaba), regenera el informe automáticamente.
 - **Cierre nocturno (`final`):** por defecto a las **`21:00`**, sustituye al informe matinal como cierre definitivo del día. Los semanales y mensuales se cierran también como `final`.
 - **Reintentos:** hasta `6` intentos si falla un informe pendiente reciente.
@@ -437,20 +438,22 @@ Se evalúan sobre el **e1RM ajustado por RIR** en ejercicios de peso (o mejor ca
 
 Para no convertirse en un loro, el Coach lee hasta tus **6 informes anteriores**:
 
-- **Cadencia ~50% (días de tregua):** si un tema crónico (sueño, fatiga autonómica, estancamiento, ACWR, tendencia de peso o molestia) ya salió como alerta ayer **y no es un repunte agudo**, hoy se **silencia** (resta `-28` pts a su prioridad y pide al modelo no repetirlo en titular ni sermón).
+- **Cadencia ~50% (días de tregua):** si un tema crónico (sueño, fatiga autonómica, estancamiento, ACWR, tendencia de peso o molestia) ya salió como alerta ayer **y no es un repunte agudo**, hoy se **silencia** (se retira de `topSignals` y del resumen del catálogo en el informe ejecutivo general, resta `-28` pts en rankings por pestaña y pide al modelo no repetirlo en titular ni sermón). Además, en informes diarios solo se emiten señales de progresión o estancamiento de un ejercicio concreto si ese ejercicio se entrenó ese mismo día, y las horas de sueño del día se distinguen explícitamente de tu media habitual de 7 días (`bedtime`/`waketime` + `sleepSessions` frente a `avgBedtime7d`/`avgWaketime7d`).
 - **Repuntes agudos que NUNCA se silencian:** enfermedad, tensión nocturna, caída autonómica grave, molestia `3/3`, pico ACWR `>= 1.5`, o dormir `< 5 h` / caer `>= 60 min` / acostarse `>= 75 min` más tarde.
 - **Rotación de enfoque:** evita repetir el mismo dominio de titular dos días seguidos (salvo emergencia real).
 
 ### 9.3. Laboratorio de hipótesis y Playbook
 
-- El *Scientist* prueba patrones tuyos en los últimos **120 días** usando **validación walk-forward (70/30)** con purga de frontera (`lagDays`) en el 70% de entrenamiento: exige `>= 3` muestras por grupo en train y test, y además de `|Cliff's d| >= 0.25` global requiere acuerdo de dirección y `|Cliff's d| >= 0.10` fuera de muestra en el 30% más reciente.
+- El *Scientist* prueba patrones tuyos en los últimos **120 días** usando **validación walk-forward (70/30)** con purga de frontera (`lagDays`) en el 70% de entrenamiento: exige `>= 5` muestras por grupo en train y en test, Mann-Whitney bilateral `p <= 0.05`, **`|Cliff's d| >= 0.33`** global y acuerdo de dirección con **`|Cliff's d| >= 0.20`** fuera de muestra en el 30% más reciente.
+- En descubrimiento automático aplica además control **FDR Benjamini-Hochberg (`q = 0.15`)** sobre todo el lote de plantillas candidatas evaluadas para evitar colar ruido en el Playbook.
 - También prueba dinámicamente tus **etiquetas personalizadas** del check-in (con al menos `5` apariciones, excluyendo `pre_workout`).
-- **Ciclo de vida del Playbook:** recalibra tus reglas `active`, `observing` y `drifted` comparando el histórico (`120d`) con los últimos **`45 días`**. Si una regla se debilita pasa a `observing`; si se invierte o desaparece pasa a `drifted`. Las que tú archivas manualmente nunca se reactivan solas.
-- En el **Pre-Workout**, solo se inyectan hasta **`4` reglas `active`** relevantes para la sesión de hoy.
+- **Ciclo de vida del Playbook:** toda hipótesis recién confirmada entra primero en **`observing`** (esperando que la actives en **1 clic** si te encaja). Cada ciclo recalibra `active`, `observing` y `drifted` comparando el histórico (`120d`) con los últimos **`45 días`**: si una regla se debilita pasa a `observing`; si se invierte o desaparece pasa a `drifted`. Las que tú archivas manualmente nunca se reactivan solas.
+- En el **Pre-Workout**, solo se inyectan hasta **`4` reglas `active`** relevantes para la sesión de hoy (filtrando las reglas manuales textuales por dominio y limitándolas a máximo `1` cuando hay reglas cuantitativas disparadas).
 
 ### 9.4. Qué ve y qué NO ve la IA en cada flujo y herramienta
 
 - **Pre-Workout:** ve tu semáforo y motivo, biometría reciente, rutina elegida, frescura muscular, objetivos de hasta **`8` ejercicios**, top **`4`** reglas del Playbook, check-in de hoy y molestias `>= 2`. **NO ve** ejercicios a partir del 9.º, molestias leves (`1/3`) como alerta, ni notas/series históricas crudas.
+- **Regla sobre calorías del reloj en informes del Coach:** las calorías del wearable (`totalCaloriesKcal`, `activeCaloriesKcal`, `caloriesKcal`) se instruyen al modelo como **tendencia relativa intrasujeto** (`±15–25%` de error individual en muñeca) y nunca como presupuesto nutricional exacto; para balance energético real el Coach prioriza la curva EMA de peso y los pasos, y para fuerza/escalada las series efectivas, RIR y vías/grado.
 - **Post-Workout:** ve duración, series, volumen, PRs, carga de sesión, caída intra-serie, RIR medio, comparación vs tu media de la rutina, mejoras de e1RM, resumen de escalada/cardio y ACWR resultante.
 - **Herramientas internas (`inspect_*`) que puede llamar el Coach:**
   1. `query_conditioned_split` (compara días con condición A vs el resto).
@@ -469,7 +472,7 @@ Para no convertirse en un loro, el Coach lee hasta tus **6 informes anteriores**
 ### 9.5. Chat, verificador, memoria y fallos sin LLM
 
 - **Chat:** recuerda los últimos **`12` mensajes** del hilo, puede encadenar hasta `6` rondas de herramientas y parte con tu readiness, top `8` reglas del Playbook y hasta `12` rutinas activas.
-- **Verificador automático:** antes de dar por bueno un informe, comprueba que las referencias de evidencia citadas existen (exige `>= 1` cuando hay catálogo), que las cifras coinciden con tus datos reales en todos los campos (incluyendo `sugerencias`, `metricas` e hipótesis) y rechaza bullets telegráficos (`< 5` palabras) en `logros`, `alertas`, `comparativa` y `diagnostico_cruzado`.
+- **Verificador automático:** antes de dar por bueno un informe, comprueba que las referencias de evidencia citadas existen (exige `>= 1` cuando hay catálogo), que las cifras coinciden con tus datos reales en todos los campos (incluyendo `sugerencias`, `metricas` e hipótesis; las horas `HH:MM` se validan con tolerancia de `±2 min` frente a un conjunto propio sin contaminar enteros globales), rechaza bullets telegráficos (`< 5` palabras) y bloquea textos degenerados (bucles de n-gramas repetidos, coletillas clonadas entre elementos, longitudes descontroladas o cortes/artefactos literales como `/n/n`, limpiando además cualquier bloque JSON espurio de la fase de investigación y cortando en tiempo real cualquier bucle repetitivo durante el streaming SSE). Si tras el pase de `repair` siguen quedando cifras sueltas no verificadas, **se conservan marcadas como avisos visibles (`unmatched`)**; pero si persiste texto degenerado o truncado, la ejecución falla de forma controlada sin sobrescribir un informe válido previo.
 - **Sin textos falsos si falla la IA:** si LM Studio no está configurado, no responde o devuelve JSON inválido, Petao **muestra un error controlado** y **no inventa** nunca un texto heurístico que finja venir del modelo.
 
 ---
@@ -504,7 +507,7 @@ Para no convertirse en un loro, el Coach lee hasta tus **6 informes anteriores**
 ## 11. Más ejemplos resueltos paso a paso
 
 ### 11.1. «Escalo hoy y quiero hacer espalda mañana: ¿qué me frena?»
-- Al terminar escalada hoy, antebrazos, espalda, bíceps y core reciben las series equivalentes de la sesión convertidas a **series secundarias (`equivSets × 0.5`)** en los últimos **2 días naturales** (alimentando `acuteFatigueByMuscle` y `effectiveSets7d`, y activando `recentSecondaryFromClimbing`).
+- Al terminar escalada hoy, antebrazos, espalda, bíceps y core reciben las series equivalentes de la sesión convertidas a **series secundarias (`equivSets × 0.5`)** dentro de toda la **ventana de 7 días** (`168 h`, alimentando `acuteFatigueByMuscle` con su curva de decaimiento y `effectiveSets7d`). Si la escalada ocurrió en los últimos 2 días (`<= 48 h`), además activa el indicador `recentSecondaryFromClimbing`.
 - Mañana, si alguno de esos músculos cae por debajo del **`45%`** de frescura, el Pre-Workout marcará **`deload`** para ese ejercicio (`-10%` de carga o `-15%` de reps, RIR 3) aunque tu HRV y tu sueño estén perfectos.
 - En el modo libre por frescura (`free_freshness`), la app restará **`35` pts** por cada músculo fatigado a tu rutina de tirón y probablemente te sugerirá antes una rutina de empuje o pierna.
 
@@ -514,12 +517,21 @@ Para no convertirse en un loro, el Coach lee hasta tus **6 informes anteriores**
 - **Alta (`3/3`):** si afecta a la rutina elegida, pone el semáforo en **rojo** y fuerza **`deload`** en los ejercicios afectados (los no afectados quedan en `hold`). Si afecta a otra zona distinta, deja el semáforo en **ámbar**. En el optimizador de rutinas, tanto la molestia moderada (`2/3`) como la alta (`3/3`) bloquean propuestas de parche sobre esa zona.
 
 ### 11.3. «Cómo nace, se confirma y se cae una regla del Playbook»
-1. **Descubrimiento:** el *Scientist* detecta un patrón en los últimos **120 días** (por ejemplo, una etiqueta del check-in con `>= 5` apariciones que parece asociarse a peor HRV al día siguiente).
-2. **Validación 70/30:** comprueba si el efecto ocurre en el **primer 70%** de tus datos **y también** se repite en el **30% más reciente**. Solo si ambos coinciden en dirección y el efecto es real pasa a **`confirmed`** y puedes promoverla al Playbook (`active`).
+1. **Descubrimiento con FDR:** el *Scientist* evalúa todas las plantillas candidatas sobre los últimos **120 días** aplicando **FDR Benjamini-Hochberg (`q = 0.15`)** y exigiendo `|Cliff's d| >= 0.33`.
+2. **Validación 70/30 y aprobación en 1 clic:** calcula las medianas de referencia exclusivamente sobre el **primer 70%** (*train*, sin fuga) y comprueba la réplica en el **30% más reciente** (*test*) con `n_test >= 5` por grupo, `|Cliff's d test| >= 0.20` y purga de frontera (`lagDays`). Al confirmarse entra en el Playbook en estado **`observing`** para que tú la actives en **1 clic** cuando quieras que influya en el Pre-Workout.
 3. **Vigilancia continua:** cada ciclo compara tus últimos **45 días** contra el histórico de 120:
-   - Si el efecto se debilita → pasa a **`observing`**.
+   - Si una regla `active` se debilita → pasa a **`observing`**.
    - Si desaparece o se invierte → pasa a **`drifted`**.
    - Si tú la archivas a mano → **nunca** se reactiva sola.
+
+### 11.4. Otras salvaguardas v1.6 (Opción A)
+- **Readiness, semáforo unificado y deriva 90d:** Salud, Analítica y Pre-Entreno comparten un único contrato de semáforo (`evaluateUnifiedTrafficLight`), con mínimo **5 días** para calcular z-scores robustos, extrapolación proporcional de la deuda de sueño 7d en semanas parciales y detección de **deriva autonómica a 90 días** (cuando la media 7d cae `>= 12%` en HRV o sube `>= 4 bpm` en FC de reposo pese a que la ventana de 30d se haya adaptado). Una caída aislada de HRV entre `z = -1.5` y `-1.99` (con FC de reposo, sueño y ACWR normales) marca **ámbar**, no rojo sistémico; la deuda de sueño 7d `>= 240 min` activa **ámbar**.
+- **Carga multisport, ACWR y poda de señales:** en cardio/otros, la carga usa **zonas de FC** (`0.55/0.95/1.35/1.75` pts/min), minutos activos o FC media (fallback `0.9 pts/min` en lugar de `0.35`). En fuerza, diferencia ejercicios **multiarticulares** (`6.6` base) de aislamiento pequeño (`4.8` base). El **ACWR** exige al menos **2 semanas de base crónica previa** y >=3 sesiones antes de mostrar ratio. Se han retirado las 4 señales celebratorias redundantes (`sleep_recovery_step`, `autonomic_resilience`, `training_consistency`, `neat_goal_hit`) para no diluir alertas reales.
+- **e1RM, mancuernas unilaterales y frescura continua:** `e1RM` mantiene Epley exacto hasta **15 repeticiones** y amortigua ligeramente por encima (`15 + (reps - 15) * 0.25`). Los ejercicios unilaterales detectados por nombre (p. ej. *a una mano*, *alterno*, *búlgara*) no se multiplican por `2x` en mancuernas. La frescura muscular (`muscle-freshness.ts`) usa **decaimiento exponencial continuo** (vidas medias `30 h` para grupos grandes/axiales y `22 h` para pequeños), ponderado por proximidad al fallo (`RIR`) y sin la doble penalización por volumen semanal. En escalada, la frescura del bloque queda limitada por el **antebrazo** como cuello de botella.
+- **Pre-Workout seguro y preset `essential` por defecto:** la bonificación por antigüedad de rutina (`rotationDays`) tiene un **tope de 14 días** (`+112 pts`) y una molestia severa `3/3` penaliza `-110 pts` para evitar que una rutina antigua desplace a una sana. En la prescripción de ejercicios se prioriza el ***top set*** real frente a *back-offs* ligeros de altas repeticiones y nunca se mezclan historiales de equipamientos incompatibles. La auditoría de rutinas arranca por defecto en modo **`essential`** (16 subgrupos clave + señales de evolución).
+- **Curvas de volumen, matrices 2×2 y `Scientist`:** `computeMuscleVolumeCurves` descuenta la deriva basal global, excluye semanas de descarga (`< 0.6 × media`), evalúa la ventana posterior de 14 días ponderada por series y exige **`>= 14` semanas válidas**, **Mann-Whitney `p <= 0.05`** y **`Cliff's d >= 0.45`** para emitir una banda óptima (`MC3` baja de `42%` a **`7.0%`** en Time-Machine). Las matrices `2×2` suben a `n >= 10` por celda usando **medianas** y **se retiran del prompt/evidencias del Coach IA**. Las correlaciones parciales, comparaciones condicionadas y el *Scientist* ajustan por autocorrelación AR(1) (**`nEff`**) + **FDR `0.15`**, con purga exacta de frontera en `splitIso`, `drift` 45d a **`n >= 6`** y poda de *lag shopping* redundante (`MC1` baja a **`1.0%`**).
+- **Peso EMA continuo en tiempo, mesetas y BIA:** la EMA de peso aplica $\alpha(\Delta t) = 1 - (1 - 0.2)^{\Delta t}$ para responder con realismo tras huecos de varios días. El ritmo semanal (`weeklyRateKg`) se unifica en todos los módulos mediante regresión robusta **Theil-Sen sobre 28 días** (exigiendo `>= 3` pesajes y `>= 12–14` días para erradicar picos calóricos falsos de `±770 kcal/d`). El detector de mesetas añade una **guardia macro de 28 días** contra retención de agua transitoria y acota la amplitud EMA (`<= 0.5% BW`, `MC2 = 2.0%`). En ventanas cortas de **30 días**, se bloquean las etiquetas alarmistas de partición BIA (`catabolic_cut` / `hyper_bulk`) y `biaVsRfmDeltaPct` exige `<= 14` días entre peso/BIA y cintura.
+- **Sincronización en vivo Web ↔ Wear OS:** cada bloque de ejercicio lleva su propio **`uid`** (permitiendo duplicar el mismo ejercicio en bloques distintos) con sellado **`structureUpdatedAtMs`** y tombstones atómicos de bloque. El polling es adaptativo: **`6–8 s`** en uso activo o con cambios pendientes y **`24 s`** en reposo.
 
 ---
 

@@ -416,3 +416,160 @@ const INTERFERENCE_VERDICT_MAP: Record<string, { es: string; en: string }> = {
 export function getInterferenceVerdictLabel(verdict: string, locale: AppLocale = getLocale()): string {
   return INTERFERENCE_VERDICT_MAP[verdict]?.[locale] ?? verdict;
 }
+
+const MUSCLE_SUBGROUP_HINTS_EN: Record<MuscleSubgroup, string> = {
+  chest_upper: 'Incline press, low-to-high cable flyes',
+  chest_mid: 'Flat bench press, dips & neutral flyes',
+  chest_lower: 'Dips, decline press & high-to-low flyes',
+  back_lats: 'Pull-ups, pulldowns & close-grip pullovers',
+  back_upper: 'Wide chest-supported rows & face pulls',
+  back_traps: 'Shrugs & heavy loaded carries',
+  back_erectors: 'Deadlifts, RDLs & back extensions',
+  shoulders_front: 'Overhead press & front raises',
+  shoulders_side: 'Dumbbell or cable lateral raises',
+  shoulders_rear: 'Reverse flyes & face pulls',
+  shoulders_rotator_serratus: 'External rotations & serratus punches',
+  biceps_long: 'Incline curls & behind-the-back curls',
+  biceps_short: 'Preacher curls & wide-grip curls',
+  biceps_brachialis: 'Hammer curls & reverse curls',
+  triceps_long: 'Overhead extensions & skull crushers',
+  triceps_lateral_medial: 'Cable pushdowns & close-grip press',
+  forearms_flexors: 'Wrist curls, dead hangs & farmer carries',
+  forearms_extensors: 'Reverse wrist curls & finger extensions',
+  quads_vasti: 'Squats, leg press & split squats',
+  quads_rectus: 'Leg extensions & sissy squats',
+  hamstrings_hinge: 'RDLs, good mornings & deadlifts',
+  hamstrings_curl: 'Seated or lying leg curls',
+  glutes_max: 'Hip thrusts, deep squats & lunges',
+  glutes_med: 'Abductions, lateral walks & single-leg work',
+  hip_adductors: 'Adductor machine & Copenhagen planks',
+  calves_gastrocnemius: 'Standing calf raises (straight knee)',
+  calves_soleus: 'Seated calf raises (bent knee)',
+  calves_tibialis: 'Tibialis raises & heel walks',
+  core_rectus: 'Cable crunches & hanging leg raises',
+  core_anti_extension: 'Ab wheel, planks & dead bugs',
+  core_obliques: 'Pallof presses, side planks & woodchops',
+};
+
+export function getMuscleSubgroupFunctionHint(
+  id: MuscleSubgroup,
+  locale: AppLocale = getLocale()
+): string {
+  return locale === 'en'
+    ? MUSCLE_SUBGROUP_HINTS_EN[id] ?? ''
+    : MUSCLE_SUBGROUP_BY_ID[id]?.functionHint ?? '';
+}
+
+export function formatLocalizedClimbingRouteLabel(
+  route: { colors: ReadonlyArray<ClimbingColorId>; manualGrade?: string | null },
+  locale: AppLocale = getLocale()
+): string {
+  const colorPart = route.colors.map((c) => getClimbingColorLabel(c, locale)).join(' / ');
+  const grade = route.manualGrade?.trim() || '';
+  if (colorPart && grade) return `${colorPart} · ${grade}`;
+  if (colorPart) return colorPart;
+  if (grade) return grade;
+  return locale === 'en' ? 'Unrated' : 'Sin grado';
+}
+
+export function formatLocalizedClimbingRouteShortBadge(
+  route: { colors: ReadonlyArray<ClimbingColorId>; manualGrade?: string | null },
+  locale: AppLocale = getLocale()
+): string {
+  const grade = route.manualGrade?.trim();
+  if (grade) return grade;
+  if (route.colors.length > 0) {
+    return route.colors.map((c) => getClimbingColorLabel(c, locale)).join('/');
+  }
+  return locale === 'en' ? 'Unrated' : 'Sin grado';
+}
+
+const CARDIO_SUBTYPE_LABELS_EN: Record<string, string> = {
+  running: 'Running',
+  trail_running: 'Trail running',
+  hiking: 'Hiking',
+  walking: 'Walking',
+  cycling: 'Cycling',
+  indoor_cycling: 'Indoor cycling',
+  swimming: 'Swimming',
+  rowing: 'Rowing',
+  elliptical: 'Elliptical',
+  stairclimber: 'Stair climber',
+  other_cardio: 'Other cardio',
+};
+
+const CARDIO_SUBTYPE_LABELS_ES: Record<string, string> = {
+  running: 'Carrera',
+  trail_running: 'Trail running',
+  hiking: 'Senderismo',
+  walking: 'Caminata',
+  cycling: 'Ciclismo',
+  indoor_cycling: 'Ciclismo indoor',
+  swimming: 'Natación',
+  rowing: 'Remo',
+  elliptical: 'Elíptica',
+  stairclimber: 'Escaladora',
+  other_cardio: 'Otro cardio',
+};
+
+export function getCardioSubtypeLabel(
+  subtype: string,
+  locale: AppLocale = getLocale()
+): string {
+  const map = locale === 'en' ? CARDIO_SUBTYPE_LABELS_EN : CARDIO_SUBTYPE_LABELS_ES;
+  return map[subtype] ?? subtype;
+}
+
+const CARDIO_BEST_EFFORT_LABELS_EN: Record<string, string> = {
+  '400m': '400 m',
+  '1k': '1 km',
+  '5k': '5 km',
+  '10k': '10 km',
+  hm: 'Half marathon (21.1 km)',
+  '21.1k': '21.1 km',
+  m: 'Marathon (42.2 km)',
+};
+
+const CARDIO_BEST_EFFORT_LABELS_ES: Record<string, string> = {
+  '400m': '400 m',
+  '1k': '1 km',
+  '5k': '5 km',
+  '10k': '10 km',
+  hm: 'Media maratón (21,1 km)',
+  '21.1k': '21,1 km',
+  m: 'Maratón (42,2 km)',
+};
+
+export function getCardioBestEffortLabel(
+  distanceId: string,
+  locale: AppLocale = getLocale()
+): string {
+  const map = locale === 'en' ? CARDIO_BEST_EFFORT_LABELS_EN : CARDIO_BEST_EFFORT_LABELS_ES;
+  return map[distanceId] ?? distanceId;
+}
+
+const CARDIO_RECORD_LABELS_EN: Record<string, string> = {
+  longest_distance: 'Longest distance',
+  longest_duration: 'Longest session',
+  highest_elevation: 'Most elevation gain',
+  fastest_pace: 'Fastest pace',
+  best_efficiency: 'Best efficiency',
+  max_load: 'Highest aerobic load',
+};
+
+const CARDIO_RECORD_LABELS_ES: Record<string, string> = {
+  longest_distance: 'Mayor distancia',
+  longest_duration: 'Sesión más larga',
+  highest_elevation: 'Mayor desnivel',
+  fastest_pace: 'Ritmo más rápido',
+  best_efficiency: 'Mejor eficiencia',
+  max_load: 'Mayor carga aeróbica',
+};
+
+export function getCardioRecordLabel(
+  recordId: string,
+  locale: AppLocale = getLocale()
+): string {
+  const map = locale === 'en' ? CARDIO_RECORD_LABELS_EN : CARDIO_RECORD_LABELS_ES;
+  return map[recordId] ?? recordId;
+}

@@ -13,9 +13,8 @@ import app.petao.wear.data.PetaoApiClient
 import app.petao.wear.data.PetaoApiException
 import app.petao.wear.model.ActiveWorkoutDraft
 import app.petao.wear.model.DraftClimbingRoute
-import app.petao.wear.model.DraftExerciseBlock
+import app.petao.wear.model.DraftMutations
 import app.petao.wear.model.DraftSetRow
-import app.petao.wear.model.LiveExerciseLite
 import app.petao.wear.model.PendingFinishItem
 import app.petao.wear.model.PersistedAppState
 import app.petao.wear.model.PutLiveWorkoutRequest
@@ -36,28 +35,6 @@ import kotlinx.coroutines.sync.withLock
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.UUID
-import kotlin.math.roundToInt
-
-sealed interface WearScreen {
-    data object Pairing : WearScreen
-    data object Home : WearScreen
-    data object StrengthOverview : WearScreen
-    data class StrengthSet(val blockIndex: Int, val setIndex: Int) : WearScreen
-    data class EquipmentPicker(val blockIndex: Int) : WearScreen
-    data object ClimbingSession : WearScreen
-    data class ClimbingRouteDetail(val routeUid: String) : WearScreen
-    data object ManualGradePicker : WearScreen
-    data object Finish : WearScreen
-}
-
-data class WearUiState(
-    val appState: PersistedAppState = PersistedAppState(),
-    val screen: WearScreen = WearScreen.Pairing,
-    val isBusy: Boolean = false,
-    val isSyncing: Boolean = false,
-    val statusMessage: String? = null,
-    val errorMessage: String? = null
-)
 
 class WorkoutViewModel(application: Application) : AndroidViewModel(application) {
     private val store = LocalWorkoutStore(application)
@@ -66,13 +43,7 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
     private val _ui = MutableStateFlow(
         run {
             val loaded = store.load()
-            val initialScreen = when {
-                loaded.apiToken.isBlank() -> WearScreen.Pairing
-                loaded.localDraft?.sessionKind == "indoor_climbing" -> WearScreen.ClimbingSession
-                loaded.localDraft != null -> WearScreen.StrengthOverview
-                else -> WearScreen.Home
-            }
-            WearUiState(appState = loaded, screen = initialScreen)
+            WearUiState(appState = loaded, screen = resolveInitialScreen(loaded))
         }
     )
     val ui: StateFlow<WearUiState> = _ui.asStateFlow()
@@ -85,6 +56,7 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
     private val finishMutex = Mutex()
     private val saveMutex = Mutex()
     private var lastSyncedClock = 0L
+    private var lastActivityEpochSec = System.currentTimeMillis() / 1000L
     private var authInvalid = false
     private var lastOngoingKey = ""
 
@@ -103,13 +75,19 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
         _clockSec.value = System.currentTimeMillis() / 1000L
     }
 
+    private fun markUserActivity() {
+        lastActivityEpochSec = System.currentTimeMillis() / 1000L
+    }
+
     private fun startClockAndPolling() {
         viewModelScope.launch {
             while (true) {
                 delay(1000L)
                 val sec = System.currentTimeMillis() / 1000L
                 _clockSec.value = sec
-                if (!authInvalid && _ui.value.appState.apiToken.isNotBlank() && sec - lastSyncedClock >= 8L) {
+                val st = _ui.value.appState
+                val pollIntervalSec = if (st.dirtyPendingSync || st.pendingFinishQueue.isNotEmpty() || (sec - lastActivityEpochSec) < 45L) 8L else 24L
+                if (!authInvalid && st.apiToken.isNotBlank() && sec - lastSyncedClock >= pollIntervalSec) {
                     lastSyncedClock = sec
                     syncLoopTick()
                 }
@@ -136,6 +114,7 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
         transform: (PersistedAppState) -> PersistedAppState,
         screenTransform: ((WearScreen, PersistedAppState) -> WearScreen)? = null
     ) {
+        markUserActivity()
         var nextState = _ui.value.appState
         _ui.update { cur ->
             nextState = transform(cur.appState)
@@ -160,24 +139,14 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
             }
             return
         }
-        val subtitle = if (draft.sessionKind == "indoor_climbing") {
-            val done = draft.climbingRoutes.count { it.isCompleted }
-            "$done/${draft.climbingRoutes.size} vías"
-        } else {
-            val done = draft.blocks.sumOf { b -> b.sets.count { it.isCompleted } }
-            val total = draft.blocks.sumOf { it.sets.size }
-            "$done/$total series"
-        }
-        val title = draft.name.ifBlank { if (draft.sessionKind == "indoor_climbing") "Escalada" else "Entreno" }
-        val anchor = WorkoutDomainLogic.findAnchorCompletedAt(draft)
-        val ongoingKey = "$title|$subtitle|${anchor ?: 0L}|${state.restAlertSec}"
-        if (ongoingKey == lastOngoingKey) return
-        lastOngoingKey = ongoingKey
+        val summary = buildOngoingSummary(draft, state.restAlertSec)
+        if (summary.key == lastOngoingKey) return
+        lastOngoingKey = summary.key
         LiveWorkoutOngoingService.startOrUpdate(
             context = ctx,
-            title = title,
-            subtitle = subtitle,
-            anchorCompletedAt = anchor,
+            title = summary.title,
+            subtitle = summary.subtitle,
+            anchorCompletedAt = summary.anchorCompletedAt,
             restAlertSec = state.restAlertSec
         )
         runCatching { PetaoQuickTileService.requestUpdate(ctx) }
@@ -188,6 +157,7 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun navigate(screen: WearScreen) {
+        markUserActivity()
         _ui.update { it.copy(screen = screen, errorMessage = null) }
     }
 
@@ -200,18 +170,9 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
         val nowMs = System.currentTimeMillis()
         var shouldPush = false
         persistAndUpdate({ cur ->
-            val nextPreset = WorkoutDomainLogic.nextRestAlertPreset(cur.restAlertSec)
-            val draft = cur.localDraft
-            if (draft != null) {
-                shouldPush = true
-                cur.copy(
-                    restAlertSec = nextPreset,
-                    localDraft = draft.copy(restAlertSec = nextPreset, metaUpdatedAtMs = nowMs),
-                    dirtyPendingSync = true
-                )
-            } else {
-                cur.copy(restAlertSec = nextPreset)
-            }
+            val (next, push) = applyCycledRestAlert(cur, nowMs)
+            shouldPush = push
+            next
         })
         if (shouldPush) schedulePush(immediate = true)
     }
@@ -318,25 +279,65 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
     private suspend fun flushPendingFinishes() = finishMutex.withLock {
         val s = _ui.value.appState
         if (s.apiToken.isBlank() || authInvalid || s.pendingFinishQueue.isEmpty()) return@withLock
-        val syncedIds = mutableSetOf<String>()
+        val removeIds = mutableSetOf<String>()
+        var restoreItem: PendingFinishItem? = null
+        var restoreError: String? = null
+        var syncedAny = false
         for (item in s.pendingFinishQueue) {
             val res = api.finishLiveWorkout(s.serverUrl, s.apiToken, item.draft, item.perceivedDifficulty)
             if (res.isSuccess) {
-                syncedIds.add(item.id)
+                removeIds.add(item.id)
+                syncedAny = true
             } else {
                 val err = res.exceptionOrNull()
                 if (err is PetaoApiException && err.statusCode == 401) {
                     authInvalid = true
                     _ui.update { it.copy(errorMessage = "Sesión inválida · vuelve a vincular") }
                     break
+                } else if (err is PetaoApiException && (err.statusCode == 400 || err.statusCode == 422)) {
+                    removeIds.add(item.id)
+                    if (restoreItem == null) {
+                        restoreItem = item
+                        restoreError = err.message ?: "Corrige el entreno pendiente (${err.statusCode})"
+                    }
+                } else if (err is PetaoApiException && (err.statusCode == 404 || err.statusCode == 409)) {
+                    removeIds.add(item.id)
                 }
             }
         }
-        if (syncedIds.isNotEmpty()) {
-            persistAndUpdate({ cur ->
-                cur.copy(pendingFinishQueue = cur.pendingFinishQueue.filterNot { it.id in syncedIds })
-            })
-            _ui.update { it.copy(statusMessage = "Sesión pendiente sincronizada") }
+        if (removeIds.isNotEmpty()) {
+            var restored = false
+            persistAndUpdate(
+                transform = { cur ->
+                    val remaining = cur.pendingFinishQueue.filterNot { it.id in removeIds }
+                    if (restoreItem != null && cur.localDraft == null) {
+                        restored = true
+                        cur.copy(
+                            pendingFinishQueue = remaining,
+                            localDraft = restoreItem.draft,
+                            dirtyPendingSync = false,
+                            forceReplacePending = false,
+                            pendingClearClientRequestId = null
+                        )
+                    } else {
+                        cur.copy(pendingFinishQueue = remaining)
+                    }
+                },
+                screenTransform = { curScreen, updated ->
+                    if (!restored) return@persistAndUpdate curScreen
+                    val restoredDraft = updated.localDraft ?: return@persistAndUpdate curScreen
+                    if (restoredDraft.sessionKind == "indoor_climbing") {
+                        WearScreen.ClimbingSession
+                    } else {
+                        WearScreen.StrengthOverview
+                    }
+                }
+            )
+            if (restoreItem != null) {
+                _ui.update { it.copy(errorMessage = restoreError) }
+            } else if (syncedAny) {
+                _ui.update { it.copy(statusMessage = "Sesión pendiente sincronizada") }
+            }
         }
     }
 
@@ -347,6 +348,7 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
         api.getLiveWorkout(s.serverUrl, s.apiToken, since).onSuccess { resp ->
             if (resp.unchanged) return@onSuccess
             val cur = _ui.value.appState
+            if (resp.revision > cur.baseRevision) markUserActivity()
             if (cur.dirtyPendingSync) return@onSuccess
             val pendingFinishIds = cur.pendingFinishQueue.mapNotNull { it.draft.clientRequestId }.toSet()
             if (resp.draft?.clientRequestId != null && resp.draft.clientRequestId in pendingFinishIds) {
@@ -375,34 +377,7 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
                 },
                 screenTransform = { curScreen, updated ->
                     if (!applied) return@persistAndUpdate curScreen
-                    val updatedDraft = updated.localDraft
-                    when {
-                        updatedDraft == null && curScreen !is WearScreen.Pairing -> WearScreen.Home
-                        updatedDraft != null && curScreen !is WearScreen.Pairing -> {
-                            val isNewSession =
-                                prevClientRequestId != null &&
-                                updatedDraft.clientRequestId != null &&
-                                prevClientRequestId != updatedDraft.clientRequestId
-                            val isStrengthScreen =
-                                curScreen is WearScreen.StrengthOverview ||
-                                curScreen is WearScreen.StrengthSet ||
-                                curScreen is WearScreen.EquipmentPicker
-                            val isClimbingScreen =
-                                curScreen is WearScreen.ClimbingSession ||
-                                curScreen is WearScreen.ClimbingRouteDetail ||
-                                curScreen is WearScreen.ManualGradePicker
-                            when {
-                                updatedDraft.sessionKind == "indoor_climbing" &&
-                                    (curScreen is WearScreen.Home || isStrengthScreen || isNewSession) ->
-                                    WearScreen.ClimbingSession
-                                updatedDraft.sessionKind != "indoor_climbing" &&
-                                    (curScreen is WearScreen.Home || isClimbingScreen || isNewSession) ->
-                                    WearScreen.StrengthOverview
-                                else -> curScreen
-                            }
-                        }
-                        else -> curScreen
-                    }
+                    resolveScreenAfterPull(curScreen, updated.localDraft, prevClientRequestId)
                 }
             )
         }.onFailure { err ->
@@ -513,54 +488,14 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
                 _ui.update { it.copy(isBusy = false) }
             }.onFailure {
                 // Fallback 100% offline con caché de rutina
-                val nowSec = System.currentTimeMillis() / 1000L
-                val nowMs = System.currentTimeMillis()
-                val blocks = routine.items.map { item ->
-                    val defaultReps = WorkoutDomainLogic.computeDefaultReps(item.targetRepsMin, item.targetRepsMax)
-                    val defaultLabel = if (item.loadMode == "options") item.loadOptions.firstOrNull() else null
-                    DraftExerciseBlock(
-                        exerciseId = item.exerciseId,
-                        equipment = item.equipment,
-                        targetHint = if (item.targetRepsMax != null) {
-                            "${item.targetSets}×${item.targetRepsMin}-${item.targetRepsMax}"
-                        } else {
-                            "${item.targetSets}×${item.targetRepsMin}"
-                        },
-                        defaultReps = defaultReps,
-                        routineItemNotes = item.notes,
-                        blockNote = "",
-                        sets = List(item.targetSets.coerceAtLeast(1)) {
-                            DraftSetRow(
-                                uid = makeUid("set"),
-                                loadLabel = defaultLabel,
-                                repsInput = WorkoutDomainLogic.formatReps(defaultReps),
-                                updatedAtMs = nowMs
-                            )
-                        },
-                        updatedAtMs = nowMs
-                    )
-                }
-                val offlineExercises = routine.items.map { item ->
-                    LiveExerciseLite(
-                        id = item.exerciseId,
-                        name = item.exerciseName.ifBlank { "Ejercicio #${item.exerciseId}" },
-                        equipment = item.equipment,
-                        loadMode = item.loadMode,
-                        loadUnit = item.loadUnit,
-                        loadOptions = item.loadOptions,
-                        previousSession = item.previousSession
-                    )
-                }
-                val offlineDraft = ActiveWorkoutDraft(
+                val (offlineDraft, offlineExercises) = DraftMutations.buildOfflineStrengthDraft(
+                    routine = routine,
                     clientRequestId = makeUid("wk"),
-                    sessionKind = "strength",
-                    routineId = routine.id,
-                    name = routine.name,
                     dateIso = todayLocalIso(),
-                    startedAt = nowSec,
+                    startedAtSec = System.currentTimeMillis() / 1000L,
                     restAlertSec = s.restAlertSec,
-                    blocks = blocks,
-                    metaUpdatedAtMs = nowMs
+                    nowMs = System.currentTimeMillis(),
+                    makeSetUid = { makeUid("set") }
                 )
                 vibrateShort()
                 persistAndUpdate(
@@ -599,16 +534,12 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
                 )
                 _ui.update { it.copy(isBusy = false) }
             }.onFailure {
-                val nowSec = System.currentTimeMillis() / 1000L
-                val nowMs = System.currentTimeMillis()
-                val draft = ActiveWorkoutDraft(
+                val draft = DraftMutations.buildOfflineClimbingDraft(
                     clientRequestId = makeUid("wk"),
-                    sessionKind = "indoor_climbing",
-                    name = "Escalada indoor",
                     dateIso = todayLocalIso(),
-                    startedAt = nowSec,
+                    startedAtSec = System.currentTimeMillis() / 1000L,
                     restAlertSec = s.restAlertSec,
-                    metaUpdatedAtMs = nowMs
+                    nowMs = System.currentTimeMillis()
                 )
                 vibrateShort()
                 persistAndUpdate(
@@ -639,11 +570,7 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
         val nowMs = System.currentTimeMillis()
         vibrateShort()
         mutateDraft(immediateSync = true) { draft ->
-            val updatedBlocks = draft.blocks.mapIndexed { idx, block ->
-                if (idx != blockIndex) block
-                else block.copy(equipment = equipment, updatedAtMs = nowMs)
-            }
-            draft.copy(blocks = updatedBlocks)
+            DraftMutations.selectBlockEquipment(draft, blockIndex, equipment, nowMs)
         }
         val firstPending = _ui.value.appState.localDraft?.blocks?.getOrNull(blockIndex)
             ?.sets?.indexOfFirst { !it.isCompleted }?.takeIf { it >= 0 } ?: 0
@@ -653,16 +580,7 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
     fun updateSet(blockIndex: Int, setIndex: Int, immediate: Boolean = false, transform: (DraftSetRow) -> DraftSetRow) {
         val nowMs = System.currentTimeMillis()
         mutateDraft(immediateSync = immediate) { draft ->
-            val blocks = draft.blocks.mapIndexed { bi, b ->
-                if (bi != blockIndex) b
-                else {
-                    val sets = b.sets.mapIndexed { si, s ->
-                        if (si != setIndex) s else transform(s).copy(dirtyByUser = true, updatedAtMs = nowMs)
-                    }
-                    b.copy(sets = sets)
-                }
-            }
-            draft.copy(blocks = blocks)
+            DraftMutations.updateSet(draft, blockIndex, setIndex, nowMs, transform)
         }
     }
 
@@ -672,21 +590,9 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
         val exMap = _ui.value.appState.cachedExercises.associateBy { it.id }
         var newIndex = 0
         mutateDraft(immediateSync = false) { draft ->
-            val blocks = draft.blocks.mapIndexed { bi, b ->
-                if (bi != blockIndex) b
-                else {
-                    val ex = exMap[b.exerciseId]
-                    val defaultLabel = if (ex?.loadMode == "options") ex.loadOptions.firstOrNull() else null
-                    val newSet = DraftSetRow(
-                        uid = makeUid("set"),
-                        loadLabel = defaultLabel,
-                        updatedAtMs = nowMs
-                    )
-                    newIndex = b.sets.size
-                    b.copy(sets = b.sets + newSet)
-                }
-            }
-            draft.copy(blocks = blocks)
+            val (updated, idx) = DraftMutations.addSetToBlock(draft, blockIndex, exMap, makeUid("set"), nowMs)
+            newIndex = idx
+            updated
         }
         navigate(WearScreen.StrengthSet(blockIndex, newIndex))
     }
@@ -694,45 +600,19 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
     fun completeSetAndAdvance(blockIndex: Int, setIndex: Int) {
         val state = _ui.value.appState
         val draft = state.localDraft ?: return
-        val block = draft.blocks.getOrNull(blockIndex) ?: return
-        val row = block.sets.getOrNull(setIndex) ?: return
-        val ex = state.cachedExercises.firstOrNull { it.id == block.exerciseId }
-        val loadMode = ex?.loadMode ?: "weight"
-        val defaultLabel = if (loadMode == "options") ex?.loadOptions?.firstOrNull() else null
-        val activeEquip = block.equipment ?: ex?.equipment
-        val prevSession = activeEquip?.let { eq -> ex?.byEquipment?.firstOrNull { it.equipment == eq }?.previousSession }
-            ?: ex?.previousSession
-        val prevSet = prevSession?.sets?.getOrNull(setIndex)
-        val copyable = if (loadMode in listOf("weight", "assisted", "custom_number")) {
-            WorkoutDomainLogic.copyableWeightForSet(block.sets, setIndex, prevSet, loadMode)
-        } else null
-
-        val nextDone = !row.isCompleted
-        val nowSec = System.currentTimeMillis() / 1000L
-        val nowMs = System.currentTimeMillis()
+        val result = DraftMutations.toggleSetCompletionAndFindNext(
+            draft = draft,
+            blockIndex = blockIndex,
+            setIndex = setIndex,
+            cachedExercises = state.cachedExercises,
+            nowSec = System.currentTimeMillis() / 1000L,
+            nowMs = System.currentTimeMillis()
+        ) ?: return
         vibrateShort()
-
-        updateSet(blockIndex, setIndex, immediate = true) { current ->
-            WorkoutDomainLogic.completeSetWithAutoFill(
-                row = current,
-                nextCompleted = nextDone,
-                loadMode = loadMode,
-                defaultLoadLabel = defaultLabel,
-                copyableWeight = copyable,
-                prevSet = prevSet,
-                defaultReps = block.defaultReps,
-                nowSec = nowSec,
-                nowMs = nowMs
-            )
-        }
-
-        if (nextDone) {
-            val nextPendingIdx = block.sets.indices.firstOrNull { idx ->
-                idx > setIndex && !block.sets[idx].isCompleted
-            }
-            if (nextPendingIdx != null) {
-                navigate(WearScreen.StrengthSet(blockIndex, nextPendingIdx))
-            }
+        persistAndUpdate({ it.copy(localDraft = result.first, dirtyPendingSync = true) })
+        schedulePush(immediate = true)
+        result.second?.let { nextPendingIdx ->
+            navigate(WearScreen.StrengthSet(blockIndex, nextPendingIdx))
         }
     }
 
@@ -740,18 +620,8 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
         val nowSec = System.currentTimeMillis() / 1000L
         val nowMs = System.currentTimeMillis()
         vibrateShort()
-        val route = DraftClimbingRoute(
-            uid = makeUid("rt"),
-            colors = if (colorId != null) listOf(colorId) else emptyList(),
-            manualGradeInput = manualGrade,
-            attempts = 1,
-            isCompleted = completed,
-            completedAt = if (completed) nowSec else null,
-            notes = "",
-            updatedAtMs = nowMs
-        )
         mutateDraft(immediateSync = true) { draft ->
-            draft.copy(climbingRoutes = draft.climbingRoutes + route)
+            DraftMutations.addClimbingRoute(draft, makeUid("rt"), colorId, manualGrade, completed, nowSec, nowMs)
         }
     }
 
@@ -760,29 +630,15 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
         if (plan.warmupColors.isEmpty()) return
         val nowMs = System.currentTimeMillis()
         vibrateShort()
-        val warmups = plan.warmupColors.map { colorId ->
-            DraftClimbingRoute(
-                uid = makeUid("rt"),
-                colors = listOf(colorId),
-                attempts = 1,
-                isCompleted = false,
-                notes = "Calentamiento",
-                updatedAtMs = nowMs
-            )
-        }
         mutateDraft(immediateSync = true) { draft ->
-            draft.copy(climbingRoutes = draft.climbingRoutes + warmups)
+            DraftMutations.preloadClimbingWarmups(draft, plan.warmupColors, nowMs) { makeUid("rt") }
         }
     }
 
     fun updateClimbingRoute(routeUid: String, immediate: Boolean = true, transform: (DraftClimbingRoute) -> DraftClimbingRoute) {
         val nowMs = System.currentTimeMillis()
         mutateDraft(immediateSync = immediate) { draft ->
-            draft.copy(
-                climbingRoutes = draft.climbingRoutes.map { r ->
-                    if (r.uid != routeUid) r else transform(r).copy(updatedAtMs = nowMs)
-                }
-            )
+            DraftMutations.updateClimbingRoute(draft, routeUid, nowMs, transform)
         }
     }
 
@@ -791,24 +647,14 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
         val nowMs = System.currentTimeMillis()
         vibrateShort()
         mutateDraft(immediateSync = true) { draft ->
-            val src = draft.climbingRoutes.firstOrNull { it.uid == routeUid } ?: return@mutateDraft draft
-            val copy = src.copy(
-                uid = makeUid("rt"),
-                completedAt = if (src.isCompleted) nowSec else null,
-                updatedAtMs = nowMs
-            )
-            draft.copy(climbingRoutes = draft.climbingRoutes + copy)
+            DraftMutations.duplicateClimbingRoute(draft, routeUid, makeUid("rt"), nowSec, nowMs)
         }
     }
 
     fun deleteClimbingRoute(routeUid: String) {
         vibrateShort()
         mutateDraft(immediateSync = true) { draft ->
-            val deleted = ((draft.deletedItemUids ?: emptyList()) + routeUid).distinct().takeLast(200)
-            draft.copy(
-                climbingRoutes = draft.climbingRoutes.filterNot { it.uid == routeUid },
-                deletedItemUids = deleted
-            )
+            DraftMutations.deleteClimbingRoute(draft, routeUid)
         }
         navigate(WearScreen.ClimbingSession)
     }
@@ -830,27 +676,21 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun finishWorkout(perceivedDifficulty: String?, includeDirtyUnchecked: Boolean) {
+        pushJob?.cancel()
         val state = _ui.value.appState
         val rawDraft = state.localDraft ?: return
         val nowSec = System.currentTimeMillis() / 1000L
-        val frozenDuration = (((nowSec - rawDraft.startedAt) / 60.0).roundToInt()).coerceIn(1, 1440)
-        val stampedDraft = rawDraft.copy(
-            frozenFinishedAt = nowSec,
-            frozenDurationMinutes = frozenDuration
+        val finalDraft = DraftMutations.finalizeDraftForSubmission(
+            rawDraft = rawDraft,
+            perceivedDifficulty = perceivedDifficulty,
+            includeDirtyUnchecked = includeDirtyUnchecked,
+            nowSec = nowSec
         )
-        val finalDraft = if (includeDirtyUnchecked) {
-            stampedDraft.copy(
-                perceivedDifficulty = perceivedDifficulty,
-                blocks = stampedDraft.blocks.map { b ->
-                    b.copy(sets = b.sets.map { s ->
-                        if (!s.isCompleted && s.dirtyByUser && WorkoutDomainLogic.parseReps(s.repsInput) > 0.0) {
-                            s.copy(isCompleted = true, completedAt = s.completedAt ?: nowSec)
-                        } else s
-                    })
-                }
-            )
-        } else {
-            stampedDraft.copy(perceivedDifficulty = perceivedDifficulty)
+
+        val validationError = DraftMutations.validateDraftForFinish(finalDraft)
+        if (validationError != null) {
+            _ui.update { it.copy(errorMessage = validationError) }
+            return
         }
 
         _ui.update { it.copy(isBusy = true, errorMessage = null) }

@@ -12,10 +12,9 @@ import {
   stepWeightInput,
   toggleHalfRepInput,
 } from '../../../lib/active-workout.js';
-import { SET_TYPE_META, SET_TYPE_ORDER } from '../../../lib/fitness-constants.js';
+import { getSetTypeMeta, SET_TYPE_ORDER } from '../../../lib/fitness-constants.js';
 import { useI18n } from '../../../i18n/index.js';
 import { TermTooltip } from '../../TermTooltip.js';
-import { getLocalizedSetTypeLabel } from './strength-block-helpers.js';
 
 export interface StrengthSetRowCardProps {
   s: DraftSetRow;
@@ -52,8 +51,8 @@ export const StrengthSetRowCard = memo(function StrengthSetRowCard({
 }: StrengthSetRowCardProps) {
   const { t, locale } = useI18n();
   const isEn = locale === 'en';
-  const typeMeta = SET_TYPE_META[s.setType];
-  const typeLabel = getLocalizedSetTypeLabel(s.setType, locale);
+  const typeMeta = getSetTypeMeta(s.setType, locale);
+  const typeLabel = typeMeta.label;
   const setNum = sIdx + 1;
 
   const updateRow = (patch: Partial<DraftSetRow>, markDirty = false) => {
@@ -85,7 +84,7 @@ export const StrengthSetRowCard = memo(function StrengthSetRowCard({
                 : `Tipo de serie ${setNum}: ${typeLabel}. Pulsa para cambiar`
             }
             title={t('workout.strength.setTypeTitle', { label: typeLabel })}
-            className={`min-h-8 min-w-[36px] px-2 rounded-lg border text-xs font-semibold tabular-nums touch-manipulation select-none cursor-pointer focus-visible:ring-2 focus-visible:ring-emerald-400 ${typeMeta.badgeClass}`}
+            className={`min-h-9 min-w-10 px-2 rounded-lg border text-xs font-semibold tabular-nums touch-manipulation select-none cursor-pointer focus-visible:ring-2 focus-visible:ring-emerald-400 ${typeMeta.badgeClass}`}
           >
             {s.setType === 'normal' ? `S${setNum}` : `${setNum}·${typeMeta.short}`}
           </button>
@@ -95,7 +94,7 @@ export const StrengthSetRowCard = memo(function StrengthSetRowCard({
               type="button"
               onClick={() => updateRow({ setType: 'warmup' })}
               title={t('workout.strength.warmupHintTitle')}
-              className="min-h-8 px-2 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-[11px] font-semibold text-amber-200 touch-manipulation select-none cursor-pointer focus-visible:ring-2 focus-visible:ring-amber-400"
+              className="min-h-9 px-2.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-[11px] font-semibold text-amber-200 touch-manipulation select-none cursor-pointer focus-visible:ring-2 focus-visible:ring-amber-400"
             >
               {t('workout.strength.warmupAsk')}
             </button>
@@ -110,6 +109,7 @@ export const StrengthSetRowCard = memo(function StrengthSetRowCard({
                 weightKg: prevSet.weightKg,
                 loadLabel: prevSet.loadLabel,
                 reps: prevSet.reps,
+                locale,
               })}
             </span>
           )}
@@ -135,7 +135,7 @@ export const StrengthSetRowCard = memo(function StrengthSetRowCard({
               onChange={(e) => updateRow({ rirInput: e.target.value }, true)}
               placeholder="—"
               aria-label={t('workout.strength.rirAria', { n: setNum })}
-              className="h-8 w-11 rounded-lg bg-zinc-950 border border-zinc-800 px-1 text-center text-base sm:text-xs text-zinc-200 tabular-nums focus:border-emerald-500/60 focus-visible:ring-2 focus-visible:ring-emerald-400/70"
+              className="h-9 w-12 rounded-lg bg-zinc-950 border border-zinc-800 px-1 text-center text-base sm:text-xs text-zinc-200 tabular-nums focus:border-emerald-500/60 focus-visible:ring-2 focus-visible:ring-emerald-400/70"
             />
           </div>
 

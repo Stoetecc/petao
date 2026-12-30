@@ -26,7 +26,7 @@ import type { CoachDebugTab } from './CoachDiagnosticsDrawer.js';
 import { CoachOverviewReportCard, type CoachWakeupCardData } from './CoachOverviewReportCard.js';
 import { CoachPeriodHeaderBar } from './CoachPeriodHeaderBar.js';
 import { CoachPresetAiCard } from './CoachPresetAiCard.js';
-import { COACH_PRESET_META, CoachPresetTabs } from './CoachPresetTabs.js';
+import { CoachPresetTabs } from './CoachPresetTabs.js';
 import { CoachSignalsBanner } from './CoachSignalsBanner.js';
 import { tokenAppearsInText } from './CoachUnmatchedText.js';
 import { EvidenceDetailModal } from './EvidenceChips.js';
@@ -78,11 +78,14 @@ const SynergiesPresetView = lazyWithRetry(() =>
   import('./presets/SynergiesPresetView.js').then((m) => ({ default: m.SynergiesPresetView }))
 );
 
-const LAZY_FALLBACK = (
-  <div className="rounded-xl bg-zinc-900/50 border border-zinc-800 p-6 text-xs text-zinc-500">
-    Cargando módulo...
-  </div>
-);
+function LazyFallback() {
+  const { t } = useI18n();
+  return (
+    <div className="rounded-xl bg-zinc-900/50 border border-zinc-800 p-6 text-xs text-zinc-500">
+      {t('coach.loadingModule')}
+    </div>
+  );
+}
 
 function fetchRunsForPeriod(period: CoachPeriod, rangeStart: string) {
   return apiFetch<{ items: CoachRunSummaryDTO[] }>(
@@ -133,6 +136,16 @@ export function CoachPanel() {
   const [anchorDate, setAnchorDate] = useState<string>(() =>
     getDefaultAnchorForPeriod(viewPrefs.period)
   );
+  const hasManualAnchorNavRef = useRef(false);
+  const prevHydratedPeriodRef = useRef(period);
+  useEffect(() => {
+    if (prevHydratedPeriodRef.current !== period) {
+      prevHydratedPeriodRef.current = period;
+      if (!hasManualAnchorNavRef.current) {
+        setAnchorDate(getDefaultAnchorForPeriod(period));
+      }
+    }
+  }, [period]);
   const monthStart = useMemo(() => getFirstOfMonth(anchorDate), [anchorDate]);
   const weekStart = useMemo(() => getMondayOfWeek(anchorDate), [anchorDate]);
   const rangeStart = useMemo(
@@ -293,15 +306,17 @@ export function CoachPanel() {
       if (run.status === 'done') {
         toast.success(
           run.scope && run.scope !== 'overview'
-            ? 'Análisis del preset generado correctamente'
-            : 'Resumen generado correctamente'
+            ? t('coach.panel.presetGenerated')
+            : t('coach.panel.summaryGenerated')
         );
       } else {
-        toast.info(`Estado: ${run.status}${run.error ? ` — ${run.error}` : ''}`);
+        toast.info(
+          `${t('coach.panel.statusPrefix', { status: run.status })}${run.error ? ` — ${run.error}` : ''}`
+        );
       }
     },
     onError: (err) => {
-      toast.error(err instanceof Error ? err.message : 'Error generando resumen');
+      toast.error(err instanceof Error ? err.message : t('coach.panel.generateError'));
     },
   });
 
@@ -322,23 +337,25 @@ export function CoachPanel() {
         body: JSON.stringify({ rating, note }),
       }),
     onSuccess: (_data, vars) => {
-      toast.success('Valoración guardada');
+      toast.success(t('coach.panel.ratingSaved'));
       const targetPeriod = vars.period ?? latestPeriodRef.current;
       const targetRangeStart = vars.rangeStart ?? latestRangeStartRef.current;
       void invalidateSwApiDataCache();
       void qc.invalidateQueries({ queryKey: ['health-coach-runs', targetPeriod, targetRangeStart] });
     },
     onError: (err) => {
-      toast.error(err instanceof Error ? err.message : 'No se pudo guardar la valoración');
+      toast.error(err instanceof Error ? err.message : t('coach.panel.ratingError'));
     },
   });
 
   const handleSelectDay = (dateIso: string) => {
+    hasManualAnchorNavRef.current = true;
     setAnchorDate(dateIso);
     handlePeriodChange('day');
   };
 
   const handleSelectWeek = (weekMondayIso: string) => {
+    hasManualAnchorNavRef.current = true;
     if (getMondayOfWeek(anchorDate) !== weekMondayIso) {
       setAnchorDate(weekMondayIso);
     }
@@ -465,7 +482,7 @@ export function CoachPanel() {
               : 'bg-zinc-900/70 border-zinc-800 text-zinc-400 hover:text-zinc-200'
           }`}
         >
-          Informe y Lentes
+          {t('coach.panel.tabReport')}
         </button>
         <button
           type="button"
@@ -477,7 +494,7 @@ export function CoachPanel() {
           }`}
         >
           <BookOpen className="w-3.5 h-3.5" />
-          <span>Playbook y Laboratorio</span>
+          <span>{t('coach.panel.tabPlaybook')}</span>
           {playbookBadgeCount > 0 && (
             <span className="px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-violet-500/25 text-violet-200 tabular-nums">
               {playbookBadgeCount}
@@ -494,16 +511,16 @@ export function CoachPanel() {
           }`}
         >
           <MessageSquare className="w-3.5 h-3.5" />
-          <span>Chat analítico</span>
+          <span>{t('coach.panel.tabChat')}</span>
         </button>
       </div>
 
       {activeTab === 'playbook' ? (
-        <Suspense fallback={LAZY_FALLBACK}>
+        <Suspense fallback={<LazyFallback />}>
           <CoachPlaybookPanel />
         </Suspense>
       ) : activeTab === 'chat' ? (
-        <Suspense fallback={LAZY_FALLBACK}>
+        <Suspense fallback={<LazyFallback />}>
           <CoachChatPanel period={period} rangeStart={rangeStart} />
         </Suspense>
       ) : (
@@ -528,9 +545,18 @@ export function CoachPanel() {
         overrideServer={overrideServer}
         isGenerating={generateMut.isPending}
         isRunsPlaceholderData={runsForPeriodQ.isPlaceholderData}
-        onStepPeriod={(delta) => setAnchorDate((cur) => stepAnchorByPeriod(period, cur, delta))}
-        onJumpLatest={() => setAnchorDate(getDefaultAnchorForPeriod(period))}
-        onSelectPeriod={handlePeriodChange}
+        onStepPeriod={(delta) => {
+          hasManualAnchorNavRef.current = true;
+          setAnchorDate((cur) => stepAnchorByPeriod(period, cur, delta));
+        }}
+        onJumpLatest={() => {
+          hasManualAnchorNavRef.current = true;
+          setAnchorDate(getDefaultAnchorForPeriod(period));
+        }}
+        onSelectPeriod={(nextPeriod) => {
+          hasManualAnchorNavRef.current = true;
+          handlePeriodChange(nextPeriod);
+        }}
         onToggleMonthCalendar={handleToggleMonthCalendar}
         onSelectDay={handleSelectDay}
         onSelectWeek={handleSelectWeek}
@@ -549,7 +575,7 @@ export function CoachPanel() {
       {/* Deterministic Readiness + Signal Strip (always available without LLM) */}
       {analyticsQ.isLoading && !analyticsQ.data ? (
         <div className="rounded-2xl bg-zinc-900/70 border border-zinc-800/80 p-6 text-center text-xs text-zinc-400">
-          Calculando analítica del periodo...
+          {t('coach.panel.computingAnalytics')}
         </div>
       ) : analyticsQ.data ? (
         <>
@@ -572,11 +598,11 @@ export function CoachPanel() {
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800/70 pb-2">
               <div>
                 <h3 className="text-sm font-semibold text-zinc-100">
-                  {COACH_PRESET_META.find((m) => m.id === activePreset)?.label}
+                  {t(`coach.preset.${activePreset}.label` as Parameters<typeof t>[0])}
                 </h3>
                 <p className="text-[11px] text-zinc-400">
                   <AnnotatedText
-                    text={COACH_PRESET_META.find((m) => m.id === activePreset)?.subtitle ?? ''}
+                    text={t(`coach.preset.${activePreset}.sub` as Parameters<typeof t>[0])}
                   />
                 </p>
               </div>
@@ -600,7 +626,9 @@ export function CoachPanel() {
                   <Sparkles className="w-3.5 h-3.5" />
                 )}
                 <span>
-                  {activePresetRun ? 'Reanalizar preset con IA' : 'Analizar este preset con IA'}
+                  {activePresetRun
+                    ? t('coach.panel.reanalyzePreset')
+                    : t('coach.panel.analyzePreset')}
                 </span>
               </button>
             </div>
@@ -615,7 +643,7 @@ export function CoachPanel() {
               />
             )}
             {activePreset !== 'assimilation' && (
-              <Suspense fallback={LAZY_FALLBACK}>
+              <Suspense fallback={<LazyFallback />}>
                 {activePreset === 'sleep_autonomic' && (
                   <SleepAutonomicPresetView data={analyticsQ.data.presets.sleepAutonomic} />
                 )}
@@ -685,7 +713,7 @@ export function CoachPanel() {
       />
 
       {coachDiagnosticsMode && showDebugDrawer && (
-        <Suspense fallback={LAZY_FALLBACK}>
+        <Suspense fallback={<LazyFallback />}>
           <CoachDiagnosticsDrawer
             period={period}
             rangeStart={rangeStart}

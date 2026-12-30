@@ -20,13 +20,14 @@ import type {
 } from '../../../shared/types.js';
 import {
   formatDateIsoInTz,
+  getLocalHourMinuteInTz,
   getTodayIsoMadrid,
   nowUnix,
   shiftDateIso,
 } from '../../utils/time.js';
 import { listExercises } from '../fitness/exercises.js';
 import { listRoutines } from '../fitness/routines.js';
-import type { SettingsService } from '../settings.js';
+import { DEFAULT_COACH_EVENING_TIME, type SettingsService } from '../settings.js';
 import {
   buildCoachInput,
   buildCoachLlmDigest,
@@ -89,6 +90,29 @@ export interface CoachRunExecutorDeps {
     ts: number,
     createdHypothesisIds?: number[]
   ) => void;
+}
+
+export function resolveEffectiveCoachEdition(params: {
+  period: CoachPeriod;
+  rangeStart: string;
+  requestedEdition?: CoachRunEdition;
+  now?: Date;
+  timeZone: string;
+  coachEveningEnabled: boolean;
+  coachEveningTime?: string;
+}): CoachRunEdition {
+  if (params.requestedEdition) {
+    return params.requestedEdition;
+  }
+  if (params.period !== 'day') {
+    return 'final';
+  }
+  const { iso: todayIso, hhmm } = getLocalHourMinuteInTz(params.now ?? new Date(), params.timeZone);
+  const eveningCutoff = params.coachEveningTime || DEFAULT_COACH_EVENING_TIME;
+  if (params.rangeStart === todayIso && params.coachEveningEnabled && hhmm < eveningCutoff) {
+    return 'morning';
+  }
+  return 'final';
 }
 
 export function buildCoachLlmPayload(
@@ -213,10 +237,20 @@ export function buildCoachLlmPayload(
       createdAtIso: formatDateIsoInTz(new Date(h.created_at * 1000), deps.timeZone),
     }));
 
+    const cfgForEdition = deps.settings.getInternal();
     const todayIso = opts.preloaded?.todayIso ?? getTodayIsoMadrid(new Date(), deps.timeZone);
+    const effectiveEdition = resolveEffectiveCoachEdition({
+      period,
+      rangeStart: range.rangeStart,
+      requestedEdition: opts.edition,
+      timeZone: deps.timeZone,
+      coachEveningEnabled: cfgForEdition.coachEveningEnabled,
+      coachEveningTime: cfgForEdition.coachEveningTime,
+    });
     const fullInput = buildCoachInput({
       period,
       rangeStart: range.rangeStart,
+      edition: effectiveEdition,
       dailyLogs,
       bodyMetrics,
       workouts,
@@ -233,7 +267,7 @@ export function buildCoachLlmPayload(
     if (inputMode === 'digest') {
       let analytics = opts.preloaded?.analytics;
       if (!analytics) {
-        const cfg = deps.settings.getInternal();
+        const cfg = cfgForEdition;
         const fitnessCtx = { db: deps.db, sqlite: deps.sqlite, timeZone: deps.timeZone };
         analytics = buildCoachPresetsAnalytics({
           period,
@@ -265,7 +299,7 @@ export function buildCoachLlmPayload(
       });
       const editorialGuidance = buildEditorialGuidance({
         period,
-        edition: opts.edition,
+        edition: effectiveEdition,
         rangeEnd: range.rangeEnd,
         analytics,
         recentReports,
@@ -309,7 +343,6 @@ export async function executeCoachGenerate(
   ): Promise<CoachRunDetailDTO> {
     const cfg = deps.settings.getInternal();
     const locale: AppLocale = opts.locale ?? cfg.locale;
-    const edition: CoachRunEdition = opts.edition ?? 'final';
     const scope: CoachScope = opts.scope ?? 'overview';
     const inputMode: 'digest' | 'full' = scope !== 'overview' ? 'digest' : (opts.inputMode ?? 'digest');
     const strategyName = 'investigator-v2';
@@ -332,6 +365,14 @@ export async function executeCoachGenerate(
       ? getPeriodRange(period, rawRangeStart).rangeStart
       : getDefaultCoachRangeStart(period, deps.timeZone);
     const range = getPeriodRange(period, rangeStartNorm);
+    const edition = resolveEffectiveCoachEdition({
+      period,
+      rangeStart: range.rangeStart,
+      requestedEdition: opts.edition,
+      timeZone: deps.timeZone,
+      coachEveningEnabled: cfg.coachEveningEnabled,
+      coachEveningTime: cfg.coachEveningTime,
+    });
 
     const dataset = deps.loadBaseDataset(period, range.rangeStart);
     const {

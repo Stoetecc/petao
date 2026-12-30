@@ -1,7 +1,9 @@
+import type Database from 'better-sqlite3';
 import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import { isValidIsoCalendarDate } from '../../shared/body-metrics.js';
 import { normalizeAppLocale, type AppLocale } from '../../shared/i18n.js';
+import { getTodayIsoMadrid, nowUnix } from '../utils/time.js';
 import { parseQueryInt, zJsonValidator } from '../utils/validation.js';
 import {
   coachPeriodSchema,
@@ -362,6 +364,23 @@ export function createHealthCoachRoutes(
         400
       );
     }
+  });
+
+  app.post('/pre-workout/dismiss-carryover', (c) => {
+    const internal = healthCoach as unknown as {
+      sqlite: Database.Database;
+      timeZone?: string;
+    };
+    const todayIso = getTodayIsoMadrid(new Date(), internal.timeZone);
+    const now = nowUnix();
+    internal.sqlite
+      .prepare(
+        `INSERT INTO app_settings (key, value, updated_at)
+         VALUES (?, ?, ?)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
+      )
+      .run('coach.dismissed_carryover_date_iso', todayIso, now);
+    return c.json({ ok: true, dismissedDateIso: todayIso });
   });
 
   app.post('/routine-advisor', zJsonValidator(routineAdvisorRequestSchema), async (c) => {

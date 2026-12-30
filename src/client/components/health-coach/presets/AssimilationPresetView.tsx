@@ -16,32 +16,34 @@ import type {
   CoachAutonomicMetric,
   CoachLoadMetric,
 } from '../../../../shared/types.js';
+import { useI18n } from '../../../i18n/index.js';
+import type { TranslationKey } from '../../../i18n/types.js';
 import { formatDateIso } from '../../../lib/format.js';
 import { AnnotatedText, TermTooltip } from '../../TermTooltip.js';
 import { ConditionedCards } from './ConditionedCards.js';
 
 const STATUS_BADGE: Record<
   CoachAnalyticsResponseDTO['presets']['assimilation']['status'],
-  { label: string; cls: string }
+  { labelKey: TranslationKey; cls: string }
 > = {
   asimilando: {
-    label: 'Asimilando carga',
+    labelKey: 'preset.assim.statusAssimilating',
     cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
   },
   carga_alta_asimilada: {
-    label: 'Carga alta tolerada',
+    labelKey: 'preset.assim.statusHighLoad',
     cls: 'bg-sky-500/15 text-sky-300 border-sky-500/30',
   },
   fatiga_acumulada: {
-    label: 'Fatiga acumulada',
+    labelKey: 'preset.assim.statusFatigue',
     cls: 'bg-rose-500/15 text-rose-300 border-rose-500/35',
   },
   descarga: {
-    label: 'Fase de descarga',
+    labelKey: 'preset.assim.statusDeload',
     cls: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
   },
   sin_datos: {
-    label: 'Sin datos suficientes',
+    labelKey: 'preset.assim.statusNoData',
     cls: 'bg-zinc-800 text-zinc-400 border-zinc-700',
   },
 };
@@ -59,6 +61,7 @@ export function AssimilationPresetView({
   loadMetric: CoachLoadMetric;
   onChangeLoadMetric: (metric: CoachLoadMetric) => void;
 }) {
+  const { t } = useI18n();
   const statusMeta = STATUS_BADGE[data.status];
   const base = autonomicMetric === 'hrv' ? data.hrvBaseline30d : data.rhrBaseline30d;
   const hasLoadScore = data.series.some((p) => p.loadScore > 0);
@@ -70,12 +73,12 @@ export function AssimilationPresetView({
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
         <div className="col-span-2 lg:col-span-1 rounded-xl bg-zinc-950/80 border border-zinc-800 p-3 space-y-1.5">
           <div className="text-[11px] text-zinc-400">
-            <TermTooltip termId="assimilation">Estado de asimilación</TermTooltip>
+            <TermTooltip termId="assimilation">{t('preset.assim.statusTitle')}</TermTooltip>
           </div>
           <span
             className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border ${statusMeta.cls}`}
           >
-            {statusMeta.label}
+            {t(statusMeta.labelKey)}
           </span>
           <p className="text-[11px] text-zinc-400 leading-snug">
             <AnnotatedText text={data.statusSummary} />
@@ -84,20 +87,22 @@ export function AssimilationPresetView({
 
         <div className="rounded-xl bg-zinc-950/80 border border-zinc-800 p-3 space-y-1 tabular-nums">
           <div className="text-[11px] text-zinc-400">
-            <TermTooltip termId="acwr">ACWR</TermTooltip> Entrenamiento
+            <TermTooltip termId="acwr">ACWR</TermTooltip> {t('preset.assim.training')}
           </div>
           <div className="text-xl font-bold text-zinc-100">
             {data.trainingAcwr.ratio !== null ? `${data.trainingAcwr.ratio}×` : '—'}
           </div>
           <div className="text-[10px] text-zinc-500">
-            7d: {data.trainingAcwr.acute7dLoad ?? '—'} · Base sem:{' '}
-            {data.trainingAcwr.chronic28dWeeklyLoad ?? '—'}
+            {t('preset.assim.trainingAcwrSub', {
+              acute: data.trainingAcwr.acute7dLoad ?? '—',
+              base: data.trainingAcwr.chronic28dWeeklyLoad ?? '—',
+            })}
           </div>
         </div>
 
         <div className="rounded-xl bg-zinc-950/80 border border-zinc-800 p-3 space-y-1 tabular-nums">
           <div className="text-[11px] text-zinc-400">
-            <TermTooltip termId="acwr">ACWR</TermTooltip> Actividad
+            <TermTooltip termId="acwr">ACWR</TermTooltip> {t('preset.assim.activity')}
           </div>
           <div className="text-xl font-bold text-zinc-100">
             {data.activityAcwr.ratio !== null ? `${data.activityAcwr.ratio}×` : '—'}
@@ -112,22 +117,23 @@ export function AssimilationPresetView({
           <div className="text-[11px] text-zinc-400">
             {autonomicMetric === 'hrv' ? (
               <>
-                <TermTooltip termId="hrv">HRV</TermTooltip> vs base 30d
+                <TermTooltip termId="hrv">HRV</TermTooltip> {t('preset.assim.vsBase30d')}
               </>
             ) : (
               <>
-                <TermTooltip termId="rhr">FC reposo</TermTooltip> vs base 30d
+                <TermTooltip termId="rhr">{t('preset.assim.rhr')}</TermTooltip>{' '}
+                {t('preset.assim.vsBase30d')}
               </>
             )}
           </div>
           <div className="text-xl font-bold text-zinc-100">
             {base.current ?? '—'}{' '}
             <span className="text-xs font-normal text-zinc-400">
-              {autonomicMetric === 'hrv' ? 'ms' : 'ppm'}
+              {autonomicMetric === 'hrv' ? 'ms' : t('preset.assim.bpmUnit')}
             </span>
           </div>
           <div className="text-[10px] text-zinc-500">
-            Base: {base.mean ?? '—'} ± {base.std ?? '—'} ·{' '}
+            {t('preset.assim.baseLabel')}: {base.mean ?? '—'} ± {base.std ?? '—'} ·{' '}
             <TermTooltip termId="z_score">z</TermTooltip>: {base.zScore ?? '—'}
           </div>
         </div>
@@ -138,20 +144,22 @@ export function AssimilationPresetView({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h4 className="text-xs font-semibold text-zinc-200">
-              Carga diaria ×{' '}
+              {t('preset.assim.chartTitlePrefix')} ×{' '}
               {autonomicMetric === 'hrv' ? (
                 <>
                   <TermTooltip termId="hrv">HRV</TermTooltip> (ms)
                 </>
               ) : (
                 <>
-                  <TermTooltip termId="rhr">FC reposo</TermTooltip> (ppm)
+                  <TermTooltip termId="rhr">{t('preset.assim.rhr')}</TermTooltip> (
+                  {t('preset.assim.bpmUnit')})
                 </>
               )}
             </h4>
             <p className="text-[11px] text-zinc-500">
-              Banda sombreada: <TermTooltip termId="baseline_sigma">base 30d ± 1σ</TermTooltip> (
-              {base.bandLow ?? '—'}–{base.bandHigh ?? '—'}). Barras violetas: periodo seleccionado.
+              {t('preset.assim.bandPrefix')}:{' '}
+              <TermTooltip termId="baseline_sigma">{t('preset.assim.bandTerm')}</TermTooltip> (
+              {base.bandLow ?? '—'}–{base.bandHigh ?? '—'}). {t('preset.assim.bandSuffix')}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
@@ -166,7 +174,7 @@ export function AssimilationPresetView({
                       : 'text-zinc-400'
                   }`}
                 >
-                  Carga entreno
+                  {t('preset.assim.loadScore')}
                 </button>
                 <button
                   type="button"
@@ -177,7 +185,7 @@ export function AssimilationPresetView({
                       : 'text-zinc-400'
                   }`}
                 >
-                  Min activos
+                  {t('preset.assim.activeMinutes')}
                 </button>
               </div>
             )}
@@ -198,7 +206,7 @@ export function AssimilationPresetView({
                   autonomicMetric === 'rhr' ? 'bg-rose-500/20 text-rose-200' : 'text-zinc-400'
                 }`}
               >
-                FC rep
+                {t('preset.assim.rhrShort')}
               </button>
             </div>
           </div>
@@ -255,7 +263,11 @@ export function AssimilationPresetView({
               <Bar
                 yAxisId="load"
                 dataKey={effectiveLoadKey}
-                name={effectiveLoadKey === 'loadScore' ? 'Carga entreno' : 'Min activos'}
+                name={
+                  effectiveLoadKey === 'loadScore'
+                    ? t('preset.assim.loadScore')
+                    : t('preset.assim.activeMinutes')
+                }
                 fill="#a78bfa"
                 radius={[4, 4, 0, 0]}
               >
@@ -271,7 +283,7 @@ export function AssimilationPresetView({
                 yAxisId="auto"
                 type="monotone"
                 dataKey={autonomicMetric === 'hrv' ? 'hrvMs' : 'rhrBpm'}
-                name={autonomicMetric === 'hrv' ? 'HRV (ms)' : 'FC reposo (ppm)'}
+                name={autonomicMetric === 'hrv' ? 'HRV (ms)' : t('preset.assim.rhrSeriesName')}
                 stroke={autonomicMetric === 'hrv' ? '#38bdf8' : '#fb7185'}
                 strokeWidth={2}
                 connectNulls
@@ -282,7 +294,7 @@ export function AssimilationPresetView({
                   yAxisId="auto"
                   type="monotone"
                   dataKey="hrvAvg7d"
-                  name="HRV media 7d (ms)"
+                  name={t('preset.assim.hrvAvg7dSeries')}
                   stroke="#a5b4fc"
                   strokeWidth={1.5}
                   strokeDasharray="3 3"
@@ -299,8 +311,9 @@ export function AssimilationPresetView({
       {data.conditioned.length > 0 && (
         <div className="space-y-2">
           <h4 className="text-xs font-semibold text-zinc-300">
-            <TermTooltip termId="autonomic">Respuesta autonómica</TermTooltip> condicionada tras días
-            de carga (<TermTooltip termId="lag">+24 h / +48 h</TermTooltip>)
+            <TermTooltip termId="autonomic">{t('preset.assim.autonomicResponse')}</TermTooltip>{' '}
+            {t('preset.assim.conditionedAfterLoad')} (
+            <TermTooltip termId="lag">+24 h / +48 h</TermTooltip>)
           </h4>
           <ConditionedCards items={data.conditioned} />
         </div>

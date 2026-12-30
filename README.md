@@ -117,8 +117,9 @@ Petao is structured so developers and **AI coding agents** (Claude Code, Codex, 
 
 ```bash
 npm run typecheck   # Strict TypeScript check (client + server + shared)
-npm test            # Vitest unit, integration, UI & i18n-parity suite
+npm test            # Vitest unit, integration, UI, soak & cross-stack contract suite
 npm run build       # Production Vite + server build
+npm run test:e2e    # Playwright E2E offline PWA / SW / CSP suite against production dist/
 ```
 
 ---

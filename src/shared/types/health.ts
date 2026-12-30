@@ -385,12 +385,16 @@ export interface BodyTelemetryDTO {
   energyFlux28d: {
     bmrKcal: number | null;
     avgWatchTotalKcal: number | null;
+    watchTotalKcalRange: [number, number] | null;
     avgWatchActiveKcal: number | null;
     avgSteps: number | null;
     implicitDailyBalanceKcal: number | null;
     inferredIntakeKcal: number | null;
+    inferredIntakeRange: [number, number] | null;
+    watchUncertaintyPct: number;
     palRatio: number | null;
     coverageDays: number;
+    totalKcalCoverageDays: number;
   };
   relativePerformance: {
     lifts: BodyRelativeLiftDTO[];

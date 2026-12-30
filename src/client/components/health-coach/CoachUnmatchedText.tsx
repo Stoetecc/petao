@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useI18n } from '../../i18n/index.js';
 import type { GlossaryTermId } from '../../lib/glossary.js';
 import { InlineMarkdown } from '../InlineMarkdown.js';
 import { AnnotatedText } from '../TermTooltip.js';
@@ -47,6 +48,7 @@ export function HighlightUnmatchedText({
   text: string;
   unmatched: string[];
 }): ReactNode {
+  const { t } = useI18n();
   const seenTerms = new Set<GlossaryTermId>();
   const hasUnmatched = (unmatched ?? []).some(Boolean);
 
@@ -61,7 +63,7 @@ export function HighlightUnmatchedText({
           part.isUnmatched ? (
             <span
               key={idx}
-              title="Número no encontrado en los datos de entrada"
+              title={t('coach.unmatched.tooltip')}
               className="underline decoration-dotted decoration-amber-400 underline-offset-4 text-amber-200 cursor-help"
             >
               {part.text}

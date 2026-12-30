@@ -218,7 +218,7 @@ export function benjaminiHochberg(
 /**
  * Aproximación normal bilateral de la función de distribución acumulada (erf Abramowitz-Stegun).
  */
-function normalCdf(z: number): number {
+export function normalCdf(z: number): number {
   const sign = z < 0 ? -1 : 1;
   const x = Math.abs(z) / Math.SQRT2;
   const t = 1 / (1 + 0.3275911 * x);
@@ -231,13 +231,10 @@ function normalCdf(z: number): number {
   return 0.5 * (1 + sign * erf);
 }
 
-/**
- * Test no paramétrico bilateral de Mann-Whitney U con corrección de empates y p-valor asintótico.
- */
-export function mannWhitneyUTest(
+function mannWhitneyCore(
   groupA: ReadonlyArray<number>,
   groupB: ReadonlyArray<number>
-): { u: number; z: number; pValue: number } | null {
+): { u: number; u1: number; mu: number; variance: number } | null {
   const n1 = groupA.length;
   const n2 = groupB.length;
   if (n1 < 3 || n2 < 3) return null;
@@ -268,13 +265,54 @@ export function mannWhitneyUTest(
     i = j + 1;
   }
   const variance = ((n1 * n2) / 12) * (n + 1 - tieSum / (n * (n - 1)));
-  if (variance <= 1e-12) return { u, z: 0, pValue: 1 };
+  return { u, u1, mu, variance };
+}
 
-  const sd = Math.sqrt(variance);
-  const diffAbs = Math.max(0, Math.abs(u1 - mu) - 0.5); // corrección de continuidad
-  const zSigned = (u1 >= mu ? 1 : -1) * (diffAbs / sd);
+/**
+ * Test no paramétrico bilateral de Mann-Whitney U con corrección de empates y p-valor asintótico.
+ */
+export function mannWhitneyUTest(
+  groupA: ReadonlyArray<number>,
+  groupB: ReadonlyArray<number>
+): { u: number; z: number; pValue: number } | null {
+  const core = mannWhitneyCore(groupA, groupB);
+  if (!core) return null;
+  if (core.variance <= 1e-12) return { u: core.u, z: 0, pValue: 1 };
+
+  const sd = Math.sqrt(core.variance);
+  const diffAbs = Math.max(0, Math.abs(core.u1 - core.mu) - 0.5); // corrección de continuidad
+  const zSigned = (core.u1 >= core.mu ? 1 : -1) * (diffAbs / sd);
   const pValue = Math.max(0, Math.min(1, 2 * (1 - normalCdf(Math.abs(zSigned)))));
-  return { u, z: round4(zSigned), pValue: round4(pValue) };
+  return { u: core.u, z: round4(zSigned), pValue: round4(pValue) };
+}
+
+/**
+ * Test bilateral de Mann-Whitney U ajustado por tamaño muestral efectivo (VIF AR(1))
+ * cuando se aporta la serie temporal completa ordenada del outcome.
+ */
+export function mannWhitneyUNeffTest(
+  groupA: ReadonlyArray<number>,
+  groupB: ReadonlyArray<number>,
+  fullOrderedSeries?: ReadonlyArray<number>
+): { u: number; z: number; pValue: number; nEffRatio: number } | null {
+  const core = mannWhitneyCore(groupA, groupB);
+  if (!core) return null;
+
+  const rho1 =
+    fullOrderedSeries && fullOrderedSeries.length >= 6
+      ? Math.max(0, Math.min(0.75, lag1Autocorrelation(fullOrderedSeries)))
+      : 0;
+  const vif = (1 + rho1) / (1 - rho1);
+  const nEffRatio = Math.round((1 / vif) * 1000) / 1000;
+
+  if (core.variance <= 1e-12) return { u: core.u, z: 0, pValue: 1, nEffRatio };
+
+  const effectiveVariance = core.variance * vif;
+  const sd = Math.sqrt(effectiveVariance);
+  const diffAbs = Math.max(0, Math.abs(core.u1 - core.mu) - 0.5); // corrección de continuidad
+  const zSigned = (core.u1 >= core.mu ? 1 : -1) * (diffAbs / sd);
+  const pValue = Math.max(0, Math.min(1, 2 * (1 - normalCdf(Math.abs(zSigned)))));
+  return { u: core.u, z: round4(zSigned), pValue: round4(pValue), nEffRatio };
 }
 
 /**

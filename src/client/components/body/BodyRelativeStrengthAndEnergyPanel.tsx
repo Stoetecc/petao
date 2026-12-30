@@ -184,9 +184,18 @@ export function BodyRelativeStrengthAndEnergyPanel({
               <div className="text-[11px] text-zinc-400">{t('body.energy.watchBurn')}</div>
               <div className="text-lg font-bold text-amber-300 mt-0.5">
                 {ef.avgWatchTotalKcal !== null
-                  ? `${formatNumber(ef.avgWatchTotalKcal)} kcal`
+                  ? `~${formatNumber(ef.avgWatchTotalKcal)} kcal`
                   : '—'}
               </div>
+              {ef.watchTotalKcalRange && (
+                <div className="text-[10px] text-amber-200/75">
+                  {t('body.energy.watchRange', {
+                    pct: ef.watchUncertaintyPct,
+                    min: formatNumber(ef.watchTotalKcalRange[0]),
+                    max: formatNumber(ef.watchTotalKcalRange[1]),
+                  })}
+                </div>
+              )}
               <div className="text-[10px] text-zinc-500">
                 {t('body.energy.activePrefix')} {ef.avgWatchActiveKcal !== null ? `${ef.avgWatchActiveKcal} kcal` : '—'} ·{' '}
                 {ef.avgSteps !== null ? `${formatNumber(ef.avgSteps)} ${t('body.energy.stepsSuffix')}` : '—'}
@@ -219,20 +228,29 @@ export function BodyRelativeStrengthAndEnergyPanel({
               <div className="text-[11px] text-zinc-400">
                 <TermTooltip termId="energy_flux">{t('body.energy.inferredTitle')}</TermTooltip>
               </div>
-              <div className="text-lg font-bold text-zinc-100 mt-0.5">
-                {ef.inferredIntakeKcal !== null
-                  ? `${formatNumber(ef.inferredIntakeKcal)} kcal`
-                  : '—'}
+              <div className="text-base sm:text-lg font-bold text-zinc-100 mt-0.5 leading-tight">
+                {ef.inferredIntakeRange !== null
+                  ? `${formatNumber(ef.inferredIntakeRange[0])}–${formatNumber(ef.inferredIntakeRange[1])} kcal`
+                  : ef.inferredIntakeKcal !== null
+                    ? `~${formatNumber(ef.inferredIntakeKcal)} kcal`
+                    : '—'}
               </div>
               <div className="text-[10px] text-zinc-500">
-                {t('body.energy.inferredSub', { n: ef.coverageDays })}
+                {ef.inferredIntakeKcal !== null
+                  ? t('body.energy.inferredSub', {
+                      mid: formatNumber(ef.inferredIntakeKcal),
+                      n: ef.totalKcalCoverageDays,
+                    })
+                  : ef.totalKcalCoverageDays < 7
+                    ? t('body.energy.inferredNeedMore', { n: ef.totalKcalCoverageDays })
+                    : t('body.energy.inferredNeedWeight')}
               </div>
             </div>
           </div>
         </div>
 
         <p className="text-[11px] text-zinc-500 leading-relaxed pt-2 border-t border-zinc-800/80">
-          {t('body.energy.disclaimer')}
+          {t('body.energy.disclaimer', { pct: ef.watchUncertaintyPct })}
         </p>
         </section>
       )}

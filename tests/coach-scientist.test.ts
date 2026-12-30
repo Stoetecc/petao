@@ -149,7 +149,7 @@ describe('Coach v2 DB Foundation, Scientist & Embeddings (H2)', () => {
 
     const start = '2026-08-01';
     const dayMap = new Map<string, DayFeatureVector>();
-    for (let i = 0; i < 40; i += 1) {
+    for (let i = 0; i < 55; i += 1) {
       const dateIso = shiftDateIso(start, i);
       const prevPre = i > 0 && (i - 1) % 3 === 0;
       dayMap.set(
@@ -165,7 +165,7 @@ describe('Coach v2 DB Foundation, Scientist & Embeddings (H2)', () => {
     }
 
     const goals = { sleepMinutes: 450, stepsWeekly: 56000 };
-    const rangeEnd = shiftDateIso(start, 39);
+    const rangeEnd = shiftDateIso(start, 54);
 
     const trueRule: CoachHypothesisRuleDTO = {
       condition: { metric: 'hasPreWorkout', op: 'eq', ref: 'value', value: 1 },
@@ -271,6 +271,14 @@ describe('Coach v2 DB Foundation, Scientist & Embeddings (H2)', () => {
     });
     expect(c1.confirmedCount).toBe(1);
     expect(c1.promotedToPlaybook).toBe(1);
+    const promoted = listPlaybookEntries(sqlite, 'observing');
+    expect(promoted).toHaveLength(1);
+    expect(promoted[0]!.driftNote).toContain('Confirmada en Laboratorio:');
+
+    // Activación manual de 1 clic: observing -> active
+    sqlite
+      .prepare("UPDATE coach_playbook SET status = 'active', drift_note = NULL WHERE id = ?")
+      .run(promoted[0]!.id);
     expect(listPlaybookEntries(sqlite, 'active')).toHaveLength(1);
 
     // Siguientes 45 días: adaptación invertida (ahora duerme más tras pre-entreno)
@@ -503,8 +511,8 @@ describe('Coach v2 DB Foundation, Scientist & Embeddings (H2)', () => {
     const cycle = runScientificCycle({ sqlite, dayMap, goals, rangeEnd });
     expect(cycle.promotedToPlaybook).toBeGreaterThanOrEqual(1);
 
-    // Archivar una entrada del playbook
-    const pb = listPlaybookEntries(sqlite, 'active');
+    // Archivar una entrada del playbook (promovida inicialmente en observing)
+    const pb = listPlaybookEntries(sqlite, 'observing');
     expect(pb.length).toBeGreaterThanOrEqual(1);
     sqlite.prepare("UPDATE coach_playbook SET status = 'archived' WHERE id = ?").run(pb[0]!.id);
 
@@ -610,7 +618,7 @@ describe('Coach v2 DB Foundation, Scientist & Embeddings (H2)', () => {
     const dayMap = buildDayFeatureMap({
       dailyLogs,
       workouts,
-      startIso: shiftDateIso(start, 30),
+      startIso: shiftDateIso(start, 10),
       endIso: rangeEnd,
       sleepGoalMinutes: 450,
     });
@@ -684,6 +692,23 @@ describe('Coach v2 DB Foundation, Scientist & Embeddings (H2)', () => {
       rangeEnd: shiftDateIso(start, 59),
     });
     expect(c1.promotedToPlaybook).toBe(1);
+    const promotedEntry = listPlaybookEntries(sqlite, 'observing')[0]!;
+    expect(promotedEntry.driftNote).toContain('Confirmada en Laboratorio:');
+
+    // Siguiente ciclo mantiene la regla en observing esperando activación manual (sin auto-activar)
+    const cWait = runScientificCycle({
+      sqlite,
+      dayMap,
+      goals: { sleepMinutes: 450, stepsWeekly: 56000 },
+      rangeEnd: shiftDateIso(start, 59),
+    });
+    expect(cWait.reactivatedPlaybookCount).toBe(0);
+    expect(listPlaybookEntries(sqlite, 'observing').some((e) => e.id === promotedEntry.id)).toBe(true);
+
+    // Activamos manualmente antes de probar deriva/recuperación
+    sqlite
+      .prepare("UPDATE coach_playbook SET status = 'active', drift_note = NULL WHERE id = ?")
+      .run(promotedEntry.id);
     const activeEntry = listPlaybookEntries(sqlite, 'active')[0]!;
 
     // Creamos también una regla archivada que NO debe reactivarse nunca
@@ -717,8 +742,10 @@ describe('Coach v2 DB Foundation, Scientist & Embeddings (H2)', () => {
       true
     );
 
-    // Probamos transición observing -> active con señal fuerte en 45d
-    sqlite.prepare("UPDATE coach_playbook SET status = 'observing' WHERE id = ?").run(activeEntry.id);
+    // Probamos transición observing (drift natural) -> active con señal fuerte en 45d
+    sqlite
+      .prepare("UPDATE coach_playbook SET status = 'observing', drift_note = 'En observación: moderado' WHERE id = ?")
+      .run(activeEntry.id);
     const cFromObs = runScientificCycle({
       sqlite,
       dayMap,
@@ -810,5 +837,134 @@ describe('Coach v2 DB Foundation, Scientist & Embeddings (H2)', () => {
       currentHour: 18,
     });
     expect(pullDay.map((e) => e.id).sort()).toEqual([2, 3]);
+  });
+
+  it('no confirma con n_test < 5 ni con |cliffsDelta| < 0.33 y aplica FDR BH en descubrimiento', () => {
+    const start = '2026-08-01';
+    const smallTestMap = new Map<string, DayFeatureVector>();
+    // 22 días total -> 70/30 deja ~7 días en test (n_test por grupo < 5)
+    for (let i = 0; i < 22; i += 1) {
+      const dateIso = shiftDateIso(start, i);
+      const prevPre = i > 0 && (i - 1) % 2 === 0;
+      smallTestMap.set(
+        dateIso,
+        makeDayVector(dateIso, {
+          hasPreWorkout: i % 2 === 0,
+          sleepMinutes: prevPre ? 360 : 470,
+        })
+      );
+    }
+    const rule: CoachHypothesisRuleDTO = {
+      condition: { metric: 'hasPreWorkout', op: 'eq', ref: 'value', value: 1 },
+      outcome: { metric: 'sleepMinutes', lagDays: 1, expectedDirection: 'down' },
+      minSamplesPerGroup: 6,
+    };
+    const goals = { sleepMinutes: 450, stepsWeekly: 56000 };
+    const resSmall = evaluateHypothesisRule({
+      rule,
+      dayMap: smallTestMap,
+      goals,
+      rangeEnd: shiftDateIso(start, 21),
+    });
+    expect(resSmall.verdict).not.toBe('confirmed');
+
+    // Señal débil (|d| ~ 0.20) en 60 días NO debe confirmar ni descubrirse
+    const weakMap = new Map<string, DayFeatureVector>();
+    for (let i = 0; i < 60; i += 1) {
+      const dateIso = shiftDateIso(start, i);
+      const prevPre = i > 0 && (i - 1) % 2 === 0;
+      const base = prevPre ? 445 : 450;
+      weakMap.set(
+        dateIso,
+        makeDayVector(dateIso, {
+          hasPreWorkout: i % 2 === 0,
+          sleepMinutes: base + ((i % 7) - 3) * 15,
+        })
+      );
+    }
+    const resWeak = evaluateHypothesisRule({
+      rule,
+      dayMap: weakMap,
+      goals,
+      rangeEnd: shiftDateIso(start, 59),
+    });
+    expect(resWeak.verdict).not.toBe('confirmed');
+
+    const sqlite = createMemoryDb();
+    runMigrations(sqlite);
+    const discWeak = discoverHypothesisCandidates({
+      sqlite,
+      dayMap: weakMap,
+      goals,
+      rangeEnd: shiftDateIso(start, 59),
+      maxNew: 8,
+    });
+    expect(discWeak.discoveredCount).toBe(0);
+  });
+
+  it('filtra reglas manuales por dominio y limita a 1 cuando hay cuantitativas aplicables', () => {
+    const todayIso = '2026-12-10';
+    const dayMap = new Map<string, DayFeatureVector>();
+    dayMap.set(todayIso, makeDayVector(todayIso, { trainingLoad: 70 }));
+    const goals = { sleepMinutes: 450, stepsWeekly: 56000 };
+
+    const quant = {
+      id: 1,
+      slug: 'q-1',
+      domain: 'carga',
+      title: 'Carga alta',
+      summary: 'Carga alta',
+      rule: {
+        condition: { metric: 'trainingLoad' as const, op: '>' as const, ref: 'value' as const, value: 50 },
+        outcome: { metric: 'readinessScore' as const, lagDays: 0 as const, expectedDirection: 'down' as const },
+      },
+      stats: null,
+      recentEval: null,
+      confidence: 'alta' as const,
+      status: 'active' as const,
+      hypothesisId: null,
+      driftNote: null,
+      createdAt: 0,
+      updatedAt: 0,
+    };
+    const mkManual = (id: number, domain: string, title: string, summary: string) => ({
+      ...quant,
+      id,
+      slug: `m-${id}`,
+      domain,
+      title,
+      summary,
+      rule: null,
+    });
+
+    const manualClimb = mkManual(2, 'escalada', 'Regleta', 'Calienta dedos antes de bloques.');
+    const manualSleepNoMatch = mkManual(3, 'sleep_autonomic', 'Dormir', 'Evita pantallas de noche.');
+    const manualSleepMatch = mkManual(4, 'sueno', 'Recuperación fuerza', 'Dormir bien mejora RIR en fuerza.');
+    const manualGeneral = mkManual(5, 'sinergias', 'Hidratación', 'Bebe agua.');
+
+    const strengthRes = filterApplicablePlaybookRulesForSession({
+      entries: [quant, manualClimb, manualSleepNoMatch, manualSleepMatch, manualGeneral],
+      todayIso,
+      dayMap,
+      goals,
+      sessionKind: 'strength',
+      isPullRoutine: false,
+      currentHour: 18,
+      limit: 5,
+    });
+    // Excluye escalada (no indoor_climbing) y sleep_autonomic sin keywords; capa manuales a 1
+    expect(strengthRes.map((e) => e.id)).toEqual([1, 4]);
+
+    const climbRes = filterApplicablePlaybookRulesForSession({
+      entries: [manualClimb, manualSleepNoMatch],
+      todayIso,
+      dayMap,
+      goals,
+      sessionKind: 'indoor_climbing',
+      isPullRoutine: false,
+      currentHour: 18,
+      limit: 5,
+    });
+    expect(climbRes.map((e) => e.id)).toEqual([2]);
   });
 });

@@ -274,7 +274,7 @@ export function getOverview(
   );
   const exercises = listExercises(ctx, false, { precomputed });
   const routines = listRoutines(ctx, false, { precomputed });
-  const recentWorkouts = listWorkouts(ctx, { limit: 30, year });
+  const recentWorkouts = listWorkouts(ctx, { limit: 30 });
   const bodyMetricsList = listBodyMetrics(ctx, 180);
   const { heatmap365, availableYears } = buildHeatmap(ctx.sqlite, todayIso, year);
 

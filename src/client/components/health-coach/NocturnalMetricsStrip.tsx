@@ -1,3 +1,4 @@
+import { useI18n } from '../../i18n/index.js';
 import type { GlossaryTermId } from '../../lib/glossary.js';
 import { TermTooltip } from '../TermTooltip.js';
 
@@ -12,6 +13,7 @@ export function NocturnalMetricsStrip({
   skinTempDeviationC?: number | null;
   spo2AvgPct?: number | null;
 }) {
+  const { locale } = useI18n();
   if (respiratoryRateBrpm == null && skinTempDeviationC == null && spo2AvgPct == null) {
     return null;
   }
@@ -22,8 +24,8 @@ export function NocturnalMetricsStrip({
     items.push({
       key: 'rr',
       termId: 'respiratory_rate',
-      label: 'FR',
-      value: `${respiratoryRateBrpm} rpm`,
+      label: locale === 'en' ? 'RR' : 'FR',
+      value: `${respiratoryRateBrpm} ${locale === 'en' ? 'brpm' : 'rpm'}`,
       alert: respiratoryRateZ != null && respiratoryRateZ >= 2,
     });
   }
@@ -51,7 +53,7 @@ export function NocturnalMetricsStrip({
 
   return (
     <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-zinc-500 tabular-nums">
-      <span>Noche:</span>
+      <span>{locale === 'en' ? 'Night:' : 'Noche:'}</span>
       {items.map((item, idx) => (
         <span key={item.key} className="inline-flex items-center gap-1.5">
           {idx > 0 && <span aria-hidden="true">·</span>}

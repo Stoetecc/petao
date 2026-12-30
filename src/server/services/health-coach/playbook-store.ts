@@ -91,9 +91,10 @@ export function upsertPlaybookEntry(
     status?: CoachPlaybookStatus;
     hypothesisId?: number | null;
     driftNote?: string | null;
+    nowEpochSec?: number;
   }
 ): CoachPlaybookEntryDTO {
-  const ts = nowUnix();
+  const ts = entry.nowEpochSec ?? nowUnix();
   const status: CoachPlaybookStatus = entry.status ?? 'active';
   const ruleJson = entry.rule ? JSON.stringify(entry.rule) : null;
   const statsJson = entry.stats ? JSON.stringify(entry.stats) : null;
@@ -113,9 +114,17 @@ export function upsertPlaybookEntry(
          stats_json = excluded.stats_json,
          recent_eval_json = COALESCE(excluded.recent_eval_json, coach_playbook.recent_eval_json),
          confidence = excluded.confidence,
-         status = CASE WHEN coach_playbook.status = 'archived' THEN 'archived' ELSE excluded.status END,
+         status = CASE
+           WHEN coach_playbook.status = 'archived' THEN 'archived'
+           WHEN coach_playbook.status = 'active' AND excluded.status = 'observing' THEN 'active'
+           ELSE excluded.status
+         END,
          hypothesis_id = COALESCE(excluded.hypothesis_id, coach_playbook.hypothesis_id),
-         drift_note = excluded.drift_note,
+         drift_note = CASE
+           WHEN coach_playbook.status = 'archived' THEN coach_playbook.drift_note
+           WHEN coach_playbook.status = 'active' AND excluded.status = 'observing' THEN coach_playbook.drift_note
+           ELSE excluded.drift_note
+         END,
          updated_at = excluded.updated_at`
     )
     .run(
@@ -184,9 +193,10 @@ export function createExecutableHypothesis(
     createdRunId?: number;
     source?: string;
     evalResult?: CoachHypothesisEvalDTO | null;
+    nowEpochSec?: number;
   }
 ): number {
-  const ts = nowUnix();
+  const ts = input.nowEpochSec ?? nowUnix();
   const res = sqlite
     .prepare(
       `INSERT INTO coach_hypotheses

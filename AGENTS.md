@@ -33,9 +33,11 @@ npm run build       # build de producción (cliente Vite + servidor TypeScript)
 Comandos adicionales según el área modificada:
 
 ```bash
-npm run i18n:export # exporta claves ES/EN a CSV para revisión
-npm run i18n:import # importa traducciones desde CSV
-npm run coach:bench # benchmark del Coach IA contra un servidor OpenAI /v1 local
+npm run test:e2e        # suite E2E Playwright en móvil 360×800 sobre build real dist/
+npm run sim:time-machine # simulación longitudinal fisiológica Monte Carlo
+npm run i18n:export     # exporta claves ES/EN a CSV para revisión
+npm run i18n:import     # importa traducciones desde CSV
+npm run coach:bench     # benchmark del Coach IA contra un servidor OpenAI /v1 local
 ```
 
 *(Si se modifica `wear/` y hay JDK 17 + Android SDK disponibles localmente: `cd wear && ./gradlew testDebugUnitTest`.)*

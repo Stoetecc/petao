@@ -6,26 +6,21 @@ import {
   DISCOMFORT_ZONE_IDS,
   getAffectedMusclesForDiscomforts,
 } from '../../../shared/checkins.js';
-import { resolveNextRoutineInSequence } from '../../../shared/routine-sequence.js';
 import type {
-  CoachExerciseTargetDTO,
-  CoachMuscleFreshnessDTO,
   CoachPreWorkoutBriefingDTO,
   CoachPreWorkoutDiscomfortAlertDTO,
   CoachPreWorkoutLlmAdviceDTO,
   DailyCheckinDTO,
   DailyDiscomfortMap,
   DiscomfortSeverity,
-  DiscomfortZoneId,
   MuscleGroup,
-  RoutineRecommendationMode,
-  RoutineSequenceSkipPolicy,
 } from '../../../shared/types.js';
 import {
   daysDistanceIso,
   getHourInTz,
   getTodayIsoMadrid,
   nowUnix,
+  parseLocalDateTimeIsoToUnixInTz,
   shiftDateIso,
 } from '../../utils/time.js';
 import {
@@ -33,17 +28,14 @@ import {
   buildDayFeatureMap,
   computeRobustZScore,
   computeWorkoutLoadScore,
-  type DailyCheckinRow,
 } from '../analytics/index.js';
 import { classifyWorkoutActivity } from '../fitness.js';
 import type { LlmClient } from '../llm-client.js';
 import { listPlaybookEntries } from './playbook-store.js';
 import { filterApplicablePlaybookRulesForSession } from './scientist.js';
 import { formatAthleteIdentity, UNTRUSTED_DATA_GUARD } from './prompts.js';
-import {
-  buildClimbingPreWorkoutContext,
-  CLIMBING_SECONDARY_MUSCLES,
-} from './pre-workout-climbing.js';
+import { numberCheck } from './validate.js';
+import { buildClimbingPreWorkoutContext } from './pre-workout-climbing.js';
 import {
   buildExerciseTargetsForRoutine,
   computeMuscleFreshness,
@@ -53,13 +45,17 @@ import {
   type RawRoutineRow,
 } from './pre-workout-planning.js';
 import {
+  selectRecommendedAndChosenRoutine,
+  type RoutinePlanConfig,
+} from './pre-workout-routine-selector.js';
+import {
   computeContextHash,
-  diffDaysIso,
   findCachedCoachRun,
   type PreWorkoutDataset,
 } from './workout-briefing-cache.js';
 
 export type { PreWorkoutDataset } from './workout-briefing-cache.js';
+export type { RoutinePlanConfig } from './pre-workout-routine-selector.js';
 export { buildPostWorkoutDebrief, generatePostWorkoutDebrief } from './post-workout.js';
 
 function buildPreWorkoutCompactContext(
@@ -154,12 +150,6 @@ function buildPreWorkoutCompactContext(
   };
 }
 
-export interface RoutinePlanConfig {
-  mode: RoutineRecommendationMode;
-  sequence: number[];
-  skipPolicy: RoutineSequenceSkipPolicy;
-}
-
 export function buildPreWorkoutBriefing(params: {
   sqlite: Database.Database;
   dataset: PreWorkoutDataset;
@@ -169,6 +159,7 @@ export function buildPreWorkoutBriefing(params: {
   model?: string;
   timeZone: string;
   locale?: AppLocale;
+  nowEpochSec?: number;
 }): CoachPreWorkoutBriefingDTO {
   const { sqlite, dataset, timeZone } = params;
   const sessionKind: 'strength' | 'indoor_climbing' =
@@ -263,7 +254,12 @@ export function buildPreWorkoutBriefing(params: {
   const loadSd = Math.sqrt(loadVar);
   const monotony = loadMean > 0 ? (loadSd > 0 ? loadMean / loadSd : 10) : null;
 
-  const nowEpochSec = nowUnix();
+  const realTodayIso = getTodayIsoMadrid(new Date(), timeZone);
+  const nowEpochSec =
+    params.nowEpochSec ??
+    (todayIso === realTodayIso
+      ? nowUnix()
+      : (parseLocalDateTimeIsoToUnixInTz(`${todayIso}T18:00:00`, timeZone) ?? nowUnix()));
   const muscleFreshness = computeMuscleFreshness({
     todayIso,
     nowEpochSec,
@@ -318,23 +314,56 @@ export function buildPreWorkoutBriefing(params: {
         todayCheckin.notes != null)
   );
 
+  const dismissedRow = sqlite
+    .prepare(`SELECT value FROM app_settings WHERE key = ?`)
+    .get('coach.dismissed_carryover_date_iso') as { value: string } | undefined;
+  const isCarryoverDismissedToday = dismissedRow?.value === todayIso;
+
+  const todayHasDiscomforts = Boolean(
+    todayCheckin && Object.keys(todayCheckin.discomforts).length > 0
+  );
+  const todayHasIllness = Boolean(todayCheckin?.tags.includes('enfermo'));
+  const yesterdayHadIllness = Boolean(yesterdayCheckin?.tags.includes('enfermo'));
+
   const effectiveDiscomforts: DailyDiscomfortMap = {};
   let discomfortSourceIso = todayIso;
-  if (hasTodayCheckinContent && todayCheckin) {
+  let carriedOverFromYesterday = false;
+  if (todayHasDiscomforts && todayCheckin) {
     Object.assign(effectiveDiscomforts, todayCheckin.discomforts);
-  } else if (yesterdayCheckin) {
+  } else if (!isCarryoverDismissedToday && yesterdayCheckin) {
     discomfortSourceIso = yesterdayIso;
-    for (const z of DISCOMFORT_ZONE_IDS) {
-      const sev = yesterdayCheckin.discomforts[z];
-      if (sev && sev >= 2) {
-        effectiveDiscomforts[z] = sev;
+    if (!hasTodayCheckinContent) {
+      for (const z of DISCOMFORT_ZONE_IDS) {
+        const sev = yesterdayCheckin.discomforts[z];
+        if (sev && sev >= 2) {
+          effectiveDiscomforts[z] = sev;
+          carriedOverFromYesterday = true;
+        }
+      }
+    } else {
+      for (const z of DISCOMFORT_ZONE_IDS) {
+        const sev = yesterdayCheckin.discomforts[z];
+        if (sev === 3) {
+          effectiveDiscomforts[z] = 2;
+          carriedOverFromYesterday = true;
+        }
       }
     }
   }
 
-  const hasIllness = hasTodayCheckinContent
-    ? Boolean(todayCheckin?.tags.includes('enfermo'))
-    : Boolean(yesterdayCheckin?.tags.includes('enfermo'));
+  let hasIllness = false;
+  let recoveringFromIllness = false;
+  if (todayHasIllness) {
+    hasIllness = true;
+  } else if (!isCarryoverDismissedToday && yesterdayHadIllness) {
+    if (!hasTodayCheckinContent) {
+      hasIllness = true;
+      carriedOverFromYesterday = true;
+    } else {
+      recoveringFromIllness = true;
+      carriedOverFromYesterday = true;
+    }
+  }
 
   const affectedInfo = getAffectedMusclesForDiscomforts(effectiveDiscomforts);
   const discomfortByMuscle = new Map<
@@ -346,236 +375,19 @@ export function buildPreWorkoutBriefing(params: {
     discomfortByMuscle.set(mg, { severity: sev, labels });
   }
 
-  interface RoutineEval {
-    rt: RawRoutineRow;
-    daysSinceLast: number | null;
-    primaryMuscles: MuscleGroup[];
-    allMuscles: MuscleGroup[];
-    avgFreshness: number;
-    fatiguedMuscles: MuscleGroup[];
-    severeDiscomfortLabels: string[];
-    score: number;
-  }
-
-  const routineEvals: RoutineEval[] = routines.map((rt) => {
-    const items = itemsByRoutine.get(rt.id) ?? [];
-    const lastDate = lastDateByRoutine.get(rt.id) ?? null;
-    const daysSinceLast = lastDate ? diffDaysIso(lastDate, todayIso) : null;
-    const rotationDays = daysSinceLast ?? 14;
-
-    const primaryMuscles = [...new Set(items.map((it) => it.muscle_group))];
-    const allMuscleSet = new Set<MuscleGroup>(primaryMuscles);
-    for (const it of items) {
-      const sec = safeJsonParse<MuscleGroup[]>(it.secondary_muscles_json, []);
-      for (const s of sec) allMuscleSet.add(s);
-    }
-    const allMuscles = [...allMuscleSet];
-
-    const avgFreshness =
-      primaryMuscles.length > 0
-        ? primaryMuscles.reduce((sum, mg) => sum + (freshnessByMuscle.get(mg)?.freshnessPct ?? 90), 0) /
-          primaryMuscles.length
-        : 90;
-
-    const fatiguedMuscles = primaryMuscles.filter(
-      (mg) => freshnessByMuscle.get(mg)?.status === 'fatigued'
-    );
-
-    const severeLabelsSet = new Set<string>();
-    for (const mg of allMuscles) {
-      const info = discomfortByMuscle.get(mg);
-      if (info && info.severity === 3) {
-        for (const lbl of info.labels) severeLabelsSet.add(lbl);
-      }
-    }
-
-    const score = rotationDays * 8 + avgFreshness * 0.8 - fatiguedMuscles.length * 35;
-    return {
-      rt,
-      daysSinceLast,
-      primaryMuscles,
-      allMuscles,
-      avgFreshness,
-      fatiguedMuscles,
-      severeDiscomfortLabels: [...severeLabelsSet],
-      score,
-    };
-  });
-  const evalByRoutineId = new Map(routineEvals.map((ev) => [ev.rt.id, ev]));
-  const routineById = new Map(routines.map((r) => [r.id, r]));
-
-  let recommendedRoutine: CoachPreWorkoutBriefingDTO['recommendedRoutine'] = null;
-
-  const routinePlan = params.routinePlan;
-  let seqResolution = null;
-  if (routinePlan?.mode === 'fixed_sequence' && routinePlan.sequence.length > 0 && routines.length > 0) {
-    const manualWorkoutsAsc = sqlite
-      .prepare(
-        `SELECT routine_id, date_iso, started_at
-         FROM fitness_workouts
-         WHERE routine_id IS NOT NULL AND source = 'manual' AND date_iso <= ?
-         ORDER BY date_iso ASC, started_at ASC, id ASC`
-      )
-      .all(todayIso) as Array<{ routine_id: number; date_iso: string; started_at: number }>;
-
-    seqResolution = resolveNextRoutineInSequence({
-      sequence: routinePlan.sequence,
-      activeRoutineIds: routines.map((r) => r.id),
-      workoutsAsc: manualWorkoutsAsc.map((w) => ({
-        routineId: w.routine_id,
-        dateIso: w.date_iso,
-        startedAt: w.started_at,
-      })),
-      skipPolicy: routinePlan.skipPolicy,
+  const { recommendedRoutine, selectedRoutine, selectedItems } =
+    selectRecommendedAndChosenRoutine({
+      sqlite,
+      todayIso,
+      sessionKind,
+      routineId: params.routineId,
+      routinePlan: params.routinePlan,
+      routines,
+      itemsByRoutine,
+      lastDateByRoutine,
+      freshnessByMuscle,
+      discomfortByMuscle,
     });
-  }
-
-  if (seqResolution) {
-    const ev = evalByRoutineId.get(seqResolution.routineId)!;
-    const avgFreshRounded = Math.round(ev.avgFreshness);
-    const lastCycleName =
-      seqResolution.lastCycleRoutineId != null
-        ? routineById.get(seqResolution.lastCycleRoutineId)?.name ?? null
-        : null;
-    const muscleNames = ev.primaryMuscles
-      .slice(0, 3)
-      .map((mg) => MUSCLE_LABELS[mg] ?? mg)
-      .join(', ');
-
-    const seqPrefix = seqResolution.recoveredSkipped
-      ? `Pendiente del ciclo (Día ${seqResolution.position}/${seqResolution.length})`
-      : lastCycleName
-        ? `Día ${seqResolution.position}/${seqResolution.length} tras ${lastCycleName}`
-        : `Día ${seqResolution.position}/${seqResolution.length} (inicio de ciclo)`;
-
-    const warningParts: string[] = [];
-    if (ev.severeDiscomfortLabels.length > 0) {
-      warningParts.push(`molestia alta en ${ev.severeDiscomfortLabels.join(', ')}`);
-    }
-    if (ev.fatiguedMuscles.length > 0) {
-      const fatTxt = ev.fatiguedMuscles
-        .map((mg) => `${MUSCLE_LABELS[mg] ?? mg} (${freshnessByMuscle.get(mg)?.freshnessPct ?? 0}%)`)
-        .join(', ');
-      warningParts.push(`fatiga aguda en ${fatTxt}`);
-    } else if (ev.avgFreshness < 55) {
-      warningParts.push(`frescura media baja (${avgFreshRounded}%)`);
-    }
-
-    let warning: string | null = null;
-    let alternativeRoutine: NonNullable<CoachPreWorkoutBriefingDTO['recommendedRoutine']>['alternativeRoutine'] = null;
-
-    if (warningParts.length > 0) {
-      const seqSet = new Set(seqResolution.activeSequence);
-      const hasSevereDiscomfort = ev.severeDiscomfortLabels.length > 0;
-      const hasRealDeloadTrigger = hasSevereDiscomfort || ev.fatiguedMuscles.length > 0;
-      const candidates = routineEvals
-        .filter(
-          (c) =>
-            c.rt.id !== ev.rt.id &&
-            c.primaryMuscles.length > 0 &&
-            c.fatiguedMuscles.length === 0 &&
-            c.severeDiscomfortLabels.length === 0 &&
-            (hasSevereDiscomfort
-              ? c.avgFreshness >= 65
-              : c.avgFreshness >= ev.avgFreshness + 15)
-        )
-        .sort((a, b) => {
-          const aInSeq = seqSet.has(a.rt.id) ? 1 : 0;
-          const bInSeq = seqSet.has(b.rt.id) ? 1 : 0;
-          if (aInSeq !== bInSeq) return bInSeq - aInSeq;
-          return b.avgFreshness - a.avgFreshness;
-        });
-
-      const bestAlt = candidates[0] ?? null;
-      if (bestAlt) {
-        const altFresh = Math.round(bestAlt.avgFreshness);
-        const altMuscles = bestAlt.primaryMuscles
-          .slice(0, 2)
-          .map((mg) => MUSCLE_LABELS[mg] ?? mg)
-          .join(', ');
-        alternativeRoutine = {
-          id: bestAlt.rt.id,
-          name: bestAlt.rt.name,
-          color: bestAlt.rt.color,
-          avgFreshnessPct: altFresh,
-          reason: `Frescura ${altFresh}%${altMuscles ? ` (${altMuscles})` : ''}`,
-        };
-      }
-
-      const actionHint = hasRealDeloadTrigger
-        ? 'con la descarga sugerida'
-        : 'moderando el volumen o intensidad';
-      warning = `Toca ${ev.rt.name} por orden, pero hay ${warningParts.join(' y ')}. Puedes hacerla ${actionHint}${
-        bestAlt ? ` o adelantar ${bestAlt.rt.name} (${Math.round(bestAlt.avgFreshness)}% fresco)` : ''
-      }.`;
-    }
-
-    recommendedRoutine = {
-      id: ev.rt.id,
-      name: ev.rt.name,
-      color: ev.rt.color,
-      daysSinceLast: ev.daysSinceLast,
-      reason: `${seqPrefix} · frescura media ${avgFreshRounded}%${muscleNames ? ` (${muscleNames})` : ''}.`,
-      mode: 'fixed_sequence',
-      sequencePosition: seqResolution.position,
-      sequenceLength: seqResolution.length,
-      recoveredSkipped: seqResolution.recoveredSkipped,
-      warning,
-      alternativeRoutine,
-    };
-  } else {
-    let bestEval: RoutineEval | null = null;
-    for (const ev of routineEvals) {
-      if (!bestEval || ev.score > bestEval.score) {
-        bestEval = ev;
-      }
-    }
-    if (bestEval) {
-      const muscleNames = bestEval.primaryMuscles
-        .slice(0, 3)
-        .map((mg) => MUSCLE_LABELS[mg] ?? mg)
-        .join(', ');
-      const lastTxt =
-        bestEval.daysSinceLast === null
-          ? 'rutina aún sin estrenar'
-          : bestEval.daysSinceLast === 0
-            ? 'entrenada hoy'
-            : `hace ${bestEval.daysSinceLast} día${bestEval.daysSinceLast === 1 ? '' : 's'}`;
-      recommendedRoutine = {
-        id: bestEval.rt.id,
-        name: bestEval.rt.name,
-        color: bestEval.rt.color,
-        daysSinceLast: bestEval.daysSinceLast,
-        reason: `${lastTxt} · frescura media ${Math.round(bestEval.avgFreshness)}%${muscleNames ? ` (${muscleNames})` : ''}.`,
-        mode: 'free_freshness',
-        sequencePosition: null,
-        sequenceLength: null,
-        recoveredSkipped: false,
-        warning: null,
-        alternativeRoutine: null,
-      };
-    }
-  }
-
-  const chosenRoutineMeta =
-    (params.routineId != null ? routines.find((r) => r.id === params.routineId) : null) ??
-    (recommendedRoutine ? routines.find((r) => r.id === recommendedRoutine.id) ?? null : null);
-
-  const selectedRoutine: CoachPreWorkoutBriefingDTO['selectedRoutine'] =
-    sessionKind === 'indoor_climbing'
-      ? null
-      : chosenRoutineMeta
-        ? {
-            id: chosenRoutineMeta.id,
-            name: chosenRoutineMeta.name,
-            color: chosenRoutineMeta.color,
-            daysSinceLast: lastDateByRoutine.has(chosenRoutineMeta.id)
-              ? diffDaysIso(lastDateByRoutine.get(chosenRoutineMeta.id)!, todayIso)
-              : null,
-          }
-        : null;
-
-  const selectedItems = selectedRoutine ? itemsByRoutine.get(selectedRoutine.id) ?? [] : [];
 
   const routineMusclesSet = new Set<MuscleGroup>();
   for (const it of selectedItems) {
@@ -634,6 +446,9 @@ export function buildPreWorkoutBriefing(params: {
     restingHrZ,
     sleepMinutes: latestLogIsFresh ? sleepMinutes : null,
     sleepGoalMinutes: dataset.goals.sleepMinutes,
+    sleepDebt7dMin: latestLogIsFresh
+      ? (biometricsAnalytics.readiness.components.sleepDebt7dMin ?? null)
+      : null,
     respiratoryRateZ: latestLogIsFresh ? respiratoryRateZ : null,
     skinTempDeviationC: latestLogIsFresh ? skinTempDeviationC : null,
     spo2AvgPct: latestLogIsFresh ? spo2AvgPct : null,
@@ -641,6 +456,7 @@ export function buildPreWorkoutBriefing(params: {
     acwr,
     monotony,
     hasIllness,
+    recoveringFromIllness,
     energyScore: todayCheckin?.energyScore ?? null,
     stressScore: todayCheckin?.stressScore ?? null,
     discomfortAlerts,
@@ -667,6 +483,7 @@ export function buildPreWorkoutBriefing(params: {
           trafficLight: traffic.light,
           freshnessByMuscle,
           climbingDiscomforts: affectedInfo.climbingZones,
+          locale: params.locale,
         })
       : null;
 
@@ -730,6 +547,7 @@ export function buildPreWorkoutBriefing(params: {
     climbingContext,
     dailyCheckin: dailyCheckinDto,
     discomfortAlerts,
+    carriedOverFromYesterday,
     activePlaybookRules,
   };
 
@@ -845,6 +663,19 @@ export async function generatePreWorkoutAdvice(params: {
   const cacheScope = isClimbing ? 'climbing' : `routine:${base.selectedRoutine?.id ?? 'none'}`;
   const inputHash = computeContextHash(locale === 'es' ? compactContext : { ...compactContext, locale });
 
+  const adviceText = [
+    res.data.headline,
+    res.data.strategySummary,
+    ...res.data.warnings,
+    ...res.data.adjustments,
+  ].join(' ');
+  const numCheck = numberCheck(adviceText, compactContext);
+  if (numCheck.unmatched.length > 0) {
+    console.warn(
+      `[pre-workout] Unmatched numbers in LLM advice (${base.dateIso}, ${cacheScope}): ${numCheck.unmatched.join(', ')}`
+    );
+  }
+
   const info = params.sqlite
     .prepare(
       `INSERT INTO coach_runs
@@ -862,7 +693,13 @@ export async function generatePreWorkoutAdvice(params: {
       inputHash,
       JSON.stringify(compactContext),
       JSON.stringify(res.data),
-      JSON.stringify({ totalMs: res.ms, promptTokens: res.promptTokens, completionTokens: res.completionTokens, locale }),
+      JSON.stringify({
+        totalMs: res.ms,
+        promptTokens: res.promptTokens,
+        completionTokens: res.completionTokens,
+        locale,
+        numberCheck: numCheck,
+      }),
       now,
       now
     );

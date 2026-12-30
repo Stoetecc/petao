@@ -59,8 +59,10 @@ import {
   computeEffectiveSetVolumeKg,
   computeEstimated1Rm,
   computeRirAdjustedEstimated1Rm,
+  computeTotalSystemEstimated1Rm,
   RIR_ADJUST_CAP,
   getEquipmentLoadMultiplier,
+  isUnilateralExerciseName,
   normalizeExerciseName,
   NotFoundError,
   type FitnessDbContext,
@@ -108,11 +110,13 @@ export type {
 export {
   normalizeExerciseName,
   computeEstimated1Rm,
+  computeTotalSystemEstimated1Rm,
   computeRirAdjustedEstimated1Rm,
   RIR_ADJUST_CAP,
   computeAssistedPerformanceScore,
   classifyWorkoutActivity,
   getEquipmentLoadMultiplier,
+  isUnilateralExerciseName,
   computeEffectiveSetVolumeKg,
   NotFoundError,
 };
@@ -194,7 +198,7 @@ export class FitnessService {
 
   getRoutineAudit(
     weeklyWorkoutGoal = 4,
-    preset: RoutineAuditPreset = 'balanced',
+    preset: RoutineAuditPreset = 'essential',
     ignoredSubgroups: ReadonlyArray<MuscleSubgroup> = []
   ): FitnessRoutineAuditDTO {
     const todayIso = getTodayIsoMadrid(new Date(), this.ctx.timeZone);
@@ -346,8 +350,11 @@ export class FitnessService {
     return buildHealthTelemetry(this.ctx, options);
   }
 
-  getBodyTelemetry(settingsSnapshot: BodyTelemetrySettingsSnapshot): BodyTelemetryDTO {
-    return buildBodyTelemetry(this.ctx, settingsSnapshot);
+  getBodyTelemetry(
+    settingsSnapshot: BodyTelemetrySettingsSnapshot,
+    options?: { todayIso?: string }
+  ): BodyTelemetryDTO {
+    return buildBodyTelemetry(this.ctx, settingsSnapshot, options);
   }
 
   getCardioOverview(window: CardioOverviewWindow = '90d'): CardioRoutesOverviewDTO {

@@ -1,4 +1,4 @@
-import { round1, round2 } from './math.js';
+import { median, round1, round2 } from './math.js';
 import type { BiologicalSex, BodyWeightPlateauDTO } from './types.js';
 
 function parseIsoCalendarDate(iso: string): { year: number; month: number; day: number } | null {
@@ -226,6 +226,7 @@ export function computeWeightEmaSeries(
   dateIso: string;
   rawWeightKg: number;
   emaWeightKg: number;
+  emaExactKg: number;
   hydrationNoiseKg: number;
 }> {
   if (points.length === 0) return [];
@@ -244,13 +245,16 @@ export function computeWeightEmaSeries(
     dateIso: string;
     rawWeightKg: number;
     emaWeightKg: number;
+    emaExactKg: number;
     hydrationNoiseKg: number;
   }> = [];
   let ema = sorted[0]!.weightKg;
   for (let i = 0; i < sorted.length; i += 1) {
     const pt = sorted[i]!;
     if (i > 0) {
-      ema = safeAlpha * pt.weightKg + (1 - safeAlpha) * ema;
+      const deltaDays = Math.max(1, diffIsoDaysUtc(sorted[i - 1]!.dateIso, pt.dateIso) ?? 1);
+      const effAlpha = 1 - Math.pow(1 - safeAlpha, deltaDays);
+      ema = effAlpha * pt.weightKg + (1 - effAlpha) * ema;
     }
     const rawRounded = round1(pt.weightKg);
     const emaRounded = round1(ema);
@@ -259,6 +263,7 @@ export function computeWeightEmaSeries(
       dateIso: pt.dateIso,
       rawWeightKg: rawRounded,
       emaWeightKg: emaRounded,
+      emaExactKg: ema,
       hydrationNoiseKg: noise,
     });
   }
@@ -274,16 +279,104 @@ function diffIsoDaysUtc(fromIso: string, toIso: string): number | null {
   return Math.round((toMs - fromMs) / 86_400_000);
 }
 
+function computeTheilSenSlope(
+  points: ReadonlyArray<{ x: number; y: number }>
+): { slope: number; xMed: number; yMed: number } | null {
+  if (points.length < 2) return null;
+  const slopes: number[] = [];
+  for (let i = 0; i < points.length; i += 1) {
+    for (let j = i + 1; j < points.length; j += 1) {
+      const dx = points[j]!.x - points[i]!.x;
+      if (dx === 0) continue;
+      slopes.push((points[j]!.y - points[i]!.y) / dx);
+    }
+  }
+  const slope = median(slopes);
+  const xMed = median(points.map((p) => p.x));
+  const yMed = median(points.map((p) => p.y));
+  if (slope === null || xMed === null || yMed === null) return null;
+  return { slope, xMed, yMed };
+}
+
+function computeQuantile(sorted: ReadonlyArray<number>, q: number): number {
+  if (sorted.length === 0) return 0;
+  if (sorted.length === 1) return sorted[0]!;
+  const pos = (sorted.length - 1) * q;
+  const base = Math.floor(pos);
+  const rest = pos - base;
+  const lower = sorted[base]!;
+  const upper = sorted[Math.min(sorted.length - 1, base + 1)]!;
+  return lower + rest * (upper - lower);
+}
+
+/**
+ * Calcula la pendiente semanal robusta (kg/semana) mediante regresión Theil-Sen
+ * sobre la serie EMA dentro de una ventana temporal acotada.
+ */
+export function computeRobustWeeklyWeightRateKg(
+  points: ReadonlyArray<{ dateIso: string; emaWeightKg: number | null; emaExactKg?: number | null }>,
+  options?: {
+    anchorDateIso?: string;
+    windowDays?: number;
+    minSpanDays?: number;
+    minPoints?: number;
+  }
+): number | null {
+  const windowDays = options?.windowDays ?? 28;
+  const minSpanDays = options?.minSpanDays ?? 12;
+  const minPoints = options?.minPoints ?? 3;
+
+  const dedupedByDate = new Map<string, { dateIso: string; val: number }>();
+  for (const p of points) {
+    const val = p.emaExactKg ?? p.emaWeightKg;
+    if (val === null || !Number.isFinite(val) || val <= 0) continue;
+    if (parseIsoCalendarDate(p.dateIso) === null) continue;
+    dedupedByDate.set(p.dateIso, { dateIso: p.dateIso, val });
+  }
+  const valid = Array.from(dedupedByDate.values()).sort((a, b) =>
+    a.dateIso.localeCompare(b.dateIso)
+  );
+  if (valid.length < minPoints) return null;
+
+  const latestPt = valid[valid.length - 1]!;
+  const anchorIso = options?.anchorDateIso ?? latestPt.dateIso;
+  const daysFromLatestToAnchor = diffIsoDaysUtc(latestPt.dateIso, anchorIso);
+  if (daysFromLatestToAnchor === null || daysFromLatestToAnchor > windowDays) {
+    return null;
+  }
+
+  const inWin = valid.filter((p) => {
+    const d = diffIsoDaysUtc(p.dateIso, anchorIso);
+    return d !== null && d >= 0 && d <= windowDays;
+  });
+  if (inWin.length < minPoints) return null;
+
+  const firstPt = inWin[0]!;
+  const lastPt = inWin[inWin.length - 1]!;
+  const spanDays = diffIsoDaysUtc(firstPt.dateIso, lastPt.dateIso);
+  if (spanDays === null || spanDays < minSpanDays) return null;
+
+  const xy = inWin.map((p) => ({
+    x: diffIsoDaysUtc(firstPt.dateIso, p.dateIso) ?? 0,
+    y: p.val,
+  }));
+  const ts = computeTheilSenSlope(xy);
+  if (!ts) return null;
+  return round2(ts.slope * 7);
+}
+
 /**
  * Detecta una meseta calmada de peso sobre la tendencia EMA (>= 14 días, >= 6 pesajes,
- * sin huecos > 7 días, amplitud EMA <= 0,5 % BW y ritmo semanal favorable < 0,1 % BW/sem)
- * únicamente cuando existe un objetivo activo de pérdida o ganancia (>= 1,0 kg de distancia).
+ * sin huecos > 7 días, pendiente Theil-Sen favorable < 0,1 % BW/sem, sin deriva contraria
+ * > 0,25 % BW/sem y residuos acotados en MAD y P90-P10) únicamente cuando existe un
+ * objetivo activo de pérdida o ganancia (>= 1,0 kg de distancia).
  */
 export function detectWeightPlateau(params: {
   series: ReadonlyArray<{
     dateIso: string;
     rawWeightKg: number | null;
     emaWeightKg: number | null;
+    emaExactKg?: number | null;
   }>;
   todayIso: string;
   goalWeightKg: number | null;
@@ -294,29 +387,37 @@ export function detectWeightPlateau(params: {
   }
 
   const weighIns = series
+    .map((p) => {
+      const exact = p.emaExactKg ?? p.emaWeightKg;
+      return { dateIso: p.dateIso, rawWeightKg: p.rawWeightKg, exact };
+    })
     .filter(
-      (p): p is { dateIso: string; rawWeightKg: number; emaWeightKg: number } =>
+      (p): p is { dateIso: string; rawWeightKg: number; exact: number } =>
         p.rawWeightKg !== null &&
         Number.isFinite(p.rawWeightKg) &&
         p.rawWeightKg > 0 &&
-        p.emaWeightKg !== null &&
-        Number.isFinite(p.emaWeightKg) &&
-        p.emaWeightKg > 0
+        p.exact !== null &&
+        Number.isFinite(p.exact) &&
+        p.exact > 0
     )
     .sort((a, b) => a.dateIso.localeCompare(b.dateIso));
 
   if (weighIns.length < 6) return null;
 
   const latest = weighIns[weighIns.length - 1]!;
+  const latestVal = latest.exact;
   const daysSinceLatest = diffIsoDaysUtc(latest.dateIso, todayIso);
   if (daysSinceLatest === null || daysSinceLatest > 7) return null;
 
-  const remainingToGoalKg = round1(goalWeightKg - latest.emaWeightKg);
+  const remainingToGoalKg = round1(goalWeightKg - latestVal);
   if (Math.abs(remainingToGoalKg) < 1.0) return null;
 
   const goalDirection: 'loss' | 'gain' = remainingToGoalKg < 0 ? 'loss' : 'gain';
-  const maxBandKg = 0.005 * latest.emaWeightKg;
-  const maxWeeklyRateKg = 0.001 * latest.emaWeightKg;
+  const maxBandKg = 0.005 * latestVal;
+  const maxWeeklyRateKg = 0.001 * latestVal;
+  const maxOppositeDriftKg = 0.0025 * latestVal;
+  const maxMadKg = 0.0025 * latestVal;
+  const maxBandP90P10Kg = 0.006 * latestVal;
 
   // Consider only last 90 days ending on latest weigh-in
   const candidates = weighIns.filter((p) => {
@@ -324,6 +425,18 @@ export function detectWeightPlateau(params: {
     return d !== null && d >= 0 && d <= 90;
   });
   if (candidates.length < 6) return null;
+
+  // Guardia macro de 28 días contra retención hídrica transitoria (14d planos dentro de un déficit activo)
+  const macroWeeklyRateKg = computeRobustWeeklyWeightRateKg(
+    candidates.map((c) => ({ dateIso: c.dateIso, emaWeightKg: c.exact, emaExactKg: c.exact })),
+    { anchorDateIso: latest.dateIso, windowDays: 28, minSpanDays: 20, minPoints: 5 }
+  );
+  const macroProgressTowardGoal =
+    macroWeeklyRateKg !== null
+      ? goalDirection === 'loss'
+        ? -macroWeeklyRateKg
+        : macroWeeklyRateKg
+      : null;
 
   let bestStretch: BodyWeightPlateauDTO | null = null;
   const endIdx = candidates.length - 1;
@@ -344,20 +457,48 @@ export function detectWeightPlateau(params: {
     const first = slice[0]!;
     const durationDays = diffIsoDaysUtc(first.dateIso, latest.dateIso);
     if (durationDays === null || durationDays < 14) continue;
+    if (
+      macroProgressTowardGoal !== null &&
+      macroProgressTowardGoal >= 0.0018 * latestVal &&
+      durationDays < 24
+    ) {
+      continue;
+    }
 
     let minEma = Infinity;
     let maxEma = -Infinity;
     for (const pt of slice) {
-      if (pt.emaWeightKg < minEma) minEma = pt.emaWeightKg;
-      if (pt.emaWeightKg > maxEma) maxEma = pt.emaWeightKg;
+      if (pt.exact < minEma) minEma = pt.exact;
+      if (pt.exact > maxEma) maxEma = pt.exact;
     }
     const bandSpanKg = maxEma - minEma;
     if (bandSpanKg > maxBandKg) continue;
 
-    const weeks = durationDays / 7;
-    const weeklyRateKg = (latest.emaWeightKg - first.emaWeightKg) / weeks;
+    const xy = slice.map((pt) => ({
+      x: diffIsoDaysUtc(first.dateIso, pt.dateIso) ?? 0,
+      y: pt.exact,
+    }));
+    const ts = computeTheilSenSlope(xy);
+    if (!ts) continue;
+
+    const weeklyRateKg = ts.slope * 7;
     const progressTowardGoal = goalDirection === 'loss' ? -weeklyRateKg : weeklyRateKg;
     if (progressTowardGoal >= maxWeeklyRateKg) continue;
+    if (-progressTowardGoal > maxOppositeDriftKg) continue;
+
+    const endpointWeeklyRateKg = (latest.exact - first.exact) / (durationDays / 7);
+    const endpointProgress =
+      goalDirection === 'loss' ? -endpointWeeklyRateKg : endpointWeeklyRateKg;
+    if (endpointProgress >= maxWeeklyRateKg) continue;
+
+    const residuals = xy.map((pt) => pt.y - (ts.yMed + ts.slope * (pt.x - ts.xMed)));
+    const medRes = median(residuals) ?? 0;
+    const mad = median(residuals.map((r) => Math.abs(r - medRes))) ?? 0;
+    if (1.4826 * mad > maxMadKg) continue;
+
+    const sortedRes = [...residuals].sort((a, b) => a - b);
+    const bandP90P10 = computeQuantile(sortedRes, 0.9) - computeQuantile(sortedRes, 0.1);
+    if (bandP90P10 > maxBandP90P10Kg) continue;
 
     bestStretch = {
       anchorStartIso: first.dateIso,
@@ -365,9 +506,9 @@ export function detectWeightPlateau(params: {
       durationDays,
       weighInsCount: slice.length,
       bandSpanKg: round2(bandSpanKg),
-      bandSpanPctBw: round2((bandSpanKg / latest.emaWeightKg) * 100),
+      bandSpanPctBw: round2((bandSpanKg / latestVal) * 100),
       weeklyRateKg: round2(weeklyRateKg),
-      weeklyRatePctBw: round2((weeklyRateKg / latest.emaWeightKg) * 100),
+      weeklyRatePctBw: round2((weeklyRateKg / latestVal) * 100),
       goalDirection,
       remainingToGoalKg,
     };

@@ -117,8 +117,9 @@ El repositorio está documentado para que cualquier desarrollador y su **agente 
 
 ```bash
 npm run typecheck   # Comprobación estricta de tipos TypeScript (cliente + servidor + shared)
-npm test            # Suite Vitest (dominio, API, UI e integridad 1:1 de traducciones ES/EN)
+npm test            # Suite Vitest (dominio, API, UI, soak, contratos e integridad 1:1 ES/EN)
 npm run build       # Build de producción (Vite + servidor)
+npm run test:e2e    # Suite E2E Playwright (PWA offline, Service Worker y CSP sobre dist/)
 ```
 
 ---

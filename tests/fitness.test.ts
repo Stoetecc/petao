@@ -1586,8 +1586,9 @@ describe('M4 Fase 1 - Fitness (Ejercicios, Rutinas, Entrenos con Historial Previ
       ctx.fitness.upsertBodyMetric({ dateIso: todayIso, weightKg: 76 });
       const dash = ctx.fitness.getDashboardData();
       expect(dash.fitnessSummary.weightDelta30dKg).toBeNull();
+      // Continuous-time EMA across 120d gap converges directly to the current weigh-in (76 kg)
       const ema = ctx.fitness.getBodyEmaSummary(todayIso);
-      expect(ema.emaWeightKg).toBeCloseTo(80.8, 1);
+      expect(ema.emaWeightKg).toBeCloseTo(76, 1);
       expect(ema.emaWeightDelta30dKg).toBeNull();
     } finally {
       ctx.dbCtx.close();

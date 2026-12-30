@@ -6,6 +6,7 @@ import type {
 import { formatPace } from '../../lib/fitness-constants.js';
 import { formatDateIso } from '../../lib/format.js';
 import { useI18n } from '../../i18n/index.js';
+import { getCardioBestEffortLabel, getCardioSubtypeLabel } from '../../i18n/domain-labels.js';
 
 function formatEffortDuration(totalSec: number): string {
   const s = Math.max(0, Math.round(totalSec));
@@ -25,7 +26,7 @@ export function CardioBestEffortsSection({
   aerobicEfficiencyTrend: CardioAerobicEfficiencyTrendDTO | null;
   onSelectWorkout: (workoutId: number) => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
 
   if (bestEfforts.length === 0 && !aerobicEfficiencyTrend) {
     return null;
@@ -44,7 +45,7 @@ export function CardioBestEffortsSection({
               {t('routes.efficiencyTrendTitle')}
             </h2>
             <span className="text-[10px] px-2 py-0.5 rounded-full bg-teal-500/10 text-teal-300 border border-teal-500/25">
-              {aerobicEfficiencyTrend.subtypeLabel}
+              {getCardioSubtypeLabel(aerobicEfficiencyTrend.subtype, locale)}
             </span>
           </div>
 
@@ -52,7 +53,7 @@ export function CardioBestEffortsSection({
             <span className="text-2xl font-bold text-zinc-100">
               {aerobicEfficiencyTrend.recentMetersPerBeat.toFixed(2)}
             </span>
-            <span className="text-xs text-zinc-400">m/lat</span>
+            <span className="text-xs text-zinc-400">{t('telemetry.metersPerBeatUnit')}</span>
             {aerobicEfficiencyTrend.deltaPct != null && (
               <span
                 className={`inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-full border ${
@@ -115,7 +116,9 @@ export function CardioBestEffortsSection({
                 }`}
               >
                 <div className="flex items-center justify-between gap-1">
-                  <span className="text-[11px] font-semibold text-teal-300">{ef.label}</span>
+                  <span className="text-[11px] font-semibold text-teal-300">
+                    {getCardioBestEffortLabel(ef.distanceId, locale)}
+                  </span>
                   {ef.inCurrentWindow && (
                     <span className="w-1.5 h-1.5 rounded-full bg-teal-400 shrink-0" />
                   )}

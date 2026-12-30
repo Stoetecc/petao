@@ -1,5 +1,9 @@
 import { clamp, round1 } from '../../../shared/math.js';
-import type { CoachReadinessDTO, CoachReadinessTrafficLight } from '../../../shared/types.js';
+import type {
+  CoachPreWorkoutDiscomfortAlertDTO,
+  CoachReadinessDTO,
+  CoachReadinessTrafficLight,
+} from '../../../shared/types.js';
 import { medianOf } from './stats-rigor.js';
 
 export interface RobustBaselineStats {
@@ -51,7 +55,7 @@ export interface UnifiedReadinessBreakdown {
  * Calcula el desglose unificado de Readiness usado por Analítica, Banner y Briefing Pre-Entreno.
  * - Combina HRV y RHR en un único eje autonómico (máximo ±25 pts en conjunto).
  * - Aplica vetos/penalizaciones simétricas por temperatura cutánea (+0.5 / -0.8 °C),
- *   frecuencia respiratoria elevada (z >= 1.8) y SpO2 baja (< 94%).
+ *   frecuencia respiratoria elevada (z >= 2.0) y SpO2 baja (< 94% con z <= -2 o sin z).
  */
 export function computeUnifiedReadinessBreakdown(params: {
   hrvZ: number | null;
@@ -60,8 +64,9 @@ export function computeUnifiedReadinessBreakdown(params: {
   respiratoryZ?: number | null;
   skinTempDeltaC?: number | null;
   spo2AvgPct?: number | null;
+  spo2Z?: number | null;
 }): UnifiedReadinessBreakdown {
-  const { hrvZ, rhrZ, sleepDebt7dMin, respiratoryZ, skinTempDeltaC, spo2AvgPct } = params;
+  const { hrvZ, rhrZ, sleepDebt7dMin, respiratoryZ, skinTempDeltaC, spo2AvgPct, spo2Z } = params;
 
   const hrvClamped = hrvZ !== null && Number.isFinite(hrvZ) ? clamp(hrvZ, -2.5, 2.5) : null;
   const rhrInverted = rhrZ !== null && Number.isFinite(rhrZ) ? clamp(-rhrZ, -2.5, 2.5) : null;
@@ -89,11 +94,11 @@ export function computeUnifiedReadinessBreakdown(params: {
       : 0;
 
   let strainPenalty = 0;
-  if (respiratoryZ != null && respiratoryZ >= 1.8) strainPenalty += 9;
+  if (respiratoryZ != null && respiratoryZ >= 2.0) strainPenalty += 9;
   if (skinTempDeltaC != null && (skinTempDeltaC >= 0.5 || skinTempDeltaC <= -0.8)) {
     strainPenalty += 9;
   }
-  if (spo2AvgPct != null && spo2AvgPct < 94) {
+  if (spo2AvgPct != null && spo2AvgPct < 94 && (spo2Z == null || spo2Z <= -2)) {
     strainPenalty += 12;
   }
   const biosensorVeto = strainPenalty >= 9;
@@ -117,15 +122,16 @@ export function computeUnifiedReadiness(params: {
   respiratoryZ?: number | null;
   skinTempDeltaC?: number | null;
   spo2AvgPct?: number | null;
+  spo2Z?: number | null;
 }): CoachReadinessDTO {
-  const { hrvZ, rhrZ, sleepDebt7dMin, respiratoryZ, skinTempDeltaC, spo2AvgPct } = params;
+  const { hrvZ, rhrZ, sleepDebt7dMin, respiratoryZ, skinTempDeltaC, spo2AvgPct, spo2Z } = params;
   const hasSignal =
     hrvZ !== null ||
     rhrZ !== null ||
     sleepDebt7dMin !== null ||
-    (respiratoryZ != null && respiratoryZ >= 1.8) ||
+    (respiratoryZ != null && respiratoryZ >= 2.0) ||
     (skinTempDeltaC != null && (skinTempDeltaC >= 0.5 || skinTempDeltaC <= -0.8)) ||
-    (spo2AvgPct != null && spo2AvgPct < 94);
+    (spo2AvgPct != null && spo2AvgPct < 94 && (spo2Z == null || spo2Z <= -2));
 
   if (!hasSignal) {
     return {
@@ -155,6 +161,232 @@ export function computeUnifiedReadiness(params: {
   };
 }
 
+export interface UnifiedTrafficLightInput {
+  hrvMs: number | null;
+  hrvZ: number | null;
+  restingHrBpm: number | null;
+  restingHrZ: number | null;
+  sleepMinutes: number | null;
+  sleepGoalMinutes?: number;
+  sleepDebt7dMin?: number | null;
+  respiratoryRateZ?: number | null;
+  skinTempDeviationC?: number | null;
+  spo2AvgPct?: number | null;
+  spo2Z?: number | null;
+  acwr: number | null;
+  monotony: number | null;
+  hasIllness?: boolean;
+  recoveringFromIllness?: boolean;
+  energyScore?: number | null;
+  stressScore?: number | null;
+  discomfortAlerts?: CoachPreWorkoutDiscomfortAlertDTO[];
+}
+
+/**
+ * Contrato autoritativo del semáforo fisiológico unificado.
+ */
+export function evaluateUnifiedTrafficLight(
+  params: UnifiedTrafficLightInput
+): { light: CoachReadinessTrafficLight; reason: string; systemicRed: boolean } {
+  const redReasons: string[] = [];
+  const systemicRedReasons: string[] = [];
+  const amberReasons: string[] = [];
+
+  const sleepGoalMin = params.sleepGoalMinutes ?? 450;
+  const redSleepCutoff = Math.max(120, sleepGoalMin - 90);
+  const amberSleepCutoff = Math.max(150, sleepGoalMin - 60);
+
+  const readiness = computeUnifiedReadiness({
+    hrvZ: params.hrvZ,
+    rhrZ: params.restingHrZ,
+    sleepDebt7dMin: params.sleepDebt7dMin ?? null,
+    respiratoryZ: params.respiratoryRateZ ?? null,
+    skinTempDeltaC: params.skinTempDeviationC ?? null,
+    spo2AvgPct: params.spo2AvgPct ?? null,
+    spo2Z: params.spo2Z ?? null,
+  });
+
+  // 1. Enfermedad reportada
+  if (params.hasIllness) {
+    const msg = 'Etiqueta "Enfermo" registrada';
+    redReasons.push(msg);
+    systemicRedReasons.push(msg);
+  } else if (params.recoveringFromIllness) {
+    amberReasons.push('Recuperándote de etiqueta "Enfermo" registrada ayer');
+  }
+
+  // 2. Biosensores nocturnos
+  const rrAlert = params.respiratoryRateZ != null && params.respiratoryRateZ >= 2.0;
+  if (rrAlert) {
+    const msg = `Frec. respiratoria elevada (z=+${params.respiratoryRateZ!.toFixed(1)})`;
+    redReasons.push(msg);
+    systemicRedReasons.push(msg);
+  } else if (params.respiratoryRateZ != null && params.respiratoryRateZ >= 1.2) {
+    amberReasons.push(`Frec. respiratoria algo alta (z=+${params.respiratoryRateZ.toFixed(1)})`);
+  }
+
+  const tempAlert =
+    params.skinTempDeviationC != null &&
+    (params.skinTempDeviationC >= 0.5 || params.skinTempDeviationC <= -0.8);
+  if (tempAlert) {
+    const sign = params.skinTempDeviationC! > 0 ? '+' : '';
+    const msg = `Temp. cutánea alterada (${sign}${params.skinTempDeviationC!.toFixed(2)} °C)`;
+    redReasons.push(msg);
+    systemicRedReasons.push(msg);
+  } else if (
+    params.skinTempDeviationC != null &&
+    (params.skinTempDeviationC >= 0.3 || params.skinTempDeviationC <= -0.5)
+  ) {
+    const sign = params.skinTempDeviationC > 0 ? '+' : '';
+    amberReasons.push(`Ligera desviación térmica (${sign}${params.skinTempDeviationC.toFixed(2)} °C)`);
+  }
+
+  const spo2Alert =
+    params.spo2AvgPct != null &&
+    params.spo2AvgPct < 94 &&
+    (params.spo2Z == null || params.spo2Z <= -2);
+  if (spo2Alert) {
+    const msg = `SpO₂ nocturna baja (${params.spo2AvgPct!.toFixed(1)}%)`;
+    redReasons.push(msg);
+    systemicRedReasons.push(msg);
+  } else if (!spo2Alert && params.spo2AvgPct != null && params.spo2AvgPct < 95) {
+    amberReasons.push(`SpO₂ ligeramente baja (${params.spo2AvgPct.toFixed(1)}%)`);
+  }
+
+  // 3. ACWR
+  if (params.acwr != null && params.acwr >= 1.5) {
+    const msg = `ACWR elevado (${params.acwr.toFixed(2)})`;
+    redReasons.push(msg);
+    systemicRedReasons.push(msg);
+  } else if (params.acwr != null && params.acwr >= 1.3) {
+    amberReasons.push(`ACWR exigente (${params.acwr.toFixed(2)})`);
+  }
+
+  // 4. Fatiga autonómica severa o combinada simétrica
+  const hasSecondaryFatigueForHrv =
+    (params.restingHrZ != null && params.restingHrZ >= 0.8) ||
+    (params.sleepMinutes != null && params.sleepMinutes < redSleepCutoff) ||
+    (params.sleepDebt7dMin != null && params.sleepDebt7dMin >= 300) ||
+    (params.acwr != null && params.acwr >= 1.3);
+  const hasSecondaryFatigueForRhr =
+    (params.hrvZ != null && params.hrvZ <= -0.8) ||
+    (params.sleepMinutes != null && params.sleepMinutes < redSleepCutoff) ||
+    (params.sleepDebt7dMin != null && params.sleepDebt7dMin >= 300) ||
+    (params.acwr != null && params.acwr >= 1.3);
+
+  const severeHrv = params.hrvZ != null && params.hrvZ <= -2.0;
+  const severeRhr = params.restingHrZ != null && params.restingHrZ >= 2.0;
+  const combinedHrvRed =
+    params.hrvZ != null && params.hrvZ <= -1.5 && hasSecondaryFatigueForHrv;
+  const combinedRhrRed =
+    params.restingHrZ != null && params.restingHrZ >= 1.5 && hasSecondaryFatigueForRhr;
+  const hasBiometricsOrDebt =
+    params.hrvZ != null ||
+    params.restingHrZ != null ||
+    (params.sleepDebt7dMin != null && params.sleepDebt7dMin > 0);
+  const readinessLowRed = readiness.label === 'baja' && hasBiometricsOrDebt;
+
+  if (severeHrv) {
+    const msg = `HRV muy deprimida (z=${params.hrvZ!.toFixed(1)})`;
+    redReasons.push(msg);
+    systemicRedReasons.push(msg);
+  } else if (combinedHrvRed) {
+    const msg = `HRV deprimida (z=${params.hrvZ!.toFixed(1)}) junto a otro factor de fatiga`;
+    redReasons.push(msg);
+    systemicRedReasons.push(msg);
+  }
+
+  if (severeRhr) {
+    const msg = `FC reposo muy elevada (z=+${params.restingHrZ!.toFixed(1)})`;
+    redReasons.push(msg);
+    systemicRedReasons.push(msg);
+  } else if (combinedRhrRed) {
+    const msg = `FC reposo elevada (z=+${params.restingHrZ!.toFixed(1)}) junto a otro factor de fatiga`;
+    redReasons.push(msg);
+    systemicRedReasons.push(msg);
+  }
+
+  if (readinessLowRed && systemicRedReasons.length === 0) {
+    const msg = `Readiness bajo (${readiness.score ?? '—'}/100)`;
+    redReasons.push(msg);
+    systemicRedReasons.push(msg);
+  }
+
+  // 5. Molestias locales
+  for (const alert of params.discomfortAlerts ?? []) {
+    if (alert.severity === 3 && alert.affectsSelectedRoutine) {
+      redReasons.push(`Molestia intensa en ${alert.label} (afecta a la rutina)`);
+    } else if (alert.severity === 3) {
+      amberReasons.push(`Molestia intensa en ${alert.label} (otros músculos)`);
+    } else if (alert.severity === 2 && alert.affectsSelectedRoutine) {
+      amberReasons.push(`Molestia moderada en ${alert.label} (afecta a la rutina)`);
+    }
+  }
+
+  // 6. Ámbar adicionales (incluyendo HRV entre -1.5 y -1.99 aislada)
+  if (
+    params.energyScore != null &&
+    params.stressScore != null &&
+    params.energyScore <= 2 &&
+    params.stressScore >= 4
+  ) {
+    amberReasons.push(`Energía baja (${params.energyScore}/5) y estrés alto (${params.stressScore}/5)`);
+  }
+
+  if (!severeHrv && !combinedHrvRed && params.hrvZ != null && params.hrvZ <= -0.8) {
+    amberReasons.push(`HRV algo baja (z=${params.hrvZ.toFixed(1)})`);
+  }
+
+  if (!severeRhr && !combinedRhrRed && params.restingHrZ != null && params.restingHrZ >= 1.2) {
+    amberReasons.push(`FC reposo por encima de tu media (z=+${params.restingHrZ.toFixed(1)})`);
+  }
+
+  if (params.sleepMinutes != null && params.sleepMinutes < amberSleepCutoff) {
+    amberReasons.push(`sueño justo (${(params.sleepMinutes / 60).toFixed(1)} h)`);
+  }
+
+  if (params.sleepDebt7dMin != null && params.sleepDebt7dMin >= 240) {
+    amberReasons.push(`deuda de sueño 7d (${params.sleepDebt7dMin} min)`);
+  }
+
+  if (params.monotony != null && params.monotony >= 2.2) {
+    amberReasons.push(`monotonía alta (${params.monotony.toFixed(2)})`);
+  }
+
+  if (
+    redReasons.length === 0 &&
+    amberReasons.length === 0 &&
+    readiness.score != null &&
+    readiness.score < 60
+  ) {
+    amberReasons.push(`Readiness moderado (${readiness.score}/100)`);
+  }
+
+  if (redReasons.length > 0) {
+    return {
+      light: 'red',
+      reason: `Alerta roja: ${redReasons.join(' · ')}. Prioriza descarga, técnica o movilidad.`,
+      systemicRed: systemicRedReasons.length > 0,
+    };
+  }
+  if (amberReasons.length > 0) {
+    return {
+      light: 'amber',
+      reason: `Precaución: ${amberReasons.join(' · ')}. Mantén cargas controladas (RIR 2+).`,
+      systemicRed: false,
+    };
+  }
+  const hasBiometrics =
+    params.hrvMs != null || params.restingHrBpm != null || params.sleepMinutes != null;
+  return {
+    light: 'green',
+    reason: hasBiometrics
+      ? 'Recuperación óptima: HRV, FC de reposo y carga aguda en rango verde para buscar progresión.'
+      : 'Carga aguda y recuperación subjetiva en rango verde para buscar progresión.',
+    systemicRed: false,
+  };
+}
+
 /**
  * Semáforo único derivado del Readiness unificado + ACWR desacoplado + alertas clínicas.
  */
@@ -167,10 +399,18 @@ export function resolveUnifiedTrafficLight(params: {
   if (params.illnessReported) return 'red';
   if (params.biosensorAnomaly) return 'red';
   if (params.readiness.label === 'baja') return 'red';
-  if (params.acwrRatio != null && params.acwrRatio >= 1.5) return 'red';
-  if (params.readiness.label === 'normal' && params.acwrRatio != null && params.acwrRatio >= 1.3) {
-    return 'amber';
-  }
-  if (params.readiness.score != null && params.readiness.score < 60) return 'amber';
-  return 'green';
+  const evalResult = evaluateUnifiedTrafficLight({
+    hrvMs: params.readiness.components.hrvZ != null ? 1 : null,
+    hrvZ: params.readiness.components.hrvZ,
+    restingHrBpm: params.readiness.components.rhrZ != null ? 1 : null,
+    restingHrZ: params.readiness.components.rhrZ,
+    sleepMinutes: null,
+    sleepDebt7dMin: params.readiness.components.sleepDebt7dMin,
+    respiratoryRateZ: params.readiness.components.respiratoryZ ?? null,
+    skinTempDeviationC: params.readiness.components.skinTempDeltaC ?? null,
+    acwr: params.acwrRatio ?? null,
+    monotony: null,
+    hasIllness: params.illnessReported,
+  });
+  return evalResult.light;
 }

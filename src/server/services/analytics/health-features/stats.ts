@@ -133,6 +133,7 @@ export function stdDev(vals: number[]): number | null {
 }
 
 export const ROBUST_Z_MIN_SCALE = {
+  hrvMs: 2.0,
   rhrBpm: 2.0,
   respiratoryRateBrpm: 0.5,
 } as const;
@@ -143,11 +144,12 @@ export const ROBUST_Z_MIN_SCALE = {
 export function computeRobustZScore(
   value: number | null,
   baseline: number[],
-  minScale = 0
+  minScale = 0,
+  minSamples = 5
 ): number | null {
   if (value === null || !Number.isFinite(value)) return null;
   const cleanBaseline = baseline.filter((v) => Number.isFinite(v));
-  if (cleanBaseline.length < 3) return null;
+  if (cleanBaseline.length < minSamples) return null;
   const med = median(cleanBaseline);
   if (med === null || !Number.isFinite(med)) return null;
   const absDevs = cleanBaseline.map((v) => Math.abs(v - med));
@@ -315,6 +317,7 @@ export function buildComparisonMetric(params: {
   roundFn?: (n: number) => number;
   goalTarget?: number | null;
   lowerIsBetter?: boolean;
+  suppressWorstFlag?: boolean;
 }): ComparisonMetric {
   const roundFn = params.roundFn ?? round1;
   const curRange = getPeriodRange(params.period, params.rangeStart);
@@ -365,20 +368,20 @@ export function buildComparisonMetric(params: {
       const min30 = Math.min(...window30Vals);
       if (params.lowerIsBetter) {
         if (current <= min30) flags.push('record_30d');
-        else if (current >= max30) flags.push('worst_30d');
+        else if (current >= max30 && !params.suppressWorstFlag) flags.push('worst_30d');
       } else {
         if (current >= max30) flags.push('record_30d');
-        else if (current <= min30) flags.push('worst_30d');
+        else if (current <= min30 && !params.suppressWorstFlag) flags.push('worst_30d');
       }
     } else if (params.period !== 'day' && prevPeriodMeans.length >= 2) {
       const maxPrev = Math.max(...prevPeriodMeans);
       const minPrev = Math.min(...prevPeriodMeans);
       if (params.lowerIsBetter) {
         if (currentRaw! < minPrev) flags.push('record_30d');
-        else if (currentRaw! > maxPrev) flags.push('worst_30d');
+        else if (currentRaw! > maxPrev && !params.suppressWorstFlag) flags.push('worst_30d');
       } else {
         if (currentRaw! > maxPrev) flags.push('record_30d');
-        else if (currentRaw! < minPrev) flags.push('worst_30d');
+        else if (currentRaw! < minPrev && !params.suppressWorstFlag) flags.push('worst_30d');
       }
     }
 

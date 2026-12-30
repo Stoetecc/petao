@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -22,20 +22,25 @@ import { CLIMBING_LEVEL_BY_ID } from '../../../../shared/climbing.js';
 import type { ExerciseEquipment, FitnessWorkoutDTO } from '../../../../shared/types.js';
 import { formatSetPerformance } from '../../../lib/active-workout.js';
 import {
-  EQUIPMENT_LABELS,
   formatPace,
   formatVolume,
-  SET_TYPE_META,
+  getEquipmentLabel,
+  getSetTypeMeta,
 } from '../../../lib/fitness-constants.js';
 import { formatDateIso, formatNumber } from '../../../lib/format.js';
 import { useI18n } from '../../../i18n/index.js';
+import { formatLocalizedClimbingRouteLabel } from '../../../i18n/domain-labels.js';
+import { lazyWithRetry } from '../../../lib/lazy-retry.js';
 import { TermTooltip } from '../../TermTooltip.js';
-import {
-  WorkoutHrZonesBar,
-  WorkoutRouteAndTelemetryPanel,
-} from '../WorkoutRouteAndTelemetryPanel.js';
+import { WorkoutHrZonesBar } from '../WorkoutHrZonesBar.js';
 import { WorkoutSoundtrackPanel } from '../WorkoutSoundtrackPanel.js';
 import { WorkoutPerceivedDifficultyBadge } from './WorkoutPerceivedDifficultyChips.js';
+
+const WorkoutRouteAndTelemetryPanel = lazyWithRetry(() =>
+  import('../WorkoutRouteAndTelemetryPanel.js').then((m) => ({
+    default: m.WorkoutRouteAndTelemetryPanel,
+  }))
+);
 
 export interface WorkoutHistorySectionProps {
   recentWorkouts: ReadonlyArray<FitnessWorkoutDTO>;
@@ -66,7 +71,7 @@ export function WorkoutHistorySection({
   onRepeatStrength,
   onDeleteWorkout,
 }: WorkoutHistorySectionProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [expandedWorkoutId, setExpandedWorkoutId] = useState<number | null>(
     initialExpandedWorkoutId
   );
@@ -194,14 +199,12 @@ export function WorkoutHistorySection({
                           {w.durationMinutes} min · {w.completedRoutes}/{w.totalRoutes}{' '}
                           {w.totalRoutes === 1 ? t('workout.routeOne') : t('workout.routesLabel')}
                           {w.bestClimbingGrade ? t('history.maxGradeSuffix', { grade: w.bestClimbingGrade }) : ''}
-                          {w.caloriesKcal != null ? ` · ${w.caloriesKcal} kcal` : ''}
                           {w.avgHrBpm != null ? ` · ${w.avgHrBpm} bpm` : ''}
                         </>
                       ) : w.totalSets > 0 ? (
                         <>
                           {w.durationMinutes} min · {w.totalSets} {t('workout.setsLabel')} ·{' '}
                           {formatVolume(w.totalVolumeKg)}
-                          {w.caloriesKcal != null ? ` · ${w.caloriesKcal} kcal` : ''}
                           {w.avgHrBpm != null ? ` · ${w.avgHrBpm} bpm` : ''}
                           {w.exerciseNames.length > 0
                             ? ` · ${w.exerciseNames.slice(0, 4).join(', ')}`
@@ -601,7 +604,9 @@ export function WorkoutHistorySection({
                                 style={{ backgroundColor: CLIMBING_LEVEL_BY_ID[c].hex }}
                               />
                             ))}
-                            <span className="font-medium">{r.displayLabel}</span>
+                            <span className="font-medium">
+                              {formatLocalizedClimbingRouteLabel(r, locale)}
+                            </span>
                             <span className="text-[10px] text-zinc-400">
                               {r.isCompleted
                                 ? r.attempts <= 1
@@ -628,7 +633,7 @@ export function WorkoutHistorySection({
                               <span>{group.exerciseName}</span>
                               {group.equipment && (
                                 <span className="text-[10px] font-normal px-1.5 py-0.2 rounded bg-zinc-800 text-zinc-400">
-                                  {EQUIPMENT_LABELS[group.equipment]}
+                                  {getEquipmentLabel(group.equipment, locale)}
                                 </span>
                               )}
                             </p>
@@ -644,7 +649,7 @@ export function WorkoutHistorySection({
                                 >
                                   {s.setType !== 'normal' && (
                                     <span className="text-[10px] text-zinc-500">
-                                      [{SET_TYPE_META[s.setType].short}]
+                                      [{getSetTypeMeta(s.setType, locale).short}]
                                     </span>
                                   )}
                                   <span>
@@ -654,6 +659,7 @@ export function WorkoutHistorySection({
                                       weightKg: s.weightKg,
                                       loadLabel: s.loadLabel,
                                       reps: s.reps,
+                                      locale,
                                     })}
                                   </span>
                                   {s.rir != null && (
@@ -677,7 +683,9 @@ export function WorkoutHistorySection({
                         ))}
                       </div>
                     )}
-                    <WorkoutRouteAndTelemetryPanel workout={w} />
+                    <Suspense fallback={null}>
+                      <WorkoutRouteAndTelemetryPanel workout={w} />
+                    </Suspense>
                     <WorkoutSoundtrackPanel workoutId={w.id} />
                   </div>
                 )}

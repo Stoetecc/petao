@@ -67,9 +67,11 @@ describe('Body Metrics pure anthropometric formulas', () => {
       { dateIso: '2026-11-15', weightKg: 78.0 },
     ]);
     expect(ema).toHaveLength(3);
+    // Continuous-time EMA (alpha=0.2, dt=7d -> alpha_eff = 1 - 0.8^7 = 0.7902848):
+    // 80 -> 79.2097 -> 78.2537
     expect(ema[0]!.emaWeightKg).toBe(80);
-    expect(ema[1]!.emaWeightKg).toBe(79.8);
-    expect(ema[2]!.emaWeightKg).toBe(79.4);
+    expect(ema[1]!.emaWeightKg).toBe(79.2);
+    expect(ema[2]!.emaWeightKg).toBe(78.3);
     expect(ema[2]!.hydrationNoiseKg).toBeLessThan(0);
 
     // Normalized perimeter references (relaxed athletic proportions by sex & height)
@@ -126,13 +128,13 @@ describe('Body Telemetry Lab (/api/fitness/body-telemetry)', () => {
       });
       expect(settingsRes.status).toBe(200);
 
-      // Seed 28 days of body metrics showing a clean cut (-2.8 kg raw, mostly fat loss, lean stable)
+      // Seed 28 days of body metrics showing a clean cut (-2.8 kg raw, lean mass preserved ~65.6 kg)
       const checkpoints = [
         { offset: 28, weight: 80.0, fat: 18.0, muscle: 36.2, waist: 84.0, chest: 103, hip: 97, arm: 36.5, thigh: 57 },
-        { offset: 21, weight: 79.3, fat: 17.6, muscle: 36.2, waist: 83.2, chest: 103, hip: 96.5, arm: 36.5, thigh: 57 },
-        { offset: 14, weight: 78.6, fat: 17.1, muscle: 36.1, waist: 82.4, chest: 103, hip: 96.2, arm: 36.4, thigh: 56.8 },
-        { offset: 7, weight: 77.9, fat: 16.6, muscle: 36.1, waist: 81.6, chest: 103, hip: 96.0, arm: 36.5, thigh: 56.8 },
-        { offset: 0, weight: 77.2, fat: 16.2, muscle: 36.1, waist: 80.8, chest: 103, hip: 95.8, arm: 36.5, thigh: 56.8 },
+        { offset: 21, weight: 79.3, fat: 17.3, muscle: 36.2, waist: 83.2, chest: 103, hip: 96.5, arm: 36.5, thigh: 57 },
+        { offset: 14, weight: 78.6, fat: 16.5, muscle: 36.1, waist: 82.4, chest: 103, hip: 96.2, arm: 36.4, thigh: 56.8 },
+        { offset: 7, weight: 77.9, fat: 15.8, muscle: 36.1, waist: 81.6, chest: 103, hip: 96.0, arm: 36.5, thigh: 56.8 },
+        { offset: 0, weight: 77.2, fat: 15.0, muscle: 36.1, waist: 80.8, chest: 103, hip: 95.8, arm: 36.5, thigh: 56.8 },
       ];
       for (const cp of checkpoints) {
         ctx.fitness.upsertBodyMetric({
@@ -493,7 +495,8 @@ describe('Body Telemetry Lab (/api/fitness/body-telemetry)', () => {
         body: JSON.stringify({ coachGoalWeightKg: 50 }),
       });
       longEtaCtx.fitness.upsertBodyMetric({ dateIso: shiftDateIso(todayIso, -28), weightKg: 80 });
-      longEtaCtx.fitness.upsertBodyMetric({ dateIso: todayIso, weightKg: 78.5 });
+      longEtaCtx.fitness.upsertBodyMetric({ dateIso: shiftDateIso(todayIso, -14), weightKg: 79.6 });
+      longEtaCtx.fitness.upsertBodyMetric({ dateIso: todayIso, weightKg: 79.2 });
       const tel = (await (
         await longEtaCtx.app.request('/api/fitness/body-telemetry', { headers })
       ).json()) as BodyTelemetryDTO;
@@ -598,9 +601,100 @@ describe('Body Telemetry Lab (/api/fitness/body-telemetry)', () => {
       ).json()) as BodyTelemetryDTO;
 
       const p30 = tel.tissuePartitionByWindow['30d'];
-      expect(p30.phase).toBe('muscle_preserving_cut');
-      expect(p30.deltaWeightKg).toBe(-0.4);
+      expect(p30.phase).toBe('insufficient_data');
+      expect(p30.deltaWeightKg).toBe(-2);
       expect(Math.abs(p30.deltaWeightKg ?? 0)).toBeLessThan(10);
+    } finally {
+      ctx.dbCtx.sqlite.close();
+    }
+  });
+
+  it('excludes incomplete todayIso from energyFlux28d, requires >=7 closed total-kcal days, and widens uncertainty to ±20% when strength/climbing dominate', async () => {
+    const ctx = createTestContext();
+    try {
+      const cookie = await loginCookie(ctx);
+      const headers = { Cookie: cookie };
+      const todayIso = getTodayIsoMadrid(new Date(), ctx.config.timeZone);
+
+      // Weight trend: steady cut so implicitDailyBalanceKcal is non-null
+      ctx.fitness.upsertBodyMetric({ dateIso: shiftDateIso(todayIso, -28), weightKg: 80.0 });
+      ctx.fitness.upsertBodyMetric({ dateIso: shiftDateIso(todayIso, -14), weightKg: 79.0 });
+      ctx.fitness.upsertBodyMetric({ dateIso: todayIso, weightKg: 78.0 });
+
+      // Seed 10 closed days with steps, but only 5 with totalCaloriesKcal (< 7 min) + incomplete todayIso (600 kcal)
+      for (let offset = 10; offset >= 1; offset -= 1) {
+        ctx.googleHealth.upsertDailyLog(
+          {
+            dateIso: shiftDateIso(todayIso, -offset),
+            steps: 8000,
+            activeCaloriesKcal: 400,
+            totalCaloriesKcal: offset <= 5 ? 2500 : null,
+          },
+          'google_health'
+        );
+      }
+      ctx.googleHealth.upsertDailyLog(
+        {
+          dateIso: todayIso,
+          steps: 500,
+          activeCaloriesKcal: 40,
+          totalCaloriesKcal: 600,
+        },
+        'google_health'
+      );
+
+      // With only 5 closed total-kcal days, watch TDEE / inferred intake must remain null (but balance & steps stay available)
+      const telLow = (await (
+        await ctx.app.request('/api/fitness/body-telemetry', { headers })
+      ).json()) as BodyTelemetryDTO;
+      expect(telLow.energyFlux28d.coverageDays).toBe(10);
+      expect(telLow.energyFlux28d.totalKcalCoverageDays).toBe(5);
+      expect(telLow.energyFlux28d.avgSteps).toBe(8000);
+      expect(telLow.energyFlux28d.implicitDailyBalanceKcal).not.toBeNull();
+      expect(telLow.energyFlux28d.avgWatchTotalKcal).toBeNull();
+      expect(telLow.energyFlux28d.watchTotalKcalRange).toBeNull();
+      expect(telLow.energyFlux28d.inferredIntakeKcal).toBeNull();
+      expect(telLow.energyFlux28d.inferredIntakeRange).toBeNull();
+      expect(telLow.energyFlux28d.palRatio).toBeNull();
+      expect(telLow.energyFlux28d.watchUncertaintyPct).toBe(15);
+
+      // Add 3 more closed days with 2500 kcal (total 8 closed days) -> todayIso (600 kcal) must still be ignored
+      for (let offset = 8; offset >= 6; offset -= 1) {
+        ctx.googleHealth.upsertDailyLog(
+          {
+            dateIso: shiftDateIso(todayIso, -offset),
+            totalCaloriesKcal: 2500,
+          },
+          'google_health'
+        );
+      }
+
+      const tel15 = (await (
+        await ctx.app.request('/api/fitness/body-telemetry', { headers })
+      ).json()) as BodyTelemetryDTO;
+      expect(tel15.energyFlux28d.totalKcalCoverageDays).toBe(8);
+      expect(tel15.energyFlux28d.avgWatchTotalKcal).toBe(2500);
+      expect(tel15.energyFlux28d.watchUncertaintyPct).toBe(15);
+      expect(tel15.energyFlux28d.watchTotalKcalRange).toEqual([2125, 2875]);
+      const bal = tel15.energyFlux28d.implicitDailyBalanceKcal!;
+      expect(tel15.energyFlux28d.inferredIntakeKcal).toBe(2500 + bal);
+      expect(tel15.energyFlux28d.inferredIntakeRange).toEqual([2125 + bal, 2875 + bal]);
+
+      // Adding a strength/climbing workout in the 28d closed window shifts uncertainty to ±20%
+      ctx.fitness.createWorkout({
+        sessionKind: 'indoor_climbing',
+        name: 'Bloque',
+        dateIso: shiftDateIso(todayIso, -3),
+        durationMinutes: 60,
+        climbingRoutes: [{ colors: ['blue'], attempts: 1, isCompleted: true }],
+      });
+
+      const tel20 = (await (
+        await ctx.app.request('/api/fitness/body-telemetry', { headers })
+      ).json()) as BodyTelemetryDTO;
+      expect(tel20.energyFlux28d.watchUncertaintyPct).toBe(20);
+      expect(tel20.energyFlux28d.watchTotalKcalRange).toEqual([2000, 3000]);
+      expect(tel20.energyFlux28d.inferredIntakeRange).toEqual([2000 + bal, 3000 + bal]);
     } finally {
       ctx.dbCtx.sqlite.close();
     }

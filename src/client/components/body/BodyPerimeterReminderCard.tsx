@@ -18,7 +18,7 @@ import { useI18n } from '../../i18n/index.js';
 
 const INTERVAL_PRESETS = [
   { days: 7, label: '7d' },
-  { days: 14, label: '14d · Rec.' },
+  { days: 14, label: '14d' },
   { days: 21, label: '21d' },
   { days: 30, label: '30d' },
 ];

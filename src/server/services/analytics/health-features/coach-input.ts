@@ -1,4 +1,4 @@
-import type { CoachPostPeriodWakeupDTO } from '../../../../shared/types.js';
+import type { CoachPostPeriodWakeupDTO, CoachRunEdition } from '../../../../shared/types.js';
 import type { DailyCheckinRow } from '../../checkins.js';
 import { shiftDateIso } from '../../../utils/time.js';
 import { daysBetweenInclusive, filterRange, getPeriodRange } from './stats.js';
@@ -20,6 +20,7 @@ import type {
 export function buildCoachInput(params: {
   period: CoachPeriod;
   rangeStart: string;
+  edition?: CoachRunEdition;
   dailyLogs: HealthDailyRow[];
   bodyMetrics: BodyMetricRow[];
   workouts?: WorkoutLogRow[];
@@ -73,6 +74,7 @@ export function buildCoachInput(params: {
     maxDataDate,
     elapsedDays,
     isEntirePeriodFuture,
+    isProvisionalOpenDay: period === 'day' && params.edition === 'morning',
     sortedLogs,
     periodRows,
     window7dRows,

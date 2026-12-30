@@ -7,7 +7,7 @@ import type {
   DailyMusicFeatures,
 } from '../../../../shared/types.js';
 import type { DailyCheckinRow } from '../../checkins.js';
-import { benjaminiHochberg, mannWhitneyUTest } from '../stats-rigor.js';
+import { benjaminiHochberg, mannWhitneyUNeffTest } from '../stats-rigor.js';
 import { shiftDateIso } from '../../../utils/time.js';
 import {
   computeCircularMeanMinutes,
@@ -31,6 +31,7 @@ function buildComparison(params: {
   unit: string;
   valsA: number[];
   valsB: number[];
+  outcomeSeries?: number[];
   roundFn?: (n: number) => number;
   highlightThresholdAbs?: number;
   highlightThresholdPct?: number;
@@ -53,7 +54,7 @@ function buildComparison(params: {
     deltaPct != null &&
     Math.abs(deltaPct) >= params.highlightThresholdPct;
 
-  const mw = mannWhitneyUTest(valsA, valsB);
+  const mw = mannWhitneyUNeffTest(valsA, valsB, params.outcomeSeries);
   const pValue = mw?.pValue ?? null;
   const sigPass = pValue !== null && pValue <= 0.1;
 
@@ -107,7 +108,18 @@ export function computeConditionedComparisons(params: {
   const allDays = [...byDate.values()].sort((a, b) => a.dateIso.localeCompare(b.dateIso));
   if (allDays.length < 14) return [];
 
+  const hrvSeries = allDays.map((d) => d.hrvMs).filter((v): v is number => v !== null);
+  const rhrSeries = allDays.map((d) => d.restingHrBpm).filter((v): v is number => v !== null);
+  const sleepSeries = allDays.map((d) => d.sleepMinutes).filter((v): v is number => v !== null);
+  const deepPctSeries = allDays.map((d) => d.sleepDeepPct).filter((v): v is number => v !== null);
+  const bedtimeSeries = allDays
+    .map((d) => d.bedtimeShifted)
+    .filter((v): v is number => v !== null)
+    .map((v) => v - 1440);
+  const rirSeries = allDays.map((d) => d.workoutAvgRir).filter((v): v is number => v !== null);
+
   const out: CoachConditionedComparisonDTO[] = [];
+  const dynamicIds = new Set<string>();
 
   // 1. High load day vs rest day -> HRV & RHR at +24h / +48h
   const loadValues = allDays
@@ -144,6 +156,7 @@ export function computeConditionedComparisons(params: {
       unit: 'ms',
       valsA: hrvLoad24,
       valsB: hrvRest24,
+      outcomeSeries: hrvSeries,
       highlightThresholdPct: 4,
       interpretFn: (_a, _b, delta, pct) =>
         delta < 0
@@ -162,6 +175,7 @@ export function computeConditionedComparisons(params: {
       unit: 'ppm',
       valsA: rhrLoad24,
       valsB: rhrRest24,
+      outcomeSeries: rhrSeries,
       roundFn: round1,
       highlightThresholdAbs: 1.5,
       interpretFn: (_a, _b, delta) =>
@@ -181,6 +195,7 @@ export function computeConditionedComparisons(params: {
       unit: 'ms',
       valsA: hrvLoad48,
       valsB: hrvRest48,
+      outcomeSeries: hrvSeries,
       highlightThresholdPct: 4,
       interpretFn: (_a, _b, delta) =>
         delta < 0
@@ -228,6 +243,7 @@ export function computeConditionedComparisons(params: {
     unit: 'min',
     valsA: preSleepDur,
     valsB: noPreSleepDur,
+    outcomeSeries: sleepSeries,
     roundFn: Math.round,
     highlightThresholdAbs: 20,
     interpretFn: (_a, _b, delta) =>
@@ -247,6 +263,7 @@ export function computeConditionedComparisons(params: {
     unit: '%',
     valsA: preDeepPct,
     valsB: noPreDeepPct,
+    outcomeSeries: deepPctSeries,
     highlightThresholdAbs: 2.5,
     interpretFn: (_a, _b, delta) =>
       delta < 0
@@ -265,6 +282,7 @@ export function computeConditionedComparisons(params: {
     unit: 'min',
     valsA: preBedtime.map((v) => v - 1440),
     valsB: noPreBedtime.map((v) => v - 1440),
+    outcomeSeries: bedtimeSeries,
     roundFn: Math.round,
     highlightThresholdAbs: 25,
     interpretFn: (_a, _b, delta) => {
@@ -304,6 +322,7 @@ export function computeConditionedComparisons(params: {
     unit: 'ms',
     valsA: hrvShortSleep,
     valsB: hrvGoalSleep,
+    outcomeSeries: hrvSeries,
     highlightThresholdPct: 4,
     interpretFn: (_a, _b, delta, pct) =>
       delta < 0
@@ -322,6 +341,7 @@ export function computeConditionedComparisons(params: {
     unit: 'RIR',
     valsA: rirShortSleep,
     valsB: rirGoalSleep,
+    outcomeSeries: rirSeries,
     roundFn: round2,
     highlightThresholdAbs: 0.4,
     interpretFn: (_a, _b, delta) =>
@@ -354,6 +374,7 @@ export function computeConditionedComparisons(params: {
       unit: 'ms',
       valsA: hrvLate,
       valsB: hrvRegular,
+      outcomeSeries: hrvSeries,
       highlightThresholdPct: 4,
       interpretFn: (_a, _b, delta, pct) =>
         delta < 0
@@ -412,6 +433,7 @@ export function computeConditionedComparisons(params: {
         unit: 'ms',
         valsA: hrvWith,
         valsB: hrvWithout,
+        outcomeSeries: hrvSeries,
         highlightThresholdPct: 4,
         interpretFn: (_a, _b, delta, pct) =>
           delta < 0
@@ -428,6 +450,7 @@ export function computeConditionedComparisons(params: {
         unit: 'ppm',
         valsA: rhrWith,
         valsB: rhrWithout,
+        outcomeSeries: rhrSeries,
         roundFn: round1,
         highlightThresholdAbs: 1.5,
         interpretFn: (_a, _b, delta) =>
@@ -445,6 +468,7 @@ export function computeConditionedComparisons(params: {
         unit: 'min',
         valsA: sleepWith,
         valsB: sleepWithout,
+        outcomeSeries: sleepSeries,
         roundFn: Math.round,
         highlightThresholdAbs: 20,
         interpretFn: (_a, _b, delta) =>
@@ -462,6 +486,7 @@ export function computeConditionedComparisons(params: {
         unit: '%',
         valsA: deepWith,
         valsB: deepWithout,
+        outcomeSeries: deepPctSeries,
         highlightThresholdAbs: 2.5,
         interpretFn: (_a, _b, delta) =>
           delta < 0
@@ -478,6 +503,7 @@ export function computeConditionedComparisons(params: {
         unit: 'RIR',
         valsA: rirWith,
         valsB: rirWithout,
+        outcomeSeries: rirSeries,
         roundFn: round2,
         highlightThresholdAbs: 0.4,
         interpretFn: (_a, _b, delta) =>
@@ -499,6 +525,7 @@ export function computeConditionedComparisons(params: {
           unit: 'min',
           valsA: bedtimeWith.map((v) => v - 1440),
           valsB: bedtimeWithout.map((v) => v - 1440),
+          outcomeSeries: bedtimeSeries,
           roundFn: Math.round,
           highlightThresholdAbs: 25,
           interpretFn: (_a, _b, delta) => {
@@ -511,7 +538,10 @@ export function computeConditionedComparisons(params: {
     }
 
     for (const c of candidates) {
-      if (c && c.highlight) out.push(c);
+      if (c) {
+        dynamicIds.add(c.id);
+        out.push(c);
+      }
     }
   }
 
@@ -539,13 +569,17 @@ export function computeConditionedComparisons(params: {
     unit: 'ms',
     valsA: hrvHighStress,
     valsB: hrvLowStress,
+    outcomeSeries: hrvSeries,
     highlightThresholdPct: 4,
     interpretFn: (_a, _b, delta, pct) =>
       delta < 0
         ? `Tras días de estrés percibido alto tu HRV cae ${Math.abs(delta)} ms (${pct ?? 0}%).`
         : `Tu HRV apenas se resiente (+${delta} ms) tras días de estrés percibido alto.`,
   });
-  if (cStressHrv && cStressHrv.highlight) out.push(cStressHrv);
+  if (cStressHrv) {
+    dynamicIds.add(cStressHrv.id);
+    out.push(cStressHrv);
+  }
 
   const cStressSleep = buildComparison({
     id: 'perceived_stress_sleep',
@@ -557,6 +591,7 @@ export function computeConditionedComparisons(params: {
     unit: 'min',
     valsA: sleepHighStress,
     valsB: sleepLowStress,
+    outcomeSeries: sleepSeries,
     roundFn: Math.round,
     highlightThresholdAbs: 20,
     interpretFn: (_a, _b, delta) =>
@@ -564,26 +599,27 @@ export function computeConditionedComparisons(params: {
         ? `Con estrés percibido alto duermes ${Math.abs(delta)} min menos esa noche.`
         : `La duración del sueño se mantiene (${delta >= 0 ? `+${delta}` : delta} min) en días de estrés alto.`,
   });
-  if (cStressSleep && cStressSleep.highlight) out.push(cStressSleep);
+  if (cStressSleep) {
+    dynamicIds.add(cStressSleep.id);
+    out.push(cStressSleep);
+  }
 
-  // Control FDR (Benjamini-Hochberg) cuando se evalúan múltiples comparaciones simultáneas
-  if (out.length >= 4) {
+  // Control FDR (Benjamini-Hochberg) sobre la familia completa de comparaciones válidas
+  if (out.length >= 2) {
     const withP = out
       .map((item, idx) => ({ item, idx }))
       .filter((x) => x.item.pValue !== null);
-    if (withP.length >= 4) {
+    if (withP.length >= 2) {
       const fdr = benjaminiHochberg(
         withP.map((x) => x.item.pValue!),
-        0.2
+        0.15
       );
       for (let i = 0; i < withP.length; i += 1) {
-        if (!fdr.significant[i]) {
-          withP[i]!.item.highlight = false;
-        }
+        withP[i]!.item.highlight = Boolean(withP[i]!.item.highlight && fdr.significant[i]);
       }
     }
   }
 
-  return out;
+  return out.filter((item) => !dynamicIds.has(item.id) || item.highlight);
 }
 

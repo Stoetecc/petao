@@ -65,7 +65,7 @@ export function BodyWeightPlateauNotice({
             goal: goalLabel,
             start: formatDateIso(plateau.anchorStartIso),
             count: plateau.weighInsCount,
-            rate: `${plateau.weeklyRateKg >= 0 ? '+' : ''}${plateau.weeklyRateKg.toFixed(2)} kg/sem`,
+            rate: `${plateau.weeklyRateKg >= 0 ? '+' : ''}${plateau.weeklyRateKg.toFixed(2)} ${t('body.weight.rateUnit')}`,
           })}
         </p>
 
@@ -77,11 +77,12 @@ export function BodyWeightPlateauNotice({
               })}
             </span>
           )}
-          {energyFlux28d.inferredIntakeKcal != null && energyFlux28d.avgWatchTotalKcal != null && (
+          {energyFlux28d.inferredIntakeRange != null && (
             <span>
               {t('body.plateau.energyContext', {
-                intake: formatNumber(energyFlux28d.inferredIntakeKcal),
-                tdee: formatNumber(energyFlux28d.avgWatchTotalKcal),
+                min: formatNumber(energyFlux28d.inferredIntakeRange[0]),
+                max: formatNumber(energyFlux28d.inferredIntakeRange[1]),
+                pct: energyFlux28d.watchUncertaintyPct,
               })}
             </span>
           )}

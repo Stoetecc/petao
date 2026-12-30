@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Disc3, Music, RefreshCw, Sparkles } from 'lucide-react';
 import type { WorkoutSoundtrackDTO } from '../../../shared/types.js';
 import { apiFetch } from '../../lib/api.js';
+import { useI18n } from '../../i18n/index.js';
 
 function formatOffsetMmSs(seconds: number | null): string | null {
   if (seconds === null || !Number.isFinite(seconds) || seconds < 0) return null;
@@ -18,6 +19,7 @@ function formatListeningMinutes(sec: number): string {
 
 export function WorkoutSoundtrackPanel({ workoutId }: { workoutId: number }) {
   const qc = useQueryClient();
+  const { t } = useI18n();
   const [enabled, setEnabled] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [showAllTracks, setShowAllTracks] = useState(false);
@@ -51,7 +53,7 @@ export function WorkoutSoundtrackPanel({ workoutId }: { workoutId: number }) {
           className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-zinc-900/90 hover:bg-zinc-800 border border-zinc-800 text-[11px] font-medium text-zinc-300 cursor-pointer"
         >
           <Music className="w-3.5 h-3.5 text-amber-400" />
-          <span>Ver banda sonora de la sesión</span>
+          <span>{t('soundtrack.openBtn')}</span>
         </button>
       </div>
     );
@@ -61,7 +63,7 @@ export function WorkoutSoundtrackPanel({ workoutId }: { workoutId: number }) {
     return (
       <div className="rounded-xl bg-zinc-900/60 border border-zinc-800/80 p-3 text-xs text-zinc-400 flex items-center gap-2">
         <Disc3 className="w-4 h-4 text-amber-400 animate-spin" />
-        <span>Consultando banda sonora en Traza…</span>
+        <span>{t('soundtrack.loading')}</span>
       </div>
     );
   }
@@ -70,13 +72,13 @@ export function WorkoutSoundtrackPanel({ workoutId }: { workoutId: number }) {
   if (!data) {
     return (
       <div className="rounded-xl bg-zinc-900/60 border border-zinc-800/80 p-3 text-xs text-zinc-400 flex items-center justify-between gap-2">
-        <span>No se pudo cargar la banda sonora.</span>
+        <span>{t('soundtrack.loadError')}</span>
         <button
           type="button"
           onClick={() => void soundtrackQ.refetch()}
           className="px-2 py-1 rounded-md border border-zinc-700 hover:bg-zinc-800 text-[11px] text-zinc-200 cursor-pointer"
         >
-          Reintentar
+          {t('soundtrack.retry')}
         </button>
       </div>
     );
@@ -85,7 +87,9 @@ export function WorkoutSoundtrackPanel({ workoutId }: { workoutId: number }) {
   if (!data.configured && !data.available) {
     return (
       <div className="rounded-xl bg-zinc-900/50 border border-zinc-800/70 p-3 text-[11px] text-zinc-400">
-        Configura <strong className="text-zinc-200">Traza Music</strong> en Ajustes para cruzar tus entrenos con tu historial de Last.fm y features acústicas.
+        {t('soundtrack.notConfiguredPre')}
+        <strong className="text-zinc-200">Traza Music</strong>
+        {t('soundtrack.notConfiguredPost')}
       </div>
     );
   }
@@ -100,10 +104,10 @@ export function WorkoutSoundtrackPanel({ workoutId }: { workoutId: number }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Music className="w-3.5 h-3.5 text-amber-400" />
-          <span className="text-xs font-semibold text-zinc-200">Banda sonora</span>
+          <span className="text-xs font-semibold text-zinc-200">{t('soundtrack.title')}</span>
           {data.fromCache && (
             <span className="text-[10px] px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-400">
-              caché
+              {t('soundtrack.cacheBadge')}
             </span>
           )}
         </div>
@@ -111,40 +115,43 @@ export function WorkoutSoundtrackPanel({ workoutId }: { workoutId: number }) {
           type="button"
           disabled={refreshing}
           onClick={() => void handleRefresh()}
-          title="Actualizar desde Traza"
+          title={t('soundtrack.refreshTitle')}
           className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-zinc-800 hover:bg-zinc-800 disabled:opacity-40 text-[11px] text-zinc-300 cursor-pointer"
         >
           <RefreshCw className={`w-3 h-3 ${refreshing ? 'animate-spin' : ''}`} />
-          <span>Refrescar</span>
+          <span>{t('soundtrack.refreshBtn')}</span>
         </button>
       </div>
 
       {data.sourceError && (
         <p className="text-[11px] text-amber-300/90">
-          Aviso de Traza: {data.sourceError}
+          {t('soundtrack.sourceWarning', { error: data.sourceError })}
         </p>
       )}
 
       {!hasMusic ? (
         <p className="text-xs text-zinc-400">
-          Sesión en silencio (sin scrobbles registrados en esta ventana horaria).
+          {t('soundtrack.silentSession')}
         </p>
       ) : (
         <>
           <div className="flex flex-wrap gap-1.5 text-[11px] tabular-nums">
             <span className="px-2 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-zinc-200">
-              {summary!.scrobbleCount} {summary!.scrobbleCount === 1 ? 'tema' : 'temas'} ·{' '}
-              {formatListeningMinutes(summary!.listeningSec)} (
+              {summary!.scrobbleCount}{' '}
+              {summary!.scrobbleCount === 1
+                ? t('soundtrack.trackOne')
+                : t('soundtrack.trackMany')}{' '}
+              · {formatListeningMinutes(summary!.listeningSec)} (
               {Math.round(summary!.listeningCoverageRatio * 100)}%)
             </span>
             {acoustics?.avgBpm != null && (
               <span className="px-2 py-0.5 rounded-md bg-amber-500/10 border border-amber-500/30 text-amber-200">
-                {Math.round(acoustics.avgBpm)} BPM medio
+                {t('soundtrack.avgBpm', { bpm: Math.round(acoustics.avgBpm) })}
               </span>
             )}
             {acoustics?.avgEnergy != null && (
               <span className="px-2 py-0.5 rounded-md bg-emerald-500/10 border border-emerald-500/30 text-emerald-200">
-                Energía {Math.round(acoustics.avgEnergy * 100)}%
+                {t('soundtrack.avgEnergy', { pct: Math.round(acoustics.avgEnergy * 100) })}
               </span>
             )}
             {summary!.dominantMood && (
@@ -163,7 +170,7 @@ export function WorkoutSoundtrackPanel({ workoutId }: { workoutId: number }) {
             <div className="space-y-1">
               <p className="text-[10px] font-semibold uppercase tracking-wider text-amber-300/90 flex items-center gap-1">
                 <Sparkles className="w-3 h-3" />
-                Momentos clave con timestamp exacto
+                {t('soundtrack.keyMoments')}
               </p>
               <div className="space-y-1">
                 {data.moments.map((m) => {
@@ -194,7 +201,7 @@ export function WorkoutSoundtrackPanel({ workoutId }: { workoutId: number }) {
 
           {summary!.topArtists.length > 0 && (
             <p className="text-[11px] text-zinc-400">
-              Artistas:{' '}
+              {t('soundtrack.artistsLabel')}{' '}
               <span className="text-zinc-200">
                 {summary!.topArtists
                   .slice(0, 4)
@@ -229,8 +236,8 @@ export function WorkoutSoundtrackPanel({ workoutId }: { workoutId: number }) {
                   className="text-[11px] text-amber-300 hover:text-amber-200 cursor-pointer"
                 >
                   {showAllTracks
-                    ? 'Ver menos temas'
-                    : `Ver los ${data.items.length} temas escuchados`}
+                    ? t('soundtrack.showLess')
+                    : t('soundtrack.showAll', { n: data.items.length })}
                 </button>
               )}
             </div>

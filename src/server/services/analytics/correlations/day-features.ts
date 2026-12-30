@@ -44,6 +44,7 @@ export interface DayFeatureVector {
   hrvMs: number | null;
   readinessScore?: number | null;
   acwr: number | null;
+  trainingAcwr?: number | null;
   trainingLoad: number | null;
   effectiveSets: number;
   climbingMinutes: number;
@@ -180,9 +181,25 @@ export function hasAfternoonPreWorkoutForDay(params: {
 
 export interface WorkoutLoadInput {
   durationMinutes: number;
-  sets: ReadonlyArray<{ isCompleted: boolean; setType: string; rir?: number | null }>;
+  sets: ReadonlyArray<{
+    isCompleted: boolean;
+    setType: string;
+    rir?: number | null;
+    muscleGroup?: string | null;
+  }>;
   climbingRoutes?: ReadonlyArray<{ gradeScore: number; isCompleted: boolean; attempts: number }>;
+  avgHrBpm?: number | null;
+  activeZoneMinutes?: number | null;
+  hrZoneMinutes?: {
+    light?: number;
+    moderate?: number;
+    vigorous?: number;
+    peak?: number;
+  } | null;
 }
+
+const COMPOUND_LARGE_MUSCLES = new Set(['quads', 'hamstrings', 'glutes', 'back', 'chest']);
+const ISOLATION_MUSCLES = new Set(['biceps', 'triceps', 'forearms', 'calves', 'core']);
 
 export function computeWorkoutLoadScore(
   w: WorkoutLoadInput,
@@ -212,20 +229,50 @@ export function computeWorkoutLoadScore(
   }
   if (activityKind === 'strength') {
     if (effectiveCount > 0) {
-      // No infla la carga de fuerza por descansar más minutos: pondera por proximidad al fallo (RIR)
-      // en la misma escala fisiológica que escalada/cardio (~6.2 pts/serie efectiva en RIR 2).
+      // No infla la carga de fuerza por descansar más minutos: pondera por grupo muscular
+      // (cuando se informa) y proximidad al fallo (RIR).
       const load = effectiveSets.reduce((acc, s) => {
+        let base = 6.2;
+        if (s.muscleGroup) {
+          if (COMPOUND_LARGE_MUSCLES.has(s.muscleGroup)) base = 6.6;
+          else if (s.muscleGroup === 'shoulders') base = 6.0;
+          else if (ISOLATION_MUSCLES.has(s.muscleGroup)) base = 4.8;
+        }
         const rirWeight =
           typeof s.rir === 'number' && Number.isFinite(s.rir)
-            ? 6.2 + (2 - Math.min(4, Math.max(0, s.rir))) * 0.4
-            : 6.2;
+            ? base + (2 - Math.min(4, Math.max(0, s.rir))) * 0.4
+            : base;
         return acc + rirWeight;
       }, 0);
       return round1(load);
     }
     return round1(w.durationMinutes * 0.55);
   }
-  return round1(w.durationMinutes * 0.35 + effectiveCount * 2);
+  const hz = w.hrZoneMinutes;
+  const light = Math.max(0, hz?.light ?? 0);
+  const moderate = Math.max(0, hz?.moderate ?? 0);
+  const vigorous = Math.max(0, hz?.vigorous ?? 0);
+  const peak = Math.max(0, hz?.peak ?? 0);
+  const sumZones = light + moderate + vigorous + peak;
+  if (sumZones > 0) {
+    return round1(
+      light * 0.55 +
+        moderate * 0.95 +
+        vigorous * 1.35 +
+        peak * 1.75 +
+        Math.max(0, w.durationMinutes - sumZones) * 0.75
+    );
+  }
+  if (w.activeZoneMinutes != null && w.activeZoneMinutes > 0) {
+    return round1(
+      w.activeZoneMinutes * 1.15 + Math.max(0, w.durationMinutes - w.activeZoneMinutes) * 0.55
+    );
+  }
+  if (w.avgHrBpm != null && w.avgHrBpm > 90) {
+    const mult = clamp(0.65 + ((w.avgHrBpm - 110) / 55) * 0.75, 0.6, 1.55);
+    return round1(w.durationMinutes * mult);
+  }
+  return round1(w.durationMinutes * 0.9 + effectiveCount * 2);
 }
 
 export interface TrainingAcwrEntry {
@@ -280,10 +327,11 @@ export function computeTrainingAcwr(params: {
     .filter((e) => e.dateIso >= load7Start)
     .reduce((acc, e) => acc + e.loadScore, 0);
   const priorChronicEntries = in28d.filter((e) => e.dateIso < load7Start);
+  const priorChronicSpanDays = daysBetweenInclusive(earliestKnown, shiftDateIso(load7Start, -1));
   const priorChronicWeeks = Math.max(1, Math.min(3, chronicWeeks - 1));
   const priorChronicTotal = priorChronicEntries.reduce((acc, e) => acc + e.loadScore, 0);
   const acute7dLoad = round1(acute7);
-  if (priorChronicEntries.length < 3 || priorChronicTotal <= 0) {
+  if (priorChronicSpanDays < 10 || priorChronicEntries.length < 3 || priorChronicTotal <= 0) {
     return {
       acute7dLoad,
       chronic28dWeeklyLoad:
@@ -344,6 +392,24 @@ export function buildDayFeatureMap(params: {
     if (arr) arr.push(w);
     else workoutsByDate.set(w.dateIso, [w]);
   }
+
+  const trainingAcwrEntries: TrainingAcwrEntry[] = [];
+  for (const w of workouts) {
+    if (w.dateIso > endIso) continue;
+    const kind =
+      w.activityKind ?? classifyWorkoutActivity(w.source ?? 'manual', w.exerciseType ?? null, w.name);
+    const loadScore = computeWorkoutLoadScore(w, kind);
+    if (loadScore > 0) {
+      trainingAcwrEntries.push({ dateIso: w.dateIso, loadScore });
+    }
+  }
+  const earliestLoadDateIso =
+    trainingAcwrEntries.length > 0
+      ? trainingAcwrEntries.reduce(
+          (min, e) => (e.dateIso < min ? e.dateIso : min),
+          trainingAcwrEntries[0]!.dateIso
+        )
+      : null;
 
   const allDates = new Set<string>([
     ...dailyByDate.keys(),
@@ -481,9 +547,23 @@ export function buildDayFeatureMap(params: {
       acute7Avg !== null && chronic21Avg !== null && chronic21Avg > 0
         ? round2(acute7Avg / chronic21Avg)
         : null;
-    const sleepDebt7dMinutes =
+    const trainingAcwr = computeTrainingAcwr({
+      entries: trainingAcwrEntries,
+      endDateIso: dateIso,
+      earliestLoadDateIso,
+    }).ratio;
+    const sleepDebt7dSum =
       sleep7Vals.length >= 3
-        ? Math.round(Math.max(0, sleep7Vals.reduce((acc, mins) => acc + (sleepGoalMinutes - mins), 0)))
+        ? sleep7Vals.reduce((acc, mins) => acc + (sleepGoalMinutes - mins), 0)
+        : null;
+    const sleepDebt7dMinutes =
+      sleepDebt7dSum !== null
+        ? Math.round(
+            Math.max(
+              0,
+              sleep7Vals.length < 7 ? (sleepDebt7dSum * 7) / sleep7Vals.length : sleepDebt7dSum
+            )
+          )
         : null;
 
     // Baseline estrictamente previa [dateIso - 30d .. dateIso - 1d] para Readiness sin sesgo
@@ -507,7 +587,9 @@ export function buildDayFeatureMap(params: {
         d.restingHrBpm != null ||
         (d.sleepMinutes != null && d.sleepMinutes > 0));
     const hrvZDay =
-      d?.hrvMs != null ? computeRobustZScore(round1(d.hrvMs), prior30Hrv) : null;
+      d?.hrvMs != null
+        ? computeRobustZScore(round1(d.hrvMs), prior30Hrv, ROBUST_Z_MIN_SCALE.hrvMs)
+        : null;
     const rhrZDay =
       d?.restingHrBpm != null
         ? computeRobustZScore(Math.round(d.restingHrBpm), prior30Rhr, ROBUST_Z_MIN_SCALE.rhrBpm)
@@ -551,6 +633,7 @@ export function buildDayFeatureMap(params: {
       hrvMs: d?.hrvMs ?? null,
       readinessScore,
       acwr,
+      trainingAcwr,
       trainingLoad: anyLoadWorkouts ? round1(loadSum) : null,
       effectiveSets: effectiveSetsSum,
       climbingMinutes: climbingMinutesSum,

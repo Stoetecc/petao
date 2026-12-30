@@ -366,7 +366,7 @@ describe('Coach Agent v2 (H3)', () => {
       const headers = { Cookie: cookie, 'Content-Type': 'application/json' };
 
       const endIso = '2026-12-06';
-      for (let i = 39; i >= 0; i -= 1) {
+      for (let i = 54; i >= 0; i -= 1) {
         const dIso = shiftDateIso(endIso, -i);
         const pre = i % 3 === 0;
         const prevPre = (i + 1) % 3 === 0;
@@ -432,7 +432,7 @@ describe('Coach Agent v2 (H3)', () => {
       expect(sciBody.confirmedCount).toBe(1);
       expect(sciBody.promotedToPlaybook).toBe(1);
 
-      const pbRes = await ctx.app.request('/api/health-coach/playbook?status=active', { headers });
+      const pbRes = await ctx.app.request('/api/health-coach/playbook?status=observing', { headers });
       expect(pbRes.status).toBe(200);
       const pbBody = (await pbRes.json()) as { items: Array<{ id: number; status: string }> };
       expect(pbBody.items).toHaveLength(1);
@@ -541,7 +541,7 @@ describe('Coach Agent v2 (H3)', () => {
         body: JSON.stringify({ status: 'confirmed' }),
       });
       expect(confirmPatch.status).toBe(200);
-      const pbAfterConfirm = await ctx.app.request('/api/health-coach/playbook?status=active', { headers });
+      const pbAfterConfirm = await ctx.app.request('/api/health-coach/playbook?status=observing', { headers });
       const pbAfterBody = (await pbAfterConfirm.json()) as { items: Array<{ hypothesisId: number | null }> };
       expect(pbAfterBody.items.some((e) => e.hypothesisId === execId)).toBe(true);
 
@@ -722,7 +722,7 @@ describe('Coach Agent v2 (H3)', () => {
         loadMode: 'assisted',
       });
 
-      for (let i = 34; i >= 0; i -= 1) {
+      for (let i = 54; i >= 0; i -= 1) {
         const dIso = shiftDateIso(endIso, -i);
         const prevPre = (i + 1) % 3 === 0;
         ctx.googleHealth.upsertDailyLog(
@@ -908,7 +908,7 @@ describe('Coach Agent v2 (H3)', () => {
       const pbRow = ctx.dbCtx.sqlite
         .prepare('SELECT id, status FROM coach_playbook WHERE hypothesis_id = ?')
         .get(hypId) as { id: number; status: string } | undefined;
-      expect(pbRow?.status).toBe('active');
+      expect(pbRow?.status).toBe('observing');
 
       // Marcar hipótesis como refutada y regla playbook como archivada -> NO debe resucitar en siguiente run
       ctx.dbCtx.sqlite.prepare("UPDATE coach_hypotheses SET status = 'refuted' WHERE id = ?").run(hypId);

@@ -98,10 +98,10 @@ export function CoachOverviewReportCard({
       {/* Executive Overview Report Header */}
       <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
         <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-          Informe Ejecutivo IA del Periodo
+          {t('coach.report.heading')}
         </h3>
         <span className="text-[11px] text-zinc-500">
-          Opcional · generado bajo demanda o al primer despertar
+          {t('coach.report.optionalHint')}
         </span>
       </div>
 
@@ -109,24 +109,26 @@ export function CoachOverviewReportCard({
       <div className="rounded-xl bg-zinc-900/50 border border-zinc-800/80 px-3.5 py-2.5 flex items-center gap-2 text-[11px] text-zinc-400">
         <Info className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
         <span>
-          Resumen generado por un LLM local usando tus métricas de salud y entrenamientos anotados. Puede contener
-          imprecisiones y <strong className="text-zinc-300">no es consejo médico</strong>.
+          {t('coach.report.disclaimerPrefix')}{' '}
+          <strong className="text-zinc-300">{t('coach.report.disclaimerBold')}</strong>.
         </span>
       </div>
 
       {/* Main Content */}
       {isLoadingRuns ? (
         <div className="rounded-2xl bg-zinc-900/70 border border-zinc-800/80 p-8 text-center text-xs text-zinc-400">
-          Cargando resúmenes...
+          {t('coach.report.loading')}
         </div>
       ) : !activeRun ? (
         <div className="rounded-2xl bg-zinc-900/70 border border-zinc-800/80 p-8 text-center space-y-3">
           <Sparkles className="w-7 h-7 text-violet-400 mx-auto opacity-80" />
           <p className="text-sm font-medium text-zinc-200">
-            No hay resumen para {formatPeriodRangeHeaderEs(period, rangeStart)}
+            {t('coach.report.emptyTitle', {
+              period: formatPeriodRangeHeaderEs(period, rangeStart, locale),
+            })}
           </p>
           <p className="text-xs text-zinc-400 max-w-md mx-auto">
-            Puedes generarlo ahora bajo demanda contra LM Studio o activar la generación automática al despertar en Ajustes.
+            {t('coach.report.emptyDesc')}
           </p>
           <div className="flex items-center justify-center gap-2 pt-1">
             <button
@@ -140,7 +142,7 @@ export function CoachOverviewReportCard({
               ) : (
                 <Sparkles className="w-3.5 h-3.5" />
               )}
-              <span>Generar resumen</span>
+              <span>{t('coach.report.generateBtn')}</span>
             </button>
             <button
               type="button"
@@ -149,7 +151,7 @@ export function CoachOverviewReportCard({
               }}
               className="px-3 py-2 rounded-xl border border-zinc-700 hover:bg-zinc-800 text-xs text-zinc-300 cursor-pointer"
             >
-              Ver datos de entrada
+              {t('coach.report.viewInput')}
             </button>
           </div>
         </div>
@@ -157,7 +159,10 @@ export function CoachOverviewReportCard({
         <div className="rounded-2xl bg-amber-500/10 border border-amber-500/30 p-5 space-y-2">
           <div className="flex items-center justify-between gap-2">
             <p className="text-sm font-semibold text-amber-200">
-              Estado: {activeRun.status} (intentos: {activeRun.attempts})
+              {t('coach.report.statusAttempts', {
+                status: activeRun.status,
+                attempts: activeRun.attempts,
+              })}
             </p>
             <button
               type="button"
@@ -165,7 +170,7 @@ export function CoachOverviewReportCard({
               onClick={() => onGenerateOverview(true)}
               className="px-3 py-1.5 rounded-xl bg-amber-400 text-zinc-950 text-xs font-semibold cursor-pointer"
             >
-              Reintentar
+              {t('app.retry')}
             </button>
           </div>
           {activeRun.error && <p className="text-xs text-amber-200/80 font-mono">{activeRun.error}</p>}
@@ -202,9 +207,13 @@ export function CoachOverviewReportCard({
                     )}
                     <span>
                       {activeRun.verification.passed
-                        ? `Verificado · ${activeRun.verification.verifiedRefsCount} evidencias`
-                        : `Avisos (${activeRun.verification.issues.length})`}
-                      {activeRun.verification.repaired ? ' · reparado' : ''}
+                        ? t('coach.report.verifiedRefs', {
+                            count: activeRun.verification.verifiedRefsCount,
+                          })
+                        : t('coach.report.warningsCount', {
+                            count: activeRun.verification.issues.length,
+                          })}
+                      {activeRun.verification.repaired ? ` · ${t('coach.report.repaired')}` : ''}
                     </span>
                   </span>
                 )}
@@ -231,7 +240,7 @@ export function CoachOverviewReportCard({
               {activeRun.readiness && (
                 <div className="rounded-2xl bg-zinc-950/90 border border-zinc-800 px-4 py-3 min-w-[175px] space-y-1">
                   <div className="text-[11px] text-zinc-400">
-                    <TermTooltip termId="readiness">Readiness</TermTooltip> (código)
+                    <TermTooltip termId="readiness">Readiness</TermTooltip> ({t('coach.report.byCode')})
                   </div>
                   <div className="flex items-baseline gap-2">
                     <span
@@ -257,11 +266,12 @@ export function CoachOverviewReportCard({
                       {activeRun.readiness.components.hrvZ ?? '—'}
                     </div>
                     <div>
-                      <TermTooltip termId="rhr">FC rep</TermTooltip> <TermTooltip termId="z_score">z</TermTooltip>:{' '}
+                      <TermTooltip termId="rhr">{t('health.colRhr')}</TermTooltip>{' '}
+                      <TermTooltip termId="z_score">z</TermTooltip>:{' '}
                       {activeRun.readiness.components.rhrZ ?? '—'}
                     </div>
                     <div>
-                      <TermTooltip termId="sleep_debt">Deuda 7d</TermTooltip>:{' '}
+                      <TermTooltip termId="sleep_debt">{t('coach.signals.debt7d')}</TermTooltip>:{' '}
                       {activeRun.readiness.components.sleepDebt7dMin != null
                         ? `${activeRun.readiness.components.sleepDebt7dMin} min`
                         : '—'}
@@ -279,7 +289,9 @@ export function CoachOverviewReportCard({
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-amber-300/90 pt-0.5">
                           {respPen && (
                             <span>
-                              <TermTooltip termId="respiratory_rate">FR</TermTooltip>{' '}
+                              <TermTooltip termId="respiratory_rate">
+                                {locale === 'en' ? 'RR' : 'FR'}
+                              </TermTooltip>{' '}
                               <TermTooltip termId="z_score">z</TermTooltip>:{' '}
                               {activeRun.readiness.components.respiratoryZ}
                             </span>
@@ -302,7 +314,7 @@ export function CoachOverviewReportCard({
                 <div className="rounded-2xl bg-zinc-950/90 border border-sky-500/25 px-4 py-3 min-w-[190px] space-y-1">
                   <div className="text-[11px] text-sky-300 flex items-center gap-1.5 font-medium">
                     <Sunrise className="w-3.5 h-3.5" />
-                    <span>Despertar ({wakeupCard.dateIso})</span>
+                    <span>{t('coach.report.wakeupDate', { date: wakeupCard.dateIso })}</span>
                   </div>
                   <div className="flex items-baseline gap-2">
                     <span className="text-xl font-bold text-zinc-100 tabular-nums">
@@ -322,13 +334,14 @@ export function CoachOverviewReportCard({
                   </div>
                   <div className="text-[10px] text-zinc-400 space-y-0.5 tabular-nums">
                     <div>
-                      Despertar: {wakeupCard.waketimeClock ?? '—'} · Readiness:{' '}
+                      {t('coach.report.wakeupLabel')}: {wakeupCard.waketimeClock ?? '—'} · Readiness:{' '}
                       {wakeupCard.readiness.score ?? '—'}
                     </div>
                     <div>
-                      HRV: {wakeupCard.hrvMs != null ? `${wakeupCard.hrvMs} ms` : '—'} · FC rep:{' '}
+                      HRV: {wakeupCard.hrvMs != null ? `${wakeupCard.hrvMs} ms` : '—'} ·{' '}
+                      {t('health.colRhr')}:{' '}
                       {wakeupCard.restingHrBpm != null
-                        ? `${wakeupCard.restingHrBpm} ppm`
+                        ? `${wakeupCard.restingHrBpm} bpm`
                         : '—'}
                     </div>
                   </div>
@@ -342,7 +355,7 @@ export function CoachOverviewReportCard({
             <div className="rounded-xl bg-amber-500/10 border border-amber-500/25 px-3 py-2 text-[11px] text-amber-200 flex flex-wrap items-center gap-2">
               <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
               <span>
-                Números no encontrados en los datos ({unmatched.length}):{' '}
+                {t('coach.report.unmatchedNumbers', { count: unmatched.length })}{' '}
                 <span className="font-mono">{unmatched.join(', ')}</span>
               </span>
             </div>
@@ -421,16 +434,16 @@ export function CoachOverviewReportCard({
                     <span>
                       {period === 'day'
                         ? activeRun.edition === 'morning'
-                          ? 'Recomendaciones para hoy'
-                          : 'Recomendaciones para el día siguiente'
+                          ? t('coach.report.recToday')
+                          : t('coach.report.recTomorrow')
                         : period === 'week'
-                          ? 'Recomendaciones para la semana entrante'
-                          : 'Recomendaciones para el próximo mes'}
+                          ? t('coach.report.recNextWeek')
+                          : t('coach.report.recNextMonth')}
                     </span>
                   </h3>
                   {period !== 'day' && postPeriodWakeup && (
                     <span className="text-[10px] px-2 py-0.5 rounded-full bg-sky-500/15 border border-sky-500/30 text-sky-300">
-                      Sueño post-periodo incluido
+                      {t('coach.report.postSleepIncluded')}
                     </span>
                   )}
                 </div>
@@ -450,7 +463,7 @@ export function CoachOverviewReportCard({
             <div className="rounded-xl bg-violet-500/5 border border-violet-500/25 p-3.5 space-y-2">
               <h3 className="text-xs font-semibold text-violet-300 flex items-center gap-1.5">
                 <GitBranch className="w-3.5 h-3.5" />
-                <span>Diagnóstico Cruzado (Sinergias)</span>
+                <span>{t('coach.report.crossDiagnosisTitle')}</span>
               </h3>
               <ul className="space-y-2 text-xs text-zinc-200">
                 {activeRun.output.diagnostico_cruzado!.map((item, i) => (
@@ -473,10 +486,12 @@ export function CoachOverviewReportCard({
               <summary className="cursor-pointer flex items-center justify-between gap-2 text-zinc-300 font-medium">
                 <span className="inline-flex items-center gap-1.5">
                   <Wrench className="w-3.5 h-3.5 text-violet-400" />
-                  <span>Traza de investigación ({activeRunTrace.length} eventos)</span>
+                  <span>{t('coach.report.traceTitle', { count: activeRunTrace.length })}</span>
                 </span>
                 <span className="text-[11px] text-zinc-500">
-                  {activeRunTrace.filter((t) => t.type === 'tool_call').length} consultas a herramientas
+                  {t('coach.report.toolCallsCount', {
+                    count: activeRunTrace.filter((ev) => ev.type === 'tool_call').length,
+                  })}
                 </span>
               </summary>
               <div className="mt-2.5 space-y-1.5">
@@ -537,7 +552,7 @@ export function CoachOverviewReportCard({
                 }`}
               >
                 <ThumbsUp className="w-3.5 h-3.5" />
-                <span>Útil</span>
+                <span>{t('coach.panel.rateGood')}</span>
               </button>
               <button
                 type="button"
@@ -557,7 +572,7 @@ export function CoachOverviewReportCard({
                 }`}
               >
                 <ThumbsDown className="w-3.5 h-3.5" />
-                <span>Flojo</span>
+                <span>{t('coach.report.rateWeak')}</span>
               </button>
               {coachDiagnosticsMode && (
                 <>
@@ -565,7 +580,7 @@ export function CoachOverviewReportCard({
                     type="text"
                     value={ratingNote}
                     onChange={(e) => onChangeRatingNote(e.target.value)}
-                    placeholder="Nota rápida (ej. alucinó sueño, buen tono...)"
+                    placeholder={t('coach.report.ratingNotePlaceholder')}
                     className="flex-1 min-w-[180px] px-3 py-1.5 rounded-xl bg-zinc-950 border border-zinc-800 text-xs text-zinc-200"
                   />
                   <button
@@ -582,7 +597,7 @@ export function CoachOverviewReportCard({
                     }
                     className="px-3 py-1.5 rounded-xl border border-zinc-700 hover:bg-zinc-800 text-xs text-zinc-200 cursor-pointer"
                   >
-                    Guardar nota
+                    {t('coach.report.saveNote')}
                   </button>
                 </>
               )}
@@ -599,7 +614,7 @@ export function CoachOverviewReportCard({
                 ) : (
                   <ChevronDown className="w-3.5 h-3.5" />
                 )}
-                <span>Ver datos y pasos</span>
+                <span>{t('coach.report.viewDataSteps')}</span>
               </button>
             )}
           </div>

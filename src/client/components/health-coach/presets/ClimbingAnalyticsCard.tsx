@@ -16,54 +16,50 @@ import type {
   CoachClimbingMonthPointDTO,
   CoachClimbingPeriodSummaryDTO,
 } from '../../../../shared/types.js';
+import { getClimbingColorLabel } from '../../../i18n/domain-labels.js';
+import { useI18n } from '../../../i18n/index.js';
+import type { TranslationKey } from '../../../i18n/types.js';
 import { TermTooltip } from '../../TermTooltip.js';
 
 const VERDICT_META: Record<
   ClimbingInterferenceVerdict,
-  { label: string; cls: string }
+  { labelKey: TranslationKey; cls: string }
 > = {
   interferencia: {
-    label: 'Interferencia',
+    labelKey: 'preset.climb.verdictInterference',
     cls: 'bg-rose-500/15 text-rose-300 border-rose-500/35',
   },
   sinergia: {
-    label: 'Sinergia',
+    labelKey: 'preset.climb.verdictSynergy',
     cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
   },
   neutro: {
-    label: 'Neutro',
+    labelKey: 'preset.climb.verdictNeutral',
     cls: 'bg-zinc-800 text-zinc-300 border-zinc-700',
   },
   insuficiente: {
-    label: 'Datos insuficientes',
+    labelKey: 'preset.climb.verdictInsufficient',
     cls: 'bg-amber-500/15 text-amber-300 border-amber-500/35',
   },
   descriptivo: {
-    label: 'Descriptivo',
+    labelKey: 'preset.climb.verdictDescriptive',
     cls: 'bg-sky-500/15 text-sky-300 border-sky-500/30',
   },
 };
 
-const MONTH_SHORT_ES = [
-  'ene',
-  'feb',
-  'mar',
-  'abr',
-  'may',
-  'jun',
-  'jul',
-  'ago',
-  'sep',
-  'oct',
-  'nov',
-  'dic',
-] as const;
-
-function formatShortMonth(monthIso: string): string {
+function formatShortMonth(monthIso: string, locale: 'es' | 'en'): string {
   const [y, m] = monthIso.split('-');
   const idx = Number(m) - 1;
-  const label = MONTH_SHORT_ES[idx] ?? m;
-  return `${label} ${y?.slice(-2) ?? ''}`.trim();
+  if (!Number.isFinite(idx) || idx < 0 || idx > 11) {
+    return `${m ?? ''} ${y?.slice(-2) ?? ''}`.trim();
+  }
+  const monthLabel = new Intl.DateTimeFormat(locale === 'en' ? 'en-US' : 'es-ES', {
+    month: 'short',
+    timeZone: 'UTC',
+  })
+    .format(new Date(Date.UTC(Number(y) || 2025, idx, 15)))
+    .replace(/\.$/, '');
+  return `${monthLabel} ${y?.slice(-2) ?? ''}`.trim();
 }
 
 function formatDeltaWithUnit(delta: number | null, unit: string): string {
@@ -83,16 +79,17 @@ function MonthlyTooltip({
   active?: boolean;
   payload?: ReadonlyArray<{ payload?: MonthlyChartRow }>;
 }) {
+  const { t } = useI18n();
   if (!active || !payload || payload.length === 0) return null;
   const row = payload[0]?.payload;
   if (!row) return null;
 
   const layerLabel =
     row.dataLayer === 'rutas'
-      ? 'Detalle por rutas'
+      ? t('preset.climb.layerRoutes')
       : row.dataLayer === 'telemetria'
-        ? 'Solo telemetría (Google Health)'
-        : 'Sin sesiones';
+        ? t('preset.climb.layerTelemetry')
+        : t('preset.climb.layerNone');
 
   return (
     <div className="rounded-xl bg-zinc-950/95 border border-zinc-700 px-3 py-2 text-[11px] text-zinc-200 shadow-lg space-y-1 tabular-nums">
@@ -100,17 +97,17 @@ function MonthlyTooltip({
         {row.monthIso} · <span className="font-normal text-zinc-400">{layerLabel}</span>
       </div>
       <div>
-        Sesiones: <strong>{row.sessions}</strong> ({row.minutes} min)
+        {t('preset.climb.sessions')}: <strong>{row.sessions}</strong> ({row.minutes} min)
       </div>
       {row.routes > 0 && (
         <>
           <div>
-            Encadenes: <strong>{row.sends}/{row.routes}</strong>
+            {t('preset.climb.sends')}: <strong>{row.sends}/{row.routes}</strong>
             {row.flashRatePct !== null ? ` · Flash ${row.flashRatePct}%` : ''}
           </div>
           {row.maxSendLabel && (
             <div>
-              Grado máx.: <strong className="text-amber-300">{row.maxSendLabel}</strong>
+              {t('preset.climb.maxGradeLabel')}: <strong className="text-amber-300">{row.maxSendLabel}</strong>
             </div>
           )}
         </>
@@ -120,6 +117,7 @@ function MonthlyTooltip({
 }
 
 function InterferenceRow({ item }: { item: CoachClimbingInterferenceDTO }) {
+  const { t } = useI18n();
   const badge = VERDICT_META[item.verdict];
   const unitSuffix = item.unit === '%' ? '%' : ` ${item.unit}`;
 
@@ -132,7 +130,7 @@ function InterferenceRow({ item }: { item: CoachClimbingInterferenceDTO }) {
         <span
           className={`px-1.5 py-0.5 rounded-full text-[10px] font-medium border shrink-0 ${badge.cls}`}
         >
-          {badge.label}
+          {t(badge.labelKey)}
         </span>
       </div>
 
@@ -178,6 +176,7 @@ function InterferenceRow({ item }: { item: CoachClimbingInterferenceDTO }) {
 }
 
 export function ClimbingAnalyticsCard({ data }: { data: CoachClimbingPeriodSummaryDTO }) {
+  const { locale, t } = useI18n();
   const maxPyramidCount = Math.max(
     1,
     ...data.pyramid.map((lvl) => lvl.sends + lvl.attemptedOnly)
@@ -190,7 +189,7 @@ export function ClimbingAnalyticsCard({ data }: { data: CoachClimbingPeriodSumma
 
   const monthlyChartData: MonthlyChartRow[] = data.monthly.map((m) => ({
     ...m,
-    label: formatShortMonth(m.monthIso),
+    label: formatShortMonth(m.monthIso, locale),
   }));
   const hasAnyMonthlySessions = monthlyChartData.some((m) => m.sessions > 0);
   const hasAnyMonthlyGrade = monthlyChartData.some((m) => m.maxSendScore !== null);
@@ -203,10 +202,13 @@ export function ClimbingAnalyticsCard({ data }: { data: CoachClimbingPeriodSumma
       {/* Cabecera */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h4 className="text-xs font-semibold text-amber-200">
-          Escalada Indoor (Escala Natural Climb)
+          {t('preset.climb.title')}
         </h4>
         <span className="text-[11px] text-zinc-400 tabular-nums">
-          {data.sessionsCount} ses. · {data.totalMinutes} min en periodo
+          {t('preset.climb.periodSummary', {
+            sessions: data.sessionsCount,
+            minutes: data.totalMinutes,
+          })}
         </span>
       </div>
 
@@ -214,7 +216,7 @@ export function ClimbingAnalyticsCard({ data }: { data: CoachClimbingPeriodSumma
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 text-xs tabular-nums">
         <div className="rounded-lg bg-zinc-950/75 border border-zinc-800/80 px-2.5 py-2 space-y-0.5">
           <span className="block text-[10px] text-zinc-500">
-            <TermTooltip termId="climbing_send_rate">Rutas encadenadas</TermTooltip>
+            <TermTooltip termId="climbing_send_rate">{t('preset.climb.routesSent')}</TermTooltip>
           </span>
           <span className="block font-semibold text-zinc-100">
             {data.completedRoutes}/{data.totalRoutes}
@@ -227,33 +229,37 @@ export function ClimbingAnalyticsCard({ data }: { data: CoachClimbingPeriodSumma
         </div>
 
         <div className="rounded-lg bg-zinc-950/75 border border-zinc-800/80 px-2.5 py-2 space-y-0.5">
-          <span className="block text-[10px] text-zinc-500">Grado máximo</span>
+          <span className="block text-[10px] text-zinc-500">{t('preset.climb.maxGrade')}</span>
           <span className="block font-semibold text-amber-300">
             {data.bestGradeLabel ?? '—'}
           </span>
           <span className="block text-[10px] text-zinc-500">
-            Previo: {data.prevBestGradeLabel ?? '—'}
+            {t('preset.climb.prev')}: {data.prevBestGradeLabel ?? '—'}
           </span>
         </div>
 
         <div className="rounded-lg bg-zinc-950/75 border border-zinc-800/80 px-2.5 py-2 space-y-0.5">
           <span className="block text-[10px] text-zinc-500">
-            <TermTooltip termId="climbing_flash">A vista / Flash</TermTooltip>
+            <TermTooltip termId="climbing_flash">{t('preset.climb.onsightFlash')}</TermTooltip>
           </span>
           <span className="block font-semibold text-emerald-300">
             {data.flashRatePct != null ? `${data.flashRatePct}% (${data.flashCount})` : '—'}
           </span>
           <span className="block text-[10px] text-zinc-500">
-            Previo: {data.prevFlashRatePct != null ? `${data.prevFlashRatePct}%` : '—'}
+            {t('preset.climb.prev')}: {data.prevFlashRatePct != null ? `${data.prevFlashRatePct}%` : '—'}
           </span>
         </div>
 
         <div className="rounded-lg bg-zinc-950/75 border border-zinc-800/80 px-2.5 py-2 space-y-0.5">
-          <span className="block text-[10px] text-zinc-500">Intentos / encadene</span>
+          <span className="block text-[10px] text-zinc-500">{t('preset.climb.attemptsPerSend')}</span>
           <span className="block font-semibold text-zinc-100">
-            {data.avgAttemptsPerSend != null ? `${data.avgAttemptsPerSend} int.` : '—'}
+            {data.avgAttemptsPerSend != null
+              ? `${data.avgAttemptsPerSend} ${t('preset.climb.attemptsShort')}`
+              : '—'}
           </span>
-          <span className="block text-[10px] text-zinc-500">PRs rocódromo: {data.prCount}</span>
+          <span className="block text-[10px] text-zinc-500">
+            {t('preset.climb.gymPrs', { count: data.prCount })}
+          </span>
         </div>
       </div>
 
@@ -263,18 +269,17 @@ export function ClimbingAnalyticsCard({ data }: { data: CoachClimbingPeriodSumma
         <div className="rounded-lg bg-zinc-950/70 border border-zinc-800/80 p-3 space-y-2">
           <div className="flex items-center justify-between gap-2">
             <h5 className="text-[11px] font-semibold text-zinc-200">
-              <TermTooltip termId="climbing_pyramid">Pirámide Natural Climb</TermTooltip>
+              <TermTooltip termId="climbing_pyramid">{t('preset.climb.pyramidTitle')}</TermTooltip>
             </h5>
-            <span className="text-[10px] text-zinc-500">Techo arriba · color más difícil</span>
+            <span className="text-[10px] text-zinc-500">{t('preset.climb.pyramidHint')}</span>
           </div>
 
           {data.pyramid.length === 0 ? (
-            <p className="text-[11px] text-zinc-500">
-              Registra rutas con color o grado en el periodo para ver la pirámide.
-            </p>
+            <p className="text-[11px] text-zinc-500">{t('preset.climb.pyramidEmpty')}</p>
           ) : (
             <div className="space-y-1.5">
               {data.pyramid.map((lvl) => {
+                const colorLabel = getClimbingColorLabel(lvl.color, locale);
                 const totalLevel = lvl.sends + lvl.attemptedOnly;
                 const widthPct = Math.max(8, Math.round((totalLevel / maxPyramidCount) * 100));
                 const sendsPctOfBar =
@@ -292,14 +297,20 @@ export function ClimbingAnalyticsCard({ data }: { data: CoachClimbingPeriodSumma
                         className="w-2.5 h-2.5 rounded-full border border-white/20 shrink-0"
                         style={{ backgroundColor: lvl.hex }}
                       />
-                      <span className="text-zinc-200 truncate">{lvl.colorEs}</span>
+                      <span className="text-zinc-200 truncate">{colorLabel}</span>
                     </div>
 
                     <div className="flex justify-center">
                       <div
                         className="h-4 rounded-md overflow-hidden flex bg-zinc-900 border border-zinc-800/90"
                         style={{ width: `${widthPct}%` }}
-                        title={`${lvl.colorEs} (${lvl.gradeRange}): ${lvl.sends} encadenadas (${lvl.flashSends} flash), ${lvl.attemptedOnly} proyecto`}
+                        title={t('preset.climb.pyramidBarTitle', {
+                          color: colorLabel,
+                          range: lvl.gradeRange,
+                          sends: lvl.sends,
+                          flash: lvl.flashSends,
+                          projects: lvl.attemptedOnly,
+                        })}
                       >
                         {lvl.sends > 0 && (
                           <div
@@ -324,7 +335,8 @@ export function ClimbingAnalyticsCard({ data }: { data: CoachClimbingPeriodSumma
                     </div>
 
                     <div className="text-right text-[10px] text-zinc-400 whitespace-nowrap">
-                      <strong className="text-zinc-100">{lvl.sends}</strong> enc.
+                      <strong className="text-zinc-100">{lvl.sends}</strong>{' '}
+                      {t('preset.climb.sendShort')}
                       {lvl.flashSends > 0 && (
                         <span className="text-emerald-300"> ({lvl.flashSends}⚡)</span>
                       )}
@@ -343,17 +355,15 @@ export function ClimbingAnalyticsCard({ data }: { data: CoachClimbingPeriodSumma
         <div className="rounded-lg bg-zinc-950/70 border border-zinc-800/80 p-3 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <h5 className="text-[11px] font-semibold text-zinc-200">
-              Pegues por ruta (Flash vs. trabajadas)
+              {t('preset.climb.attemptsTitle')}
             </h5>
             <span className="text-[10px] text-zinc-500 tabular-nums">
-              {attemptsTotal} rutas
+              {t('preset.climb.routesCount', { count: attemptsTotal })}
             </span>
           </div>
 
           {attemptsTotal === 0 ? (
-            <p className="text-[11px] text-zinc-500">
-              Sin rutas registradas en el periodo para desglosar intentos.
-            </p>
+            <p className="text-[11px] text-zinc-500">{t('preset.climb.attemptsEmpty')}</p>
           ) : (
             <div className="space-y-2.5">
               <div className="h-4 w-full rounded-md overflow-hidden flex bg-zinc-900 border border-zinc-800">
@@ -387,28 +397,28 @@ export function ClimbingAnalyticsCard({ data }: { data: CoachClimbingPeriodSumma
                 <div className="flex items-center justify-between rounded bg-zinc-900/70 px-2 py-1">
                   <span className="flex items-center gap-1.5 text-zinc-300">
                     <span className="w-2 h-2 rounded-full bg-emerald-400" />
-                    Flash (1 int.)
+                    {t('preset.climb.flashOne')}
                   </span>
                   <strong className="text-zinc-100">{data.attempts.flash}</strong>
                 </div>
                 <div className="flex items-center justify-between rounded bg-zinc-900/70 px-2 py-1">
                   <span className="flex items-center gap-1.5 text-zinc-300">
                     <span className="w-2 h-2 rounded-full bg-sky-400" />
-                    2–3 pegues
+                    {t('preset.climb.twoToThree')}
                   </span>
                   <strong className="text-zinc-100">{data.attempts.twoToThree}</strong>
                 </div>
                 <div className="flex items-center justify-between rounded bg-zinc-900/70 px-2 py-1">
                   <span className="flex items-center gap-1.5 text-zinc-300">
                     <span className="w-2 h-2 rounded-full bg-amber-400" />
-                    4+ pegues
+                    {t('preset.climb.fourPlus')}
                   </span>
                   <strong className="text-zinc-100">{data.attempts.fourPlus}</strong>
                 </div>
                 <div className="flex items-center justify-between rounded bg-zinc-900/70 px-2 py-1">
                   <span className="flex items-center gap-1.5 text-zinc-300">
                     <span className="w-2 h-2 rounded-full bg-zinc-600" />
-                    Proyecto
+                    {t('preset.climb.project')}
                   </span>
                   <strong className="text-zinc-100">{data.attempts.projects}</strong>
                 </div>
@@ -422,27 +432,27 @@ export function ClimbingAnalyticsCard({ data }: { data: CoachClimbingPeriodSumma
       <div className="rounded-lg bg-zinc-950/70 border border-zinc-800/80 p-3 space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h5 className="text-[11px] font-semibold text-zinc-200">
-            Evolución mensual ({data.windows.monthlyMonths} meses)
+            {t('preset.climb.monthlyTitle', { months: data.windows.monthlyMonths })}
           </h5>
           <div className="flex flex-wrap items-center gap-3 text-[10px] text-zinc-400">
             <span className="inline-flex items-center gap-1">
               <span className="w-2 h-2 rounded-sm bg-emerald-500" />
-              Con rutas
+              {t('preset.climb.legendRoutes')}
             </span>
             <span className="inline-flex items-center gap-1">
               <span className="w-2 h-2 rounded-sm bg-zinc-600" />
-              Solo telemetría
+              {t('preset.climb.legendTelemetry')}
             </span>
             <span className="inline-flex items-center gap-1">
               <span className="w-2.5 h-0.5 bg-amber-400" />
-              Grado máx.
+              {t('preset.climb.legendMaxGrade')}
             </span>
           </div>
         </div>
 
         {!hasAnyMonthlySessions ? (
           <p className="text-[11px] text-zinc-500">
-            Sin sesiones de escalada registradas en los últimos {data.windows.monthlyMonths} meses.
+            {t('preset.climb.monthlyEmpty', { months: data.windows.monthlyMonths })}
           </p>
         ) : (
           <div className="h-44 w-full">
@@ -513,18 +523,18 @@ export function ClimbingAnalyticsCard({ data }: { data: CoachClimbingPeriodSumma
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h5 className="text-[11px] font-semibold text-zinc-200">
               <TermTooltip termId="climbing_interference">
-                Cruce de fatiga escalada ↔ fuerza (48–72 h)
+                {t('preset.climb.interferenceTitle')}
               </TermTooltip>
             </h5>
             <span className="text-[10px] text-zinc-500 tabular-nums">
-              Ventana {data.windows.interferenceDays}d
+              {t('preset.climb.windowDays', { days: data.windows.interferenceDays })}
             </span>
           </div>
 
           {detailedInterference.length > 0 && (
             <div className="space-y-1.5">
               <p className="text-[10px] uppercase tracking-wide text-zinc-500 font-medium">
-                Métricas detalladas (rutas y series manuales)
+                {t('preset.climb.detailedLayerTitle')}
               </p>
               <div className="grid md:grid-cols-2 gap-2">
                 {detailedInterference.map((item) => (
@@ -537,7 +547,7 @@ export function ClimbingAnalyticsCard({ data }: { data: CoachClimbingPeriodSumma
           {proxyInterference.length > 0 && (
             <div className="space-y-1.5">
               <p className="text-[10px] uppercase tracking-wide text-zinc-500 font-medium">
-                Proxies históricos (Google Health · descriptivo)
+                {t('preset.climb.proxyLayerTitle')}
               </p>
               <div className="grid md:grid-cols-2 gap-2">
                 {proxyInterference.map((item) => (

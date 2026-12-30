@@ -195,7 +195,7 @@ export function createFitnessRoutes(
     const queryPreset = routineAuditPresetSchema.safeParse(c.req.query('preset'));
     const preset = queryPreset.success
       ? queryPreset.data
-      : (s?.fitnessRoutineAuditPreset ?? 'balanced');
+      : (s?.fitnessRoutineAuditPreset ?? 'essential');
     return c.json(
       fitness.getRoutineAudit(
         s?.fitnessWeeklyWorkoutGoal ?? 4,

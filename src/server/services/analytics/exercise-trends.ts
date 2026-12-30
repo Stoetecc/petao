@@ -336,6 +336,30 @@ function resolveTrendClassification(params: {
     };
   }
 
+  // Caída gradual sostenida a lo largo de la ventana (cuando el detector ventana corta devuelve 'none')
+  if (params.points.length >= 4 && params.deltaPct !== null) {
+    const latest = params.points[params.points.length - 1]!;
+    const prev = params.points[params.points.length - 2]!;
+    const firstHalf = params.points.slice(0, Math.floor(params.points.length / 2));
+    const firstHalfMedian = median(firstHalf.map((p) => p.capacity));
+    const sustainedDrop =
+      params.loadMode === 'assisted' ? params.deltaPct >= 3.5 : params.deltaPct <= -3.5;
+    if (
+      !latest.isPr &&
+      sustainedDrop &&
+      firstHalfMedian !== null &&
+      firstHalfMedian > 0 &&
+      prev.capacity < firstHalfMedian &&
+      latest.capacity < firstHalfMedian
+    ) {
+      return {
+        trend: 'retroceso',
+        regressionReason: 'persistente',
+        referenceValue: round1(firstHalfMedian),
+      };
+    }
+  }
+
   const recentPoints = params.points.slice(-2);
   const recentPrCount =
     recentPoints.length > 0

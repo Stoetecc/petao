@@ -66,7 +66,7 @@ export function MetricTile({
 }
 
 function splitLawSummary(summary: string): { main: string; stats: string | null } {
-  const idx = summary.indexOf('(Mediana ');
+  const idx = summary.search(/\((?:Mediana|Median)\s/);
   if (idx <= 0) return { main: summary, stats: null };
   return {
     main: summary.slice(0, idx).trim(),

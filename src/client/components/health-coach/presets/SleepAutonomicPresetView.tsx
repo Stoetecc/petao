@@ -11,6 +11,7 @@ import {
   YAxis,
 } from 'recharts';
 import type { CoachAnalyticsResponseDTO } from '../../../../shared/types.js';
+import { useI18n } from '../../../i18n/index.js';
 import { formatDateIso } from '../../../lib/format.js';
 import { TermTooltip } from '../../TermTooltip.js';
 import { NocturnalMetricsStrip } from '../NocturnalMetricsStrip.js';
@@ -28,6 +29,7 @@ export function SleepAutonomicPresetView({
 }: {
   data: CoachAnalyticsResponseDTO['presets']['sleepAutonomic'];
 }) {
+  const { t } = useI18n();
   const { kpis, series, conditioned } = data;
   const goalHours = Math.round((kpis.goalMinutes / 60) * 10) / 10;
 
@@ -35,19 +37,19 @@ export function SleepAutonomicPresetView({
     <div className="space-y-4">
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
         <div className="rounded-xl bg-zinc-950/80 border border-zinc-800 p-3 space-y-1 tabular-nums">
-          <div className="text-[11px] text-zinc-400">Sueño medio</div>
+          <div className="text-[11px] text-zinc-400">{t('preset.sleep.avgSleep')}</div>
           <div className="text-xl font-bold text-zinc-100">{formatMinToHm(kpis.avgDurationMin)}</div>
           <div className="text-[10px] text-zinc-500">
-            Objetivo: {formatMinToHm(kpis.goalMinutes)}
+            {t('preset.sleep.goal', { goal: formatMinToHm(kpis.goalMinutes) })}
             {kpis.deltaPrevMin !== null
-              ? ` · ${kpis.deltaPrevMin > 0 ? `+${kpis.deltaPrevMin}` : kpis.deltaPrevMin}m vs ant.`
+              ? ` · ${kpis.deltaPrevMin > 0 ? `+${kpis.deltaPrevMin}` : kpis.deltaPrevMin}m ${t('preset.sleep.vsPrev')}`
               : ''}
           </div>
         </div>
 
         <div className="rounded-xl bg-zinc-950/80 border border-zinc-800 p-3 space-y-1 tabular-nums">
           <div className="text-[11px] text-zinc-400">
-            <TermTooltip termId="sleep_debt">Deuda acumulada (7d)</TermTooltip>
+            <TermTooltip termId="sleep_debt">{t('preset.sleep.debt7d')}</TermTooltip>
           </div>
           <div
             className={`text-xl font-bold ${
@@ -61,30 +63,35 @@ export function SleepAutonomicPresetView({
             {kpis.debt7dMin !== null ? formatMinToHm(kpis.debt7dMin) : '—'}
           </div>
           <div className="text-[10px] text-zinc-500">
-            Días con pre-entreno: {kpis.preWorkoutDays}
+            {t('preset.sleep.preWorkoutDays', { count: kpis.preWorkoutDays })}
           </div>
         </div>
 
         <div className="rounded-xl bg-zinc-950/80 border border-zinc-800 p-3 space-y-1 tabular-nums">
-          <div className="text-[11px] text-zinc-400">Fases del sueño</div>
+          <div className="text-[11px] text-zinc-400">{t('preset.sleep.stages')}</div>
           <div className="text-sm font-semibold text-zinc-100">
-            <TermTooltip termId="sleep_deep">Prof</TermTooltip> {kpis.deepPct ?? '—'}% ·{' '}
-            <TermTooltip termId="sleep_rem">REM</TermTooltip> {kpis.remPct ?? '—'}%
+            <TermTooltip termId="sleep_deep">{t('preset.sleep.deepShort')}</TermTooltip>{' '}
+            {kpis.deepPct ?? '—'}% · <TermTooltip termId="sleep_rem">REM</TermTooltip>{' '}
+            {kpis.remPct ?? '—'}%
           </div>
-          <div className="text-[10px] text-zinc-500">Despierto: {kpis.awakePct ?? '—'}%</div>
+          <div className="text-[10px] text-zinc-500">
+            {t('preset.sleep.awake', { pct: kpis.awakePct ?? '—' })}
+          </div>
         </div>
 
         <div className="rounded-xl bg-zinc-950/80 border border-zinc-800 p-3 space-y-1 tabular-nums">
           <div className="text-[11px] text-zinc-400">
-            <TermTooltip termId="circadian_regularity">Regularidad horaria</TermTooltip>
+            <TermTooltip termId="circadian_regularity">{t('preset.sleep.regularity')}</TermTooltip>
           </div>
           <div className="text-sm font-semibold text-zinc-100">
             {kpis.avgBedtime ?? '—'} → {kpis.avgWaketime ?? '—'}
           </div>
           <div className="text-[10px] text-zinc-500">
-            Desv. acostarse: {kpis.bedtimeStdMin !== null ? `±${kpis.bedtimeStdMin} min` : '—'}
+            {t('preset.sleep.bedtimeStd', {
+              val: kpis.bedtimeStdMin !== null ? `±${kpis.bedtimeStdMin} min` : '—',
+            })}
             {kpis.weekendDeltaMin !== null
-              ? ` · Finde: ${kpis.weekendDeltaMin > 0 ? `+${kpis.weekendDeltaMin}` : kpis.weekendDeltaMin}m`
+              ? ` · ${t('preset.sleep.weekend')}: ${kpis.weekendDeltaMin > 0 ? `+${kpis.weekendDeltaMin}` : kpis.weekendDeltaMin}m`
               : ''}
           </div>
         </div>
@@ -101,11 +108,11 @@ export function SleepAutonomicPresetView({
       <div className="rounded-xl bg-zinc-950/75 border border-zinc-800/80 p-3.5 space-y-3">
         <div>
           <h4 className="text-xs font-semibold text-zinc-200">
-            Horas de sueño × <TermTooltip termId="hrv">HRV</TermTooltip> matutina (con marcadores de
-            pre-entreno)
+            {t('preset.sleep.chartTitlePrefix')} <TermTooltip termId="hrv">HRV</TermTooltip>{' '}
+            {t('preset.sleep.chartTitleSuffix')}
           </h4>
           <p className="text-[11px] text-zinc-500">
-            Barras ámbar: día con pre-entreno. Línea punteada: objetivo ({goalHours} h).
+            {t('preset.sleep.chartSubtitle', { hours: goalHours })}
           </p>
         </div>
 
@@ -147,7 +154,13 @@ export function SleepAutonomicPresetView({
                 stroke="#38bdf8"
                 strokeDasharray="4 4"
               />
-              <Bar yAxisId="sleep" dataKey="sleepHours" name="Sueño (h)" fill="#38bdf8" radius={[4, 4, 0, 0]}>
+              <Bar
+                yAxisId="sleep"
+                dataKey="sleepHours"
+                name={t('preset.sleep.seriesSleepHours')}
+                fill="#38bdf8"
+                radius={[4, 4, 0, 0]}
+              >
                 {series.map((entry) => (
                   <Cell
                     key={entry.dateIso}
@@ -180,12 +193,14 @@ export function SleepAutonomicPresetView({
       {/* Conditioned Comparisons */}
       <div className="space-y-2">
         <h4 className="text-xs font-semibold text-zinc-300">
-          <TermTooltip termId="conditioned_comparison">Comparativas condicionadas</TermTooltip> (histórico
-          90 días)
+          <TermTooltip termId="conditioned_comparison">
+            {t('preset.sleep.conditionedTerm')}
+          </TermTooltip>{' '}
+          {t('preset.sleep.conditionedSuffix')}
         </h4>
         <ConditionedCards
           items={conditioned}
-          emptyMessage="Aún no hay suficientes noches contrastadas (mínimo 5+5 y ≥14 días) para generar comparativas condicionadas."
+          emptyMessage={t('preset.sleep.conditionedEmpty')}
         />
       </div>
     </div>

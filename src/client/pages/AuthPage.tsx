@@ -65,10 +65,10 @@ export function AuthPage({ setupRequired, username, onSuccess }: AuthPageProps) 
             <button
               type="button"
               onClick={() => setLocale('es', { preAuthOverride: true })}
-              className={`px-2 py-0.5 rounded-md text-[10px] font-semibold transition-colors cursor-pointer ${
+              className={`min-h-9 min-w-10 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
                 locale === 'es'
                   ? 'bg-emerald-500/20 text-emerald-300'
-                  : 'text-zinc-500 hover:text-zinc-200'
+                  : 'text-zinc-400 hover:text-zinc-200'
               }`}
             >
               ES
@@ -76,10 +76,10 @@ export function AuthPage({ setupRequired, username, onSuccess }: AuthPageProps) 
             <button
               type="button"
               onClick={() => setLocale('en', { preAuthOverride: true })}
-              className={`px-2 py-0.5 rounded-md text-[10px] font-semibold transition-colors cursor-pointer ${
+              className={`min-h-9 min-w-10 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
                 locale === 'en'
                   ? 'bg-emerald-500/20 text-emerald-300'
-                  : 'text-zinc-500 hover:text-zinc-200'
+                  : 'text-zinc-400 hover:text-zinc-200'
               }`}
             >
               EN

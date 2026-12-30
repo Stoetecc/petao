@@ -5,6 +5,7 @@ import {
   computeBmrKcal,
   computeEstimatedMaxHrBpm,
   computeLeanMassAndFfmi,
+  computeRobustWeeklyWeightRateKg,
   computeWeightEmaSeries,
 } from '../../../../shared/body-metrics.js';
 import type { CoachReadinessDTO } from '../../../../shared/types.js';
@@ -56,6 +57,7 @@ export function buildCoachBiometrics(params: {
   maxDataDate: string;
   elapsedDays: number;
   isEntirePeriodFuture: boolean;
+  isProvisionalOpenDay?: boolean;
   sortedLogs: HealthDailyRow[];
   periodRows: HealthDailyRow[];
   window7dRows: HealthDailyRow[];
@@ -125,6 +127,7 @@ export function buildCoachBiometrics(params: {
     window30dRows,
     getter: (r) => r.hrvMs,
     roundFn: round1,
+    minScale: ROBUST_Z_MIN_SCALE.hrvMs,
   });
   const rhrStats = buildRecoveryMetricStats({
     period,
@@ -214,9 +217,15 @@ export function buildCoachBiometrics(params: {
   const sleep7dVals = extractNumbers(window7dRows, (r) =>
     r.sleepMinutes != null && r.sleepMinutes > 0 ? r.sleepMinutes : null
   );
-  const sleepDebt7dRaw =
+  const sleepDebt7dSum =
     sleep7dVals.length >= 3
       ? sleep7dVals.reduce((acc, mins) => acc + (goals.sleepMinutes - mins), 0)
+      : null;
+  const sleepDebt7dRaw =
+    sleepDebt7dSum !== null
+      ? sleep7dVals.length < 7
+        ? (sleepDebt7dSum * 7) / sleep7dVals.length
+        : sleepDebt7dSum
       : null;
   const sleepDebt7dMin = sleepDebt7dRaw !== null ? Math.round(Math.max(0, sleepDebt7dRaw)) : null;
 
@@ -295,12 +304,14 @@ export function buildCoachBiometrics(params: {
         };
 
   // Activity & Load
+  const suppressIncompleteDayActivityWorst = Boolean(params.isProvisionalOpenDay);
   const stepsComp = buildComparisonMetric({
     period,
     rangeStart,
     allRows: sortedLogs,
     getter: (r) => r.steps,
     roundFn: Math.round,
+    suppressWorstFlag: suppressIncompleteDayActivityWorst,
   });
   const activeMinComp = buildComparisonMetric({
     period,
@@ -308,6 +319,7 @@ export function buildCoachBiometrics(params: {
     allRows: sortedLogs,
     getter: (r) => r.activeMinutes,
     roundFn: Math.round,
+    suppressWorstFlag: suppressIncompleteDayActivityWorst,
   });
   const activeCalComp = buildComparisonMetric({
     period,
@@ -315,6 +327,7 @@ export function buildCoachBiometrics(params: {
     allRows: sortedLogs,
     getter: (r) => r.activeCaloriesKcal,
     roundFn: Math.round,
+    suppressWorstFlag: suppressIncompleteDayActivityWorst,
   });
   const totalCalComp = buildComparisonMetric({
     period,
@@ -322,6 +335,7 @@ export function buildCoachBiometrics(params: {
     allRows: sortedLogs,
     getter: (r) => r.totalCaloriesKcal,
     roundFn: Math.round,
+    suppressWorstFlag: suppressIncompleteDayActivityWorst,
   });
   const distanceComp = buildComparisonMetric({
     period,
@@ -329,6 +343,7 @@ export function buildCoachBiometrics(params: {
     allRows: sortedLogs,
     getter: (r) => (r.distanceMeters != null ? r.distanceMeters / 1000 : null),
     roundFn: round1,
+    suppressWorstFlag: suppressIncompleteDayActivityWorst,
   });
 
   const chronic21dRows = isEntirePeriodFuture
@@ -336,8 +351,16 @@ export function buildCoachBiometrics(params: {
     : filterRange(sortedLogs, shiftDateIso(effectiveRangeEnd, -27), shiftDateIso(effectiveRangeEnd, -7));
   const acute7Vals = extractNumbers(window7dRows, (r) => r.activeMinutes);
   const chronic21Vals = extractNumbers(chronic21dRows, (r) => r.activeMinutes);
-  const acute7dAvgMin = acute7Vals.length >= 3 ? round1(mean(acute7Vals)!) : null;
-  const chronic28dAvgMin = chronic21Vals.length >= 7 ? round1(mean(chronic21Vals)!) : null;
+  const chronic21DaysWithData = chronic21Vals.length;
+  const totalDaysWithData28 = acute7Vals.length + chronic21DaysWithData;
+  const acute7Sum = acute7Vals.reduce((acc, v) => acc + v, 0);
+  const chronic21Sum = chronic21Vals.reduce((acc, v) => acc + v, 0);
+  const acute7dAvgMin = acute7Vals.length >= 3 ? round1(acute7Sum / 7) : null;
+  const chronicDenom = totalDaysWithData28 >= 28 ? 21 : chronic21DaysWithData;
+  const chronic28dAvgMin =
+    chronic21DaysWithData >= 14 && chronicDenom > 0
+      ? round1(chronic21Sum / chronicDenom)
+      : null;
   const acwrRatio =
     acute7dAvgMin !== null && chronic28dAvgMin !== null && chronic28dAvgMin > 0
       ? round2(acute7dAvgMin / chronic28dAvgMin)
@@ -430,12 +453,14 @@ export function buildCoachBiometrics(params: {
     }
   }
 
-  const restDays = periodRows.filter(
-    (r) =>
-      (r.activeMinutes != null || r.steps != null) &&
-      (r.activeMinutes ?? 0) < 15 &&
-      (r.steps ?? 0) < 4000
-  ).length;
+  const restDays = suppressIncompleteDayActivityWorst
+    ? 0
+    : periodRows.filter(
+        (r) =>
+          (r.activeMinutes != null || r.steps != null) &&
+          (r.activeMinutes ?? 0) < 15 &&
+          (r.steps ?? 0) < 4000
+      ).length;
 
   // Body composition
   const sortedBody = [...params.bodyMetrics]
@@ -457,17 +482,12 @@ export function buildCoachBiometrics(params: {
   const emaWeightKg: number | null =
     emaHistory.length > 0 ? emaHistory[emaHistory.length - 1]!.ema : null;
 
-  let weeklyRateKg: number | null = null;
-  if (emaHistory.length >= 2) {
-    const latestEma = emaHistory[emaHistory.length - 1]!;
-    const refTarget = shiftDateIso(latestEma.dateIso, -7);
-    const olderCandidates = emaHistory.filter((e) => e.dateIso <= refTarget);
-    const ref = olderCandidates.length > 0 ? olderCandidates[olderCandidates.length - 1]! : emaHistory[0]!;
-    const daysDiff = Math.max(1, daysBetweenInclusive(ref.dateIso, latestEma.dateIso) - 1);
-    if (daysDiff >= 3) {
-      weeklyRateKg = round2(((latestEma.ema - ref.ema) / daysDiff) * 7);
-    }
-  }
+  const weeklyRateKg: number | null = computeRobustWeeklyWeightRateKg(emaSeries, {
+    anchorDateIso: maxDataDate,
+    windowDays: 28,
+    minSpanDays: 12,
+    minPoints: 3,
+  });
 
   const fatPoints = sortedBody.filter(
     (b): b is { dateIso: string; weightKg: number | null; bodyFatPct: number } =>
@@ -660,6 +680,8 @@ export function buildCoachBiometrics(params: {
       waketimeStdMin: waketimePeriod.stdMin,
       durationStdMin: durationStdPeriod !== null ? Math.round(durationStdPeriod) : null,
       regularity7d: {
+        avgBedtime: bedtime7d.avgClock,
+        avgWaketime: waketime7d.avgClock,
         bedtimeStdMin: bedtime7d.stdMin,
         waketimeStdMin: waketime7d.stdMin,
         durationStdMin: durationStd7d !== null ? Math.round(durationStd7d) : null,
@@ -668,6 +690,9 @@ export function buildCoachBiometrics(params: {
       weekendAvgMin,
       weekendDeltaMin,
       napDays,
+      ...(period === 'day'
+        ? { periodSleepSessions: periodRows[0]?.sleepSessions ?? null }
+        : {}),
     },
     activity: {
       steps: stepsComp,

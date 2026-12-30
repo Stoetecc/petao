@@ -171,22 +171,22 @@ export function EvidenceDetailModal({
           <div className="flex flex-wrap items-center gap-2 text-[11px] text-zinc-400">
             {item.dateIso && (
               <span className="px-2 py-0.5 rounded-lg bg-zinc-950 border border-zinc-800 font-mono">
-                Fecha: {item.dateIso}
+                {t('coach.evidence.date', { date: item.dateIso })}
               </span>
             )}
             {item.n != null && (
               <span className="px-2 py-0.5 rounded-lg bg-zinc-950 border border-zinc-800 tabular-nums">
-                Muestra n = {item.n}
+                {t('coach.evidence.sample', { n: item.n })}
               </span>
             )}
             {item.coverage != null && (
               <span className="px-2 py-0.5 rounded-lg bg-zinc-950 border border-zinc-800 tabular-nums">
-                Cobertura {Math.round(item.coverage * 100)}%
+                {t('coach.evidence.coverage', { pct: Math.round(item.coverage * 100) })}
               </span>
             )}
             {item.unit && (
               <span className="px-2 py-0.5 rounded-lg bg-zinc-950 border border-zinc-800">
-                Unidad: {item.unit}
+                {t('coach.evidence.unit', { unit: item.unit })}
               </span>
             )}
           </div>

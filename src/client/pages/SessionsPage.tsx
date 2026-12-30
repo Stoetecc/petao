@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { Suspense, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowDown, ArrowUp, CloudOff, Mountain, Play, RefreshCw, Sparkles, Trash2, X } from 'lucide-react';
@@ -41,10 +41,20 @@ import {
   useInvalidateFitness,
 } from '../components/fitness/useFitnessOverview.js';
 import { useWorkoutLauncher } from '../components/fitness/useWorkoutLauncher.js';
-import { PostWorkoutDebriefModal } from '../components/health-coach/PostWorkoutDebriefModal.js';
 import { PreWorkoutBriefingCard } from '../components/health-coach/PreWorkoutBriefingCard.js';
-import { ExerciseLibraryPickerModal } from '../components/fitness/routines/ExerciseLibraryPickerModal.js';
+import { lazyWithRetry } from '../lib/lazy-retry.js';
 import { useToast } from '../components/Toast.js';
+
+const PostWorkoutDebriefModal = lazyWithRetry(() =>
+  import('../components/health-coach/PostWorkoutDebriefModal.js').then((m) => ({
+    default: m.PostWorkoutDebriefModal,
+  }))
+);
+const ExerciseLibraryPickerModal = lazyWithRetry(() =>
+  import('../components/fitness/routines/ExerciseLibraryPickerModal.js').then((m) => ({
+    default: m.ExerciseLibraryPickerModal,
+  }))
+);
 
 export function SessionsPage() {
   const qc = useQueryClient();
@@ -147,7 +157,9 @@ export function SessionsPage() {
       const ghTxt =
         saved.linkedSource === 'google_health' ? ' · Google Health' : '';
       if (saved.activityKind === 'indoor_climbing' || saved.totalRoutes > 0) {
-        const gradeTxt = saved.bestClimbingGrade ? ` · max ${saved.bestClimbingGrade}` : '';
+        const gradeTxt = saved.bestClimbingGrade
+          ? t('history.maxGradeSuffix', { grade: saved.bestClimbingGrade })
+          : '';
         toast.success(
           t('sessions.savedClimbingToast', {
             name: saved.name,
@@ -694,7 +706,7 @@ export function SessionsPage() {
                     <button
                       type="button"
                       onClick={() => handleChangeHeatmapYear(null)}
-                      className={`px-2.5 py-1 rounded-lg text-xs cursor-pointer ${
+                      className={`min-h-9 px-3 py-1 rounded-lg text-xs cursor-pointer ${
                         selectedYear === null
                           ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
                           : 'text-zinc-400 hover:text-zinc-200'
@@ -707,7 +719,7 @@ export function SessionsPage() {
                         key={yr}
                         type="button"
                         onClick={() => handleChangeHeatmapYear(yr)}
-                        className={`px-2.5 py-1 rounded-lg text-xs tabular-nums cursor-pointer ${
+                        className={`min-h-9 px-3 py-1 rounded-lg text-xs tabular-nums cursor-pointer ${
                           selectedYear === yr
                             ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
                             : 'text-zinc-400 hover:text-zinc-200'
@@ -734,11 +746,11 @@ export function SessionsPage() {
                         className="w-2.5 h-2.5 rounded-sm"
                         style={{ backgroundColor: meta.solidHex }}
                       />
-                      <span>{meta.label}</span>
+                      <span>{t(`heatmap.activity.${kind}` as Parameters<typeof t>[0])}</span>
                     </span>
                   );
                 })}
-                <span className="text-zinc-600">{t('sessions.multiActivityHint')}</span>
+                <span className="text-zinc-400">{t('sessions.multiActivityHint')}</span>
               </div>
             </section>
 
@@ -760,17 +772,23 @@ export function SessionsPage() {
         )}
       </div>
 
-      <PostWorkoutDebriefModal
-        workoutId={debriefWorkoutId}
-        onClose={() => setDebriefWorkoutId(null)}
-      />
+      {debriefWorkoutId !== null && (
+        <Suspense fallback={null}>
+          <PostWorkoutDebriefModal
+            workoutId={debriefWorkoutId}
+            onClose={() => setDebriefWorkoutId(null)}
+          />
+        </Suspense>
+      )}
 
       {showLibrary && (
-        <ExerciseLibraryPickerModal
-          isOpen={showLibrary}
-          onClose={() => setShowLibrary(false)}
-          exercises={exercises}
-        />
+        <Suspense fallback={null}>
+          <ExerciseLibraryPickerModal
+            isOpen={showLibrary}
+            onClose={() => setShowLibrary(false)}
+            exercises={exercises}
+          />
+        </Suspense>
       )}
     </div>
   );

@@ -209,7 +209,7 @@ export function ActiveStrengthWorkoutPanel({
                 />
               )}
             </span>
-            {cadenceEnabled && draft.editingWorkoutId != null && cadence.anchorCompletedAt !== null && (
+            {cadenceEnabled && cadence.anchorCompletedAt !== null && (
               <InterSetCadenceTimer
                 anchorCompletedAt={cadence.anchorCompletedAt}
                 itemLabel={t('workout.setOne')}
@@ -318,7 +318,7 @@ export function ActiveStrengthWorkoutPanel({
       <div className="space-y-3">
         {draft.blocks.map((block, bIdx) => (
           <StrengthExerciseBlockCard
-            key={`${block.exerciseId}-${bIdx}`}
+            key={block.uid ?? `${block.exerciseId}-${bIdx}`}
             block={block}
             bIdx={bIdx}
             totalBlocks={draft.blocks.length}
@@ -361,6 +361,7 @@ export function ActiveStrengthWorkoutPanel({
           value={draft.notes}
           onChange={(e) => onChangeDraft({ ...draft, notes: e.target.value })}
           placeholder={t('workout.strength.notesPlaceholder')}
+          aria-label={t('workout.strength.notesPlaceholder')}
           className="h-11 min-w-0 w-full rounded-xl bg-zinc-950 border border-zinc-800 px-3 text-base sm:text-xs text-zinc-200 focus:outline-none focus:border-emerald-500/60"
         />
       </div>

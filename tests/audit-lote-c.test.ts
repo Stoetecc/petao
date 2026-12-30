@@ -122,7 +122,7 @@ describe('Auditoría Lote C — Motor Analítico 2.0 y Coach Pre-Workout', () =>
     expect(outlierInput.recovery.hrvMs.baseline30d).toBe(baseInput.recovery.hrvMs.baseline30d);
   });
 
-  it('computeMuscleVolumeCurves no declara sweetSpot con menos de 6 semanas con progresión', () => {
+  it('computeMuscleVolumeCurves no declara sweetSpot con menos de 12 semanas con progresión', () => {
     const workouts: WorkoutLogRow[] = [];
     for (let w = 0; w < 5; w += 1) {
       const dateIso = shiftDateIso('2026-12-28', -(w * 7));

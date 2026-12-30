@@ -114,10 +114,13 @@ object WorkoutDomainLogic {
     }
 
     fun computeDefaultReps(minReps: Int, maxReps: Int?): Double {
-        return if (maxReps != null && maxReps > minReps) {
-            floor((minReps + maxReps) / 2.0 + 0.5)
+        val min = max(1, minReps)
+        return if (maxReps == null) {
+            min.toDouble()
         } else {
-            minReps.toDouble()
+            val maxVal = max(1, maxReps)
+            // Usamos floor(x + 0.5) para igualar exactamente Math.round() de JS en empates .5
+            max(1.0, floor((min + maxVal) / 2.0 + 0.5))
         }
     }
 
@@ -250,28 +253,52 @@ object WorkoutDomainLogic {
         }
 
         val deletedList = ((server.deletedItemUids ?: emptyList()) + (local.deletedItemUids ?: emptyList()))
+            .filter { it.isNotEmpty() }
             .distinct()
             .takeLast(200)
         val deletedSet = deletedList.toSet()
 
         val srvMetaTs = server.metaUpdatedAtMs ?: 0L
         val locMetaTs = local.metaUpdatedAtMs ?: 0L
-        val metaWinner = if (srvMetaTs > locMetaTs) server else local
+        val localMetaNewer = locMetaTs >= srvMetaTs
+        val metaWinner = if (localMetaNewer) local else server
 
-        val usedServerBlocks = mutableSetOf<Int>()
-        val mergedBlocks = local.blocks.mapIndexed { idx, locBlock ->
-            val matchIdx = if (idx < server.blocks.size && idx !in usedServerBlocks && server.blocks[idx].exerciseId == locBlock.exerciseId) {
+        val srvStructTs = server.structureUpdatedAtMs ?: server.metaUpdatedAtMs ?: 0L
+        val locStructTs = local.structureUpdatedAtMs ?: local.metaUpdatedAtMs ?: 0L
+        val localStructNewer = locStructTs >= srvStructTs
+
+        fun isDeletedBlock(b: DraftExerciseBlock): Boolean = !b.uid.isNullOrEmpty() && b.uid in deletedSet
+        val primaryBlocks = (if (localStructNewer) local.blocks else server.blocks).filterNot(::isDeletedBlock)
+        val secondaryBlocks = (if (localStructNewer) server.blocks else local.blocks).filterNot(::isDeletedBlock)
+        val usedSecondaryBlocks = mutableSetOf<Int>()
+        val mergedBlocks = primaryBlocks.mapIndexed { idx, primBlock ->
+            val matchIdx = if (!primBlock.uid.isNullOrEmpty()) {
+                secondaryBlocks.indices.firstOrNull { si ->
+                    si !in usedSecondaryBlocks && secondaryBlocks[si].uid == primBlock.uid
+                } ?: secondaryBlocks.indices.firstOrNull { si ->
+                    si !in usedSecondaryBlocks && secondaryBlocks[si].uid == null && secondaryBlocks[si].exerciseId == primBlock.exerciseId
+                } ?: -1
+            } else if (
+                idx < secondaryBlocks.size &&
+                idx !in usedSecondaryBlocks &&
+                secondaryBlocks[idx].uid == null &&
+                secondaryBlocks[idx].exerciseId == primBlock.exerciseId
+            ) {
                 idx
             } else {
-                server.blocks.indices.firstOrNull { si ->
-                    si !in usedServerBlocks && server.blocks[si].exerciseId == locBlock.exerciseId
+                secondaryBlocks.indices.firstOrNull { si ->
+                    si !in usedSecondaryBlocks && secondaryBlocks[si].uid == null && secondaryBlocks[si].exerciseId == primBlock.exerciseId
+                } ?: secondaryBlocks.indices.firstOrNull { si ->
+                    si !in usedSecondaryBlocks && secondaryBlocks[si].exerciseId == primBlock.exerciseId
                 } ?: -1
             }
             if (matchIdx == -1) {
-                locBlock.copy(sets = locBlock.sets.filterNot { it.uid in deletedSet })
+                primBlock.copy(sets = primBlock.sets.filterNot { it.uid in deletedSet })
             } else {
-                usedServerBlocks.add(matchIdx)
-                val srvBlock = server.blocks[matchIdx]
+                usedSecondaryBlocks.add(matchIdx)
+                val secBlock = secondaryBlocks[matchIdx]
+                val srvBlock = if (localStructNewer) secBlock else primBlock
+                val locBlock = if (localStructNewer) primBlock else secBlock
                 val winner = if ((srvBlock.updatedAtMs ?: 0L) > (locBlock.updatedAtMs ?: 0L)) srvBlock else locBlock
                 val loser = if (winner === srvBlock) locBlock else srvBlock
                 val srvSetByUid = srvBlock.sets.filterNot { it.uid in deletedSet }.associateBy { it.uid }
@@ -288,6 +315,7 @@ object WorkoutDomainLogic {
                     mergedSets.add(ss)
                 }
                 winner.copy(
+                    uid = winner.uid ?: loser.uid,
                     routineItemNotes = winner.routineItemNotes ?: loser.routineItemNotes,
                     blockNote = winner.blockNote ?: loser.blockNote,
                     suggestedTarget = winner.suggestedTarget ?: loser.suggestedTarget,
@@ -296,11 +324,11 @@ object WorkoutDomainLogic {
             }
         }.toMutableList()
 
-        server.blocks.forEachIndexed { idx, srvBlock ->
-            if (idx !in usedServerBlocks) {
-                val filtered = srvBlock.sets.filterNot { it.uid in deletedSet }
+        secondaryBlocks.forEachIndexed { idx, secBlock ->
+            if (idx !in usedSecondaryBlocks && !isDeletedBlock(secBlock)) {
+                val filtered = secBlock.sets.filterNot { it.uid in deletedSet }
                 if (filtered.isNotEmpty()) {
-                    mergedBlocks.add(srvBlock.copy(sets = filtered))
+                    mergedBlocks.add(secBlock.copy(sets = filtered))
                 }
             }
         }
@@ -333,7 +361,8 @@ object WorkoutDomainLogic {
             blocks = mergedBlocks,
             climbingRoutes = mergedRoutes,
             deletedItemUids = deletedList.ifEmpty { null },
-            metaUpdatedAtMs = max(srvMetaTs, locMetaTs).takeIf { it > 0L }
+            metaUpdatedAtMs = max(srvMetaTs, locMetaTs).takeIf { it > 0L },
+            structureUpdatedAtMs = max(srvStructTs, locStructTs).takeIf { it > 0L }
         )
     }
 

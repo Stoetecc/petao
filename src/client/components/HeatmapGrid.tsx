@@ -80,25 +80,21 @@ const VIOLET_COLORS: Record<0 | 1 | 2 | 3 | 4, string> = {
 
 export const ACTIVITY_META: Record<
   WorkoutActivityKind,
-  { label: string; dotClass: string; solidHex: string }
+  { dotClass: string; solidHex: string }
 > = {
   indoor_climbing: {
-    label: 'Escalada indoor',
     dotClass: 'bg-amber-400',
     solidHex: '#f59e0b',
   },
   strength: {
-    label: 'Fuerza',
     dotClass: 'bg-rose-400',
     solidHex: '#f43f5e',
   },
   walking: {
-    label: 'Caminata',
     dotClass: 'bg-emerald-400',
     solidHex: '#10b981',
   },
   other: {
-    label: 'Otros',
     dotClass: 'bg-sky-400',
     solidHex: '#38bdf8',
   },

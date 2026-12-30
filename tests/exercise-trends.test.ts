@@ -125,7 +125,8 @@ describe('exercise-trends: e1RM ajustado por RIR y retroceso solo con señal rea
     );
     expect(press).toBeDefined();
     expect(press!.startValue).toBe(27.4);
-    expect(press!.latestValue).toBe(26.8);
+    // 17.5 kg x 12 reps @ RIR 4 (=16 reps) amortiguado >15 reps -> 26.4 kg e1RM (-3.6% < 5% -> estable)
+    expect(press!.latestValue).toBe(26.4);
     expect(press!.trend).toBe('estable');
     expect(press!.regressionReason).toBeNull();
     expect(analytics.signals.some((s) => s.kind === 'exercise_regression')).toBe(false);

@@ -473,7 +473,7 @@ export function SleepArchitectureAndCircadianPanel({
                     }}
                   />
                   <ReferenceLine y={24} stroke="#52525b" strokeDasharray="3 3" />
-                  <Bar dataKey="sleepSpanHours" name="Ventana de sueño" fill="#38bdf8" radius={[4, 4, 4, 4]}>
+                  <Bar dataKey="sleepSpanHours" name={t('sleep.circWindow')} fill="#38bdf8" radius={[4, 4, 4, 4]}>
                     {series.map((entry) => (
                       <Cell
                         key={entry.dateIso}

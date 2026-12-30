@@ -146,7 +146,7 @@ async function main(): Promise<void> {
       undefined,
       trazaMusic
     );
-    const sleepGoalMinutes = settings.getInternal().goalSleepMinutes;
+    const sleepGoalMinutes = settings.getInternal().coachGoalSleepMinutes;
 
     const selectedCases: HistoricalBenchCaseDTO[] = useAutoCases
       ? selectHistoricalBenchCases({

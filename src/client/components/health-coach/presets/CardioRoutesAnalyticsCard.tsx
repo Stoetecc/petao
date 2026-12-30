@@ -11,12 +11,15 @@ import {
   YAxis,
 } from 'recharts';
 import type { CoachCardioPeriodSummaryDTO } from '../../../../shared/types.js';
+import { getCardioSubtypeLabel } from '../../../i18n/domain-labels.js';
+import { useI18n } from '../../../i18n/index.js';
 import { formatPace } from '../../../lib/fitness-constants.js';
 import { formatDateIso, formatNumber } from '../../../lib/format.js';
 import { WorkoutHrZonesBar } from '../../fitness/WorkoutRouteAndTelemetryPanel.js';
 import { TermTooltip } from '../../TermTooltip.js';
 
 export function CardioRoutesAnalyticsCard({ data }: { data: CoachCardioPeriodSummaryDTO }) {
+  const { locale, t } = useI18n();
   const hasWeeklyData = data.weekly.some((w) => w.sessions > 0);
   const weeklyChartData = data.weekly.map((w) => ({
     ...w,
@@ -38,18 +41,16 @@ export function CardioRoutesAnalyticsCard({ data }: { data: CoachCardioPeriodSum
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Route className="w-4 h-4 text-teal-400 shrink-0" />
-          <h4 className="text-xs font-semibold text-teal-200">
-            Cardio y Rutas GPS
-          </h4>
+          <h4 className="text-xs font-semibold text-teal-200">{t('preset.cardio.title')}</h4>
           <span className="text-[11px] text-zinc-400 tabular-nums">
-            {data.sessionsCount} ses. · {data.totalMinutes} min
+            {data.sessionsCount} {t('preset.cardio.sesShort')} · {data.totalMinutes} min
           </span>
         </div>
         <Link
           to="/routes"
           className="inline-flex items-center gap-1 text-[11px] font-medium text-teal-300 hover:text-teal-200"
         >
-          <span>Abrir panel</span>
+          <span>{t('preset.cardio.openPanel')}</span>
           <ArrowRight className="w-3 h-3" />
         </Link>
       </div>
@@ -57,62 +58,67 @@ export function CardioRoutesAnalyticsCard({ data }: { data: CoachCardioPeriodSum
       {/* KPIs principales */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 text-xs tabular-nums">
         <div className="rounded-lg bg-zinc-950/75 border border-zinc-800/80 px-2.5 py-2 space-y-0.5">
-          <span className="block text-[10px] text-zinc-500">Distancia acumulada</span>
+          <span className="block text-[10px] text-zinc-500">{t('preset.cardio.totalDistance')}</span>
           <span className="block font-semibold text-zinc-100">
             {formatNumber(data.totalDistanceKm)} km
           </span>
           <span className="block text-[10px] text-zinc-500">
-            Previo: {data.prevDistanceKm !== null ? `${data.prevDistanceKm} km` : '—'}
+            {t('preset.cardio.prev')}: {data.prevDistanceKm !== null ? `${data.prevDistanceKm} km` : '—'}
           </span>
         </div>
 
         <div className="rounded-lg bg-zinc-950/75 border border-zinc-800/80 px-2.5 py-2 space-y-0.5">
           <span className="block text-[10px] text-zinc-500">
-            <TermTooltip termId="elevation_gain">Desnivel +</TermTooltip> / Rutas GPS
+            <TermTooltip termId="elevation_gain">{t('preset.cardio.elevationGain')}</TermTooltip> /{' '}
+            {t('preset.cardio.gpsRoutes')}
           </span>
           <span className="block font-semibold text-amber-300">
             +{formatNumber(data.totalElevationGainMeters)} m
           </span>
           <span className="block text-[10px] text-zinc-500">
-            {data.gpsSessionsCount} con GPS ·{' '}
-            <TermTooltip termId="aerobic_load">Carga</TermTooltip> {data.totalAerobicLoadScore} pts
+            {t('preset.cardio.withGps', { count: data.gpsSessionsCount })} ·{' '}
+            <TermTooltip termId="aerobic_load">{t('preset.cardio.loadWord')}</TermTooltip>{' '}
+            {data.totalAerobicLoadScore} pts
           </span>
         </div>
 
         <div className="rounded-lg bg-zinc-950/75 border border-zinc-800/80 px-2.5 py-2 space-y-0.5">
           <span className="block text-[10px] text-zinc-500">
-            Ritmo / <TermTooltip termId="cadence_spm">Cadencia</TermTooltip>
+            {t('preset.cardio.pace')} /{' '}
+            <TermTooltip termId="cadence_spm">{t('preset.cardio.cadence')}</TermTooltip>
           </span>
           <span className="block font-semibold text-teal-300">
             {data.avgPaceSecPerKm !== null ? formatPace(data.avgPaceSecPerKm) : '—'}
           </span>
           <span className="block text-[10px] text-zinc-500">
-            Cadencia: {data.avgCadenceSpm !== null ? `${data.avgCadenceSpm} spm` : '—'}
+            {t('preset.cardio.cadence')}:{' '}
+            {data.avgCadenceSpm !== null ? `${data.avgCadenceSpm} spm` : '—'}
           </span>
         </div>
 
         <div className="rounded-lg bg-zinc-950/75 border border-zinc-800/80 px-2.5 py-2 space-y-0.5">
           <span className="block text-[10px] text-zinc-500">
-            FC / <TermTooltip termId="cardiac_drift">Deriva</TermTooltip> /{' '}
-            <TermTooltip termId="aerobic_efficiency">Eficiencia</TermTooltip>
+            {t('preset.cardio.hr')} /{' '}
+            <TermTooltip termId="cardiac_drift">{t('preset.cardio.drift')}</TermTooltip> /{' '}
+            <TermTooltip termId="aerobic_efficiency">{t('preset.cardio.efficiency')}</TermTooltip>
           </span>
           <span className="block font-semibold text-rose-300">
             {data.avgHrBpm !== null ? `${data.avgHrBpm} bpm` : '—'}
             {data.maxHrBpm !== null && (
               <span className="text-[10px] text-zinc-400 font-normal ml-1">
-                (máx {data.maxHrBpm})
+                ({t('preset.cardio.maxShort')} {data.maxHrBpm})
               </span>
             )}
           </span>
           <span className="block text-[10px] text-zinc-400">
             <span className={driftCls}>
               {data.avgCardiacDriftPct !== null
-                ? `Deriva ${data.avgCardiacDriftPct > 0 ? `+${data.avgCardiacDriftPct}` : data.avgCardiacDriftPct}%`
-                : 'Deriva —'}
+                ? `${t('preset.cardio.drift')} ${data.avgCardiacDriftPct > 0 ? `+${data.avgCardiacDriftPct}` : data.avgCardiacDriftPct}%`
+                : `${t('preset.cardio.drift')} —`}
             </span>
             {data.aerobicEfficiencyMetersPerBeat !== null && (
               <span className="text-emerald-300 ml-1">
-                · {data.aerobicEfficiencyMetersPerBeat} m/lat
+                · {data.aerobicEfficiencyMetersPerBeat} {t('preset.cardio.metersPerBeat')}
               </span>
             )}
           </span>
@@ -125,8 +131,9 @@ export function CardioRoutesAnalyticsCard({ data }: { data: CoachCardioPeriodSum
           <WorkoutHrZonesBar hrZones={data.hrZones} />
           {data.lowIntensityPct !== null && (
             <div className="text-[10px] text-zinc-400 tabular-nums">
-              <TermTooltip termId="hr_polarization">Polarización</TermTooltip>: <strong className="text-emerald-300">{data.lowIntensityPct}% Z1–Z2</strong>{' '}
-              · <strong className="text-amber-300">{data.highIntensityPct ?? 0}% Z3–Z4</strong>
+              <TermTooltip termId="hr_polarization">{t('preset.cardio.polarization')}</TermTooltip>:{' '}
+              <strong className="text-emerald-300">{data.lowIntensityPct}% Z1–Z2</strong> ·{' '}
+              <strong className="text-amber-300">{data.highIntensityPct ?? 0}% Z3–Z4</strong>
             </div>
           )}
         </div>
@@ -137,7 +144,7 @@ export function CardioRoutesAnalyticsCard({ data }: { data: CoachCardioPeriodSum
         {hasWeeklyData && (
           <div className="rounded-lg bg-zinc-950/70 border border-zinc-800/80 p-3 space-y-2">
             <h5 className="text-[11px] font-semibold text-zinc-200">
-              Distancia y FC media semanal
+              {t('preset.cardio.weeklyTitle')}
             </h5>
             <div className="h-40 w-full">
               <ResponsiveContainer width="100%" height="100%">
@@ -172,7 +179,7 @@ export function CardioRoutesAnalyticsCard({ data }: { data: CoachCardioPeriodSum
                     yAxisId="right"
                     type="monotone"
                     dataKey="avgHrBpm"
-                    name="FC media"
+                    name={t('preset.cardio.seriesAvgHr')}
                     stroke="#fb7185"
                     strokeWidth={2}
                     dot={{ r: 2 }}
@@ -189,7 +196,7 @@ export function CardioRoutesAnalyticsCard({ data }: { data: CoachCardioPeriodSum
         <div className="rounded-lg bg-zinc-950/70 border border-zinc-800/80 p-3 space-y-2">
           <div className="flex items-center justify-between gap-2">
             <h5 className="text-[11px] font-semibold text-zinc-200">
-              Últimas rutas y cardio
+              {t('preset.cardio.recentTitle')}
             </h5>
             {data.topPlaces.length > 0 && (
               <span className="text-[10px] text-teal-300 truncate max-w-[180px]">
@@ -198,7 +205,7 @@ export function CardioRoutesAnalyticsCard({ data }: { data: CoachCardioPeriodSum
             )}
           </div>
           {data.recentSessions.length === 0 ? (
-            <p className="text-[11px] text-zinc-500">Sin sesiones en este periodo.</p>
+            <p className="text-[11px] text-zinc-500">{t('preset.cardio.recentEmpty')}</p>
           ) : (
             <div className="space-y-1.5">
               {data.recentSessions.map((s) => (
@@ -219,7 +226,9 @@ export function CardioRoutesAnalyticsCard({ data }: { data: CoachCardioPeriodSum
                     </div>
                     <div className="text-[10px] text-zinc-500 truncate">
                       {formatDateIso(s.dateIso)}
-                      {s.placeLabel ? ` · ${s.placeLabel}` : ` · ${s.subtypeLabel}`}
+                      {s.placeLabel
+                        ? ` · ${s.placeLabel}`
+                        : ` · ${getCardioSubtypeLabel(s.subtypeLabel, locale)}`}
                     </div>
                   </div>
                   <div className="text-right tabular-nums shrink-0 text-[10px] text-zinc-300">

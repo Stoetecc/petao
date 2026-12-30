@@ -274,6 +274,12 @@ export function Layout({ username, onLoggedOut }: LayoutProps) {
 
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col md:flex-row">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-xl focus:bg-emerald-500 focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-zinc-950 focus:shadow-lg"
+      >
+        {t('nav.skipToContent')}
+      </a>
       {/* Desktop Sidebar */}
       <aside
         className={`hidden md:flex md:flex-col md:fixed md:inset-y-0 border-r border-zinc-800/80 bg-zinc-950/95 py-5 transition-[width,padding] duration-200 ${
@@ -326,7 +332,7 @@ export function Layout({ username, onLoggedOut }: LayoutProps) {
           </div>
         )}
 
-        <nav className="flex-1 space-y-1">
+        <nav aria-label={t('nav.sidebarAria')} className="flex-1 space-y-1">
           {visibleNavItems.map(({ to, labelKey, icon: Icon, activeDesktopClass }) => {
             const label = t(labelKey);
             return (
@@ -371,7 +377,9 @@ export function Layout({ username, onLoggedOut }: LayoutProps) {
 
       {/* Main Content */}
       <main
-        className={`flex-1 min-w-0 ${
+        id="main-content"
+        tabIndex={-1}
+        className={`flex-1 min-w-0 outline-none ${
           hasFloatingPill
             ? 'pb-[calc(8.5rem+env(safe-area-inset-bottom))] md:pb-20'
             : 'pb-[calc(5.25rem+env(safe-area-inset-bottom))] md:pb-6'
@@ -395,7 +403,7 @@ export function Layout({ username, onLoggedOut }: LayoutProps) {
             to="/settings"
             aria-label={t('nav.settings')}
             className={({ isActive }) =>
-              `h-9 w-9 rounded-xl flex items-center justify-center border transition-colors ${
+              `h-11 w-11 rounded-xl flex items-center justify-center border transition-colors ${
                 isActive
                   ? 'bg-zinc-800 text-zinc-100 border-zinc-700'
                   : 'bg-zinc-900/70 text-zinc-400 hover:text-zinc-100 border-zinc-800/80'
@@ -498,7 +506,7 @@ export function Layout({ username, onLoggedOut }: LayoutProps) {
               const isHealthOrRoutes =
                 to === '/health' && location.pathname.startsWith('/routes');
               const active = isActive || isHealthOrRoutes;
-              return `min-w-0 flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl text-[10px] font-medium transition-colors ${
+              return `min-w-0 min-h-11 flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl text-[10px] font-medium transition-colors ${
                 active ? activeMobileClass : 'text-zinc-400 hover:text-zinc-200'
               }`;
             }}

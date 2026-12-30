@@ -19,7 +19,7 @@ import {
   formatCorrelationMetricValue,
   getCorrelationMetricLabel,
 } from '../../../lib/synergy-format.js';
-import { getLocale } from '../../../i18n/index.js';
+import { useI18n } from '../../../i18n/index.js';
 import { AnnotatedText, TermTooltip } from '../../TermTooltip.js';
 import { ConditionedCards } from './ConditionedCards.js';
 
@@ -34,6 +34,7 @@ function SynergyPointTooltip({
   metricA: string;
   metricB: string;
 }) {
+  const { locale } = useI18n();
   if (!active || !payload || payload.length === 0) return null;
   const point = payload[0]?.payload;
   if (!point) return null;
@@ -44,15 +45,15 @@ function SynergyPointTooltip({
         {formatDateIso(point.dateIso)}
       </div>
       <div className="flex items-center justify-between gap-3 tabular-nums">
-        <span className="text-zinc-400">{getCorrelationMetricLabel(metricA, getLocale())}</span>
+        <span className="text-zinc-400">{getCorrelationMetricLabel(metricA, locale)}</span>
         <span className="font-medium text-zinc-100">
-          {formatCorrelationMetricValue(metricA, point.x, getLocale())}
+          {formatCorrelationMetricValue(metricA, point.x, locale)}
         </span>
       </div>
       <div className="flex items-center justify-between gap-3 tabular-nums">
-        <span className="text-zinc-400">{getCorrelationMetricLabel(metricB, getLocale())}</span>
+        <span className="text-zinc-400">{getCorrelationMetricLabel(metricB, locale)}</span>
         <span className="font-medium text-zinc-100">
-          {formatCorrelationMetricValue(metricB, point.y, getLocale())}
+          {formatCorrelationMetricValue(metricB, point.y, locale)}
         </span>
       </div>
     </div>
@@ -64,30 +65,31 @@ export function SynergiesPresetView({
 }: {
   data: CoachAnalyticsResponseDTO['presets']['synergies'];
 }) {
+  const { locale, t } = useI18n();
   return (
     <div className="space-y-4">
       <div className="rounded-xl bg-zinc-950/70 border border-zinc-800/80 px-3 py-2 flex items-center gap-2 text-[11px] text-zinc-400">
         <Info className="w-3.5 h-3.5 text-violet-400 shrink-0" />
         <span>
-          Asociaciones estadísticas en los últimos {data.windowDays} días con filtro estricto anti-ruido
-          (<TermTooltip termId="sample_size">n ≥ 14</TermTooltip>,{' '}
-          <TermTooltip termId="coverage">cobertura ≥ 60%</TermTooltip>,{' '}
-          <TermTooltip termId="spearman_rho">|ρ| ≥ 0,30</TermTooltip>).{' '}
-          <strong className="text-zinc-300">Correlación ≠ causalidad</strong>.
+          {t('preset.syn.bannerPrefix', { days: data.windowDays })} (
+          <TermTooltip termId="sample_size">n ≥ 14</TermTooltip>,{' '}
+          <TermTooltip termId="coverage">{t('preset.syn.coverageMin')}</TermTooltip>,{' '}
+          <TermTooltip termId="spearman_rho">{t('preset.syn.rhoMin')}</TermTooltip>).{' '}
+          <strong className="text-zinc-300">{t('preset.syn.correlationNotCausation')}</strong>.
         </span>
       </div>
 
       {/* Spearman multi-lag correlations */}
       <div className="space-y-2">
         <h4 className="text-xs font-semibold text-zinc-300">
-          Correlaciones personales con <TermTooltip termId="lag">desfase temporal</TermTooltip> (
+          {t('preset.syn.correlationsTitlePrefix')}{' '}
+          <TermTooltip termId="lag">{t('preset.syn.lagTerm')}</TermTooltip> (
           {data.correlations.length})
         </h4>
 
         {data.correlations.length === 0 ? (
           <div className="rounded-xl bg-zinc-950/60 border border-zinc-800/80 p-4 text-xs text-zinc-500">
-            Ninguna pareja inter-dominio supera todavía los umbrales de muestra y consistencia (n ≥ 14,
-            cobertura ≥ 60%, |ρ| ≥ 0,30).
+            {t('preset.syn.correlationsEmpty')}
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-3">
@@ -128,11 +130,11 @@ export function SynergiesPresetView({
                       <TermTooltip termId="sample_size">n = {corr.n}</TermTooltip>
                     </span>
                     <span>
-                      <TermTooltip termId="coverage">Cobertura</TermTooltip>{' '}
+                      <TermTooltip termId="coverage">{t('preset.syn.coverageLabel')}</TermTooltip>{' '}
                       {Math.round(corr.coverage * 100)}%
                     </span>
                     <span>
-                      <TermTooltip termId="lag">Desfase</TermTooltip>:{' '}
+                      <TermTooltip termId="lag">{t('preset.syn.lagLabel')}</TermTooltip>:{' '}
                       {corr.lagDays === 0 ? '0d' : `+${corr.lagDays}d`}
                     </span>
                   </div>
@@ -145,7 +147,7 @@ export function SynergiesPresetView({
                           <XAxis
                             type="number"
                             dataKey="x"
-                            name={getCorrelationMetricLabel(corr.metricA, getLocale())}
+                            name={getCorrelationMetricLabel(corr.metricA, locale)}
                             tick={{ fill: '#a1a1aa', fontSize: 10 }}
                             tickFormatter={(v) => formatCorrelationMetricTick(corr.metricA, Number(v))}
                             ticks={clockTicks && clockTicks.length > 0 ? clockTicks : undefined}
@@ -158,7 +160,7 @@ export function SynergiesPresetView({
                           <YAxis
                             type="number"
                             dataKey="y"
-                            name={getCorrelationMetricLabel(corr.metricB, getLocale())}
+                            name={getCorrelationMetricLabel(corr.metricB, locale)}
                             tick={{ fill: '#a1a1aa', fontSize: 10 }}
                             tickFormatter={(v) => formatCorrelationMetricTick(corr.metricB, Number(v))}
                             domain={['auto', 'auto']}
@@ -191,12 +193,15 @@ export function SynergiesPresetView({
       {/* All Conditioned Comparisons */}
       <div className="space-y-2">
         <h4 className="text-xs font-semibold text-zinc-300">
-          Todas las <TermTooltip termId="conditioned_comparison">comparativas condicionadas</TermTooltip> (
-          {data.conditioned.length})
+          {t('preset.syn.conditionedTitlePrefix')}{' '}
+          <TermTooltip termId="conditioned_comparison">
+            {t('preset.syn.conditionedTerm')}
+          </TermTooltip>{' '}
+          ({data.conditioned.length})
         </h4>
         <ConditionedCards
           items={data.conditioned}
-          emptyMessage="Aún no hay suficientes días contrastados para calcular comparativas condicionadas."
+          emptyMessage={t('preset.syn.conditionedEmpty')}
         />
       </div>
     </div>

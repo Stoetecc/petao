@@ -1,0 +1,4573 @@
+{
+  "schemaVersion": 1,
+  "httpResponses": {
+    "wearPair": {
+      "ok": true,
+      "token": "<WEAR_TOKEN>",
+      "appVersion": "<APP_VERSION>",
+      "timeZone": "Europe/Madrid"
+    },
+    "routines": {
+      "items": [
+        {
+          "id": 1,
+          "name": "Fullbody Contrato",
+          "description": null,
+          "color": "#10b981",
+          "sortOrder": 0,
+          "archived": false,
+          "items": [
+            {
+              "id": 1,
+              "exerciseId": 1,
+              "exerciseName": "Press Banca Barra",
+              "muscleGroup": "chest",
+              "secondaryMuscles": [],
+              "primarySubgroups": [
+                "chest_mid"
+              ],
+              "secondarySubgroups": [
+                "chest_upper",
+                "shoulders_front",
+                "triceps_lateral_medial"
+              ],
+              "equipment": "barbell",
+              "loadMode": "weight",
+              "loadUnit": null,
+              "loadOptions": [],
+              "sortOrder": 0,
+              "targetSets": 2,
+              "targetRepsMin": 8,
+              "targetRepsMax": 9,
+              "notes": "Pausa 1s",
+              "best1RmKg": 101.3,
+              "previousSession": {
+                "workoutId": 1,
+                "workoutName": "Fullbody Previo",
+                "dateIso": "2026-12-23",
+                "lastBlockNote": "Hombros estables",
+                "sets": [
+                  {
+                    "setNumber": 1,
+                    "setType": "normal",
+                    "weightKg": 80,
+                    "loadLabel": null,
+                    "reps": 8,
+                    "rir": 2
+                  },
+                  {
+                    "setNumber": 2,
+                    "setType": "normal",
+                    "weightKg": 80,
+                    "loadLabel": null,
+                    "reps": 8,
+                    "rir": 2
+                  }
+                ]
+              }
+            },
+            {
+              "id": 2,
+              "exerciseId": 2,
+              "exerciseName": "Dominadas Asistidas",
+              "muscleGroup": "back",
+              "secondaryMuscles": [],
+              "primarySubgroups": [
+                "back_lats"
+              ],
+              "secondarySubgroups": [
+                "back_upper",
+                "biceps_brachialis",
+                "biceps_short",
+                "forearms_flexors"
+              ],
+              "equipment": "machine",
+              "loadMode": "assisted",
+              "loadUnit": null,
+              "loadOptions": [],
+              "sortOrder": 1,
+              "targetSets": 1,
+              "targetRepsMin": 8,
+              "targetRepsMax": 10,
+              "notes": null,
+              "best1RmKg": null,
+              "previousSession": {
+                "workoutId": 1,
+                "workoutName": "Fullbody Previo",
+                "dateIso": "2026-12-23",
+                "lastBlockNote": null,
+                "sets": [
+                  {
+                    "setNumber": 1,
+                    "setType": "normal",
+                    "weightKg": 0,
+                    "loadLabel": null,
+                    "reps": 10,
+                    "rir": 1
+                  }
+                ]
+              }
+            },
+            {
+              "id": 3,
+              "exerciseId": 3,
+              "exerciseName": "Fondos Paralelas",
+              "muscleGroup": "chest",
+              "secondaryMuscles": [],
+              "primarySubgroups": [
+                "chest_lower"
+              ],
+              "secondarySubgroups": [
+                "chest_mid",
+                "triceps_lateral_medial",
+                "shoulders_front"
+              ],
+              "equipment": "bodyweight",
+              "loadMode": "bodyweight",
+              "loadUnit": null,
+              "loadOptions": [],
+              "sortOrder": 2,
+              "targetSets": 1,
+              "targetRepsMin": 10,
+              "targetRepsMax": null,
+              "notes": null,
+              "best1RmKg": null,
+              "previousSession": {
+                "workoutId": 1,
+                "workoutName": "Fullbody Previo",
+                "dateIso": "2026-12-23",
+                "lastBlockNote": null,
+                "sets": [
+                  {
+                    "setNumber": 1,
+                    "setType": "normal",
+                    "weightKg": 0,
+                    "loadLabel": null,
+                    "reps": 12,
+                    "rir": 2
+                  }
+                ]
+              }
+            },
+            {
+              "id": 4,
+              "exerciseId": 4,
+              "exerciseName": "Face Pull Banda",
+              "muscleGroup": "shoulders",
+              "secondaryMuscles": [],
+              "primarySubgroups": [
+                "shoulders_rear"
+              ],
+              "secondarySubgroups": [
+                "back_upper",
+                "shoulders_rotator_serratus"
+              ],
+              "equipment": "band",
+              "loadMode": "options",
+              "loadUnit": null,
+              "loadOptions": [
+                "Ligera",
+                "Media",
+                "Fuerte"
+              ],
+              "sortOrder": 3,
+              "targetSets": 1,
+              "targetRepsMin": 12,
+              "targetRepsMax": 15,
+              "notes": null,
+              "best1RmKg": null,
+              "previousSession": {
+                "workoutId": 1,
+                "workoutName": "Fullbody Previo",
+                "dateIso": "2026-12-23",
+                "lastBlockNote": null,
+                "sets": [
+                  {
+                    "setNumber": 1,
+                    "setType": "normal",
+                    "weightKg": 0,
+                    "loadLabel": "Media",
+                    "reps": 15,
+                    "rir": 2
+                  }
+                ]
+              }
+            },
+            {
+              "id": 5,
+              "exerciseId": 5,
+              "exerciseName": "Rueda Abdominal",
+              "muscleGroup": "core",
+              "secondaryMuscles": [],
+              "primarySubgroups": [
+                "core_anti_extension"
+              ],
+              "secondarySubgroups": [
+                "core_rectus"
+              ],
+              "equipment": "other",
+              "loadMode": "custom_number",
+              "loadUnit": "cm",
+              "loadOptions": [],
+              "sortOrder": 4,
+              "targetSets": 1,
+              "targetRepsMin": 8,
+              "targetRepsMax": 12,
+              "notes": null,
+              "best1RmKg": null,
+              "previousSession": {
+                "workoutId": 1,
+                "workoutName": "Fullbody Previo",
+                "dateIso": "2026-12-23",
+                "lastBlockNote": null,
+                "sets": [
+                  {
+                    "setNumber": 1,
+                    "setType": "normal",
+                    "weightKg": 120,
+                    "loadLabel": null,
+                    "reps": 10,
+                    "rir": 2
+                  }
+                ]
+              }
+            }
+          ],
+          "lastPerformedDateIso": null,
+          "workoutCount": 0,
+          "createdAt": 1767096000,
+          "updatedAt": 1767096000
+        }
+      ]
+    },
+    "startStrength": {
+      "revision": 1,
+      "updatedAt": 1767096000,
+      "updatedBy": "wear",
+      "draft": {
+        "clientRequestId": "wk_norm_1",
+        "sessionKind": "strength",
+        "editingWorkoutId": null,
+        "routineId": 1,
+        "name": "Fullbody Contrato",
+        "dateIso": "2026-12-30",
+        "startedAt": 1767096000,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "blocks": [
+          {
+            "uid": "uid_norm_1",
+            "exerciseId": 1,
+            "equipment": "barbell",
+            "targetHint": "2×8-9",
+            "defaultReps": 9,
+            "routineItemNotes": "Pausa 1s",
+            "blockNote": "",
+            "suggestedTarget": {
+              "recommendedWeightKg": 72.5,
+              "recommendedReps": 8,
+              "recommendedRir": 3,
+              "progressionAction": "deload",
+              "rationale": "Pecho aún fatigado (43%): descarga controlada.",
+              "lastEquipment": "barbell"
+            },
+            "sets": [
+              {
+                "uid": "uid_norm_2",
+                "setType": "normal",
+                "weightInput": "72.5",
+                "loadLabel": null,
+                "repsInput": "8",
+                "rirInput": "3",
+                "isCompleted": false,
+                "updatedAtMs": 1767096000000
+              },
+              {
+                "uid": "uid_norm_3",
+                "setType": "normal",
+                "weightInput": "72.5",
+                "loadLabel": null,
+                "repsInput": "8",
+                "rirInput": "3",
+                "isCompleted": false,
+                "updatedAtMs": 1767096000000
+              }
+            ],
+            "updatedAtMs": 1767096000000
+          },
+          {
+            "uid": "uid_norm_4",
+            "exerciseId": 2,
+            "equipment": "machine",
+            "targetHint": "1×8-10",
+            "defaultReps": 9,
+            "routineItemNotes": null,
+            "blockNote": "",
+            "suggestedTarget": {
+              "recommendedWeightKg": 5,
+              "recommendedReps": 8,
+              "recommendedRir": 3,
+              "progressionAction": "deload",
+              "rationale": "Espalda aún fatigado (34%): descarga controlada (+5 kg de ayuda).",
+              "lastEquipment": "machine"
+            },
+            "sets": [
+              {
+                "uid": "uid_norm_5",
+                "setType": "normal",
+                "weightInput": "5",
+                "loadLabel": null,
+                "repsInput": "8",
+                "rirInput": "3",
+                "isCompleted": false,
+                "updatedAtMs": 1767096000000
+              }
+            ],
+            "updatedAtMs": 1767096000000
+          },
+          {
+            "uid": "uid_norm_6",
+            "exerciseId": 3,
+            "equipment": "bodyweight",
+            "targetHint": "1×10",
+            "defaultReps": 10,
+            "routineItemNotes": null,
+            "blockNote": "",
+            "suggestedTarget": {
+              "recommendedWeightKg": null,
+              "recommendedReps": 10,
+              "recommendedRir": 3,
+              "progressionAction": "deload",
+              "rationale": "Pecho aún fatigado (43%): descarga controlada (-15% reps).",
+              "lastEquipment": "bodyweight"
+            },
+            "sets": [
+              {
+                "uid": "uid_norm_7",
+                "setType": "normal",
+                "weightInput": "",
+                "loadLabel": null,
+                "repsInput": "10",
+                "rirInput": "3",
+                "isCompleted": false,
+                "updatedAtMs": 1767096000000
+              }
+            ],
+            "updatedAtMs": 1767096000000
+          },
+          {
+            "uid": "uid_norm_8",
+            "exerciseId": 4,
+            "equipment": "band",
+            "targetHint": "1×12-15",
+            "defaultReps": 14,
+            "routineItemNotes": null,
+            "blockNote": "",
+            "suggestedTarget": {
+              "recommendedWeightKg": null,
+              "recommendedReps": 16,
+              "recommendedRir": 1,
+              "progressionAction": "push",
+              "rationale": "Semáforo verde: busca +1 rep respecto a 15 reps con el mismo peso.",
+              "lastEquipment": "band"
+            },
+            "sets": [
+              {
+                "uid": "uid_norm_9",
+                "setType": "normal",
+                "weightInput": "",
+                "loadLabel": "Media",
+                "repsInput": "16",
+                "rirInput": "1",
+                "isCompleted": false,
+                "updatedAtMs": 1767096000000
+              }
+            ],
+            "updatedAtMs": 1767096000000
+          },
+          {
+            "uid": "uid_norm_10",
+            "exerciseId": 5,
+            "equipment": "other",
+            "targetHint": "1×8-12",
+            "defaultReps": 10,
+            "routineItemNotes": null,
+            "blockNote": "",
+            "suggestedTarget": {
+              "recommendedWeightKg": 119,
+              "recommendedReps": 9,
+              "recommendedRir": 3,
+              "progressionAction": "deload",
+              "rationale": "Core aún fatigado (35%): descarga controlada.",
+              "lastEquipment": "other"
+            },
+            "sets": [
+              {
+                "uid": "uid_norm_11",
+                "setType": "normal",
+                "weightInput": "119",
+                "loadLabel": null,
+                "repsInput": "9",
+                "rirInput": "3",
+                "isCompleted": false,
+                "updatedAtMs": 1767096000000
+              }
+            ],
+            "updatedAtMs": 1767096000000
+          }
+        ],
+        "climbingRoutes": [],
+        "tacticalBriefing": {
+          "trafficLight": "green",
+          "trafficReason": "Carga aguda y recuperación subjetiva en rango verde para buscar progresión.",
+          "llmAdvice": null
+        },
+        "metaUpdatedAtMs": 1767096000000,
+        "structureUpdatedAtMs": 1767096000000
+      },
+      "exercises": [
+        {
+          "id": 2,
+          "name": "Dominadas Asistidas",
+          "muscleGroup": "back",
+          "equipment": "machine",
+          "loadMode": "assisted",
+          "loadUnit": null,
+          "loadOptions": [],
+          "notes": "0 kg equivale a peso corporal libre",
+          "best1RmKg": null,
+          "previousSession": {
+            "workoutId": 1,
+            "workoutName": "Fullbody Previo",
+            "dateIso": "2026-12-23",
+            "lastBlockNote": null,
+            "sets": [
+              {
+                "setNumber": 1,
+                "setType": "normal",
+                "weightKg": 0,
+                "loadLabel": null,
+                "reps": 10,
+                "rir": 1
+              }
+            ]
+          },
+          "byEquipment": [
+            {
+              "equipment": "machine",
+              "workoutCount": 1,
+              "bestWeightKg": 0,
+              "best1RmKg": null,
+              "previousSession": {
+                "workoutId": 1,
+                "workoutName": "Fullbody Previo",
+                "dateIso": "2026-12-23",
+                "lastBlockNote": null,
+                "sets": [
+                  {
+                    "setNumber": 1,
+                    "setType": "normal",
+                    "weightKg": 0,
+                    "loadLabel": null,
+                    "reps": 10,
+                    "rir": 1
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": 4,
+          "name": "Face Pull Banda",
+          "muscleGroup": "shoulders",
+          "equipment": "band",
+          "loadMode": "options",
+          "loadUnit": null,
+          "loadOptions": [
+            "Ligera",
+            "Media",
+            "Fuerte"
+          ],
+          "notes": null,
+          "best1RmKg": null,
+          "previousSession": {
+            "workoutId": 1,
+            "workoutName": "Fullbody Previo",
+            "dateIso": "2026-12-23",
+            "lastBlockNote": null,
+            "sets": [
+              {
+                "setNumber": 1,
+                "setType": "normal",
+                "weightKg": 0,
+                "loadLabel": "Media",
+                "reps": 15,
+                "rir": 2
+              }
+            ]
+          },
+          "byEquipment": [
+            {
+              "equipment": "band",
+              "workoutCount": 1,
+              "bestWeightKg": null,
+              "best1RmKg": null,
+              "previousSession": {
+                "workoutId": 1,
+                "workoutName": "Fullbody Previo",
+                "dateIso": "2026-12-23",
+                "lastBlockNote": null,
+                "sets": [
+                  {
+                    "setNumber": 1,
+                    "setType": "normal",
+                    "weightKg": 0,
+                    "loadLabel": "Media",
+                    "reps": 15,
+                    "rir": 2
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": 3,
+          "name": "Fondos Paralelas",
+          "muscleGroup": "chest",
+          "equipment": "bodyweight",
+          "loadMode": "bodyweight",
+          "loadUnit": null,
+          "loadOptions": [],
+          "notes": null,
+          "best1RmKg": null,
+          "previousSession": {
+            "workoutId": 1,
+            "workoutName": "Fullbody Previo",
+            "dateIso": "2026-12-23",
+            "lastBlockNote": null,
+            "sets": [
+              {
+                "setNumber": 1,
+                "setType": "normal",
+                "weightKg": 0,
+                "loadLabel": null,
+                "reps": 12,
+                "rir": 2
+              }
+            ]
+          },
+          "byEquipment": [
+            {
+              "equipment": "bodyweight",
+              "workoutCount": 1,
+              "bestWeightKg": null,
+              "best1RmKg": null,
+              "previousSession": {
+                "workoutId": 1,
+                "workoutName": "Fullbody Previo",
+                "dateIso": "2026-12-23",
+                "lastBlockNote": null,
+                "sets": [
+                  {
+                    "setNumber": 1,
+                    "setType": "normal",
+                    "weightKg": 0,
+                    "loadLabel": null,
+                    "reps": 12,
+                    "rir": 2
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": 1,
+          "name": "Press Banca Barra",
+          "muscleGroup": "chest",
+          "equipment": "barbell",
+          "loadMode": "weight",
+          "loadUnit": null,
+          "loadOptions": [],
+          "notes": "Retracción escapular",
+          "best1RmKg": 101.3,
+          "previousSession": {
+            "workoutId": 1,
+            "workoutName": "Fullbody Previo",
+            "dateIso": "2026-12-23",
+            "lastBlockNote": "Hombros estables",
+            "sets": [
+              {
+                "setNumber": 1,
+                "setType": "normal",
+                "weightKg": 80,
+                "loadLabel": null,
+                "reps": 8,
+                "rir": 2
+              },
+              {
+                "setNumber": 2,
+                "setType": "normal",
+                "weightKg": 80,
+                "loadLabel": null,
+                "reps": 8,
+                "rir": 2
+              }
+            ]
+          },
+          "byEquipment": [
+            {
+              "equipment": "barbell",
+              "workoutCount": 1,
+              "bestWeightKg": 80,
+              "best1RmKg": 101.3,
+              "previousSession": {
+                "workoutId": 1,
+                "workoutName": "Fullbody Previo",
+                "dateIso": "2026-12-23",
+                "lastBlockNote": "Hombros estables",
+                "sets": [
+                  {
+                    "setNumber": 1,
+                    "setType": "normal",
+                    "weightKg": 80,
+                    "loadLabel": null,
+                    "reps": 8,
+                    "rir": 2
+                  },
+                  {
+                    "setNumber": 2,
+                    "setType": "normal",
+                    "weightKg": 80,
+                    "loadLabel": null,
+                    "reps": 8,
+                    "rir": 2
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": 5,
+          "name": "Rueda Abdominal",
+          "muscleGroup": "core",
+          "equipment": "other",
+          "loadMode": "custom_number",
+          "loadUnit": "cm",
+          "loadOptions": [],
+          "notes": null,
+          "best1RmKg": null,
+          "previousSession": {
+            "workoutId": 1,
+            "workoutName": "Fullbody Previo",
+            "dateIso": "2026-12-23",
+            "lastBlockNote": null,
+            "sets": [
+              {
+                "setNumber": 1,
+                "setType": "normal",
+                "weightKg": 120,
+                "loadLabel": null,
+                "reps": 10,
+                "rir": 2
+              }
+            ]
+          },
+          "byEquipment": [
+            {
+              "equipment": "other",
+              "workoutCount": 1,
+              "bestWeightKg": 120,
+              "best1RmKg": null,
+              "previousSession": {
+                "workoutId": 1,
+                "workoutName": "Fullbody Previo",
+                "dateIso": "2026-12-23",
+                "lastBlockNote": null,
+                "sets": [
+                  {
+                    "setNumber": 1,
+                    "setType": "normal",
+                    "weightKg": 120,
+                    "loadLabel": null,
+                    "reps": 10,
+                    "rir": 2
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "conflictPut": {
+      "revision": 3,
+      "updatedAt": 1767096000,
+      "updatedBy": "wear",
+      "draft": {
+        "clientRequestId": "wk_norm_1",
+        "sessionKind": "strength",
+        "editingWorkoutId": null,
+        "routineId": 1,
+        "name": "Fullbody Contrato",
+        "dateIso": "2026-12-30",
+        "startedAt": 1767096000,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "blocks": [
+          {
+            "uid": "uid_norm_1",
+            "exerciseId": 1,
+            "equipment": "barbell",
+            "targetHint": "2×8-9",
+            "defaultReps": 9,
+            "routineItemNotes": "Pausa 1s",
+            "blockNote": "Nota web concurrente",
+            "suggestedTarget": {
+              "recommendedWeightKg": 72.5,
+              "recommendedReps": 8,
+              "recommendedRir": 3,
+              "progressionAction": "deload",
+              "rationale": "Pecho aún fatigado (43%): descarga controlada.",
+              "lastEquipment": "barbell"
+            },
+            "sets": [
+              {
+                "uid": "uid_norm_2",
+                "setType": "normal",
+                "weightInput": "72.5",
+                "loadLabel": null,
+                "repsInput": "8",
+                "rirInput": "3",
+                "isCompleted": true,
+                "completedAt": 1767096000,
+                "updatedAtMs": 1767096003000
+              },
+              {
+                "uid": "uid_norm_3",
+                "setType": "normal",
+                "weightInput": "82.5",
+                "loadLabel": null,
+                "repsInput": "8",
+                "rirInput": "3",
+                "isCompleted": false,
+                "updatedAtMs": 1767096002500
+              }
+            ],
+            "updatedAtMs": 1767096002000
+          },
+          {
+            "uid": "uid_norm_4",
+            "exerciseId": 2,
+            "equipment": "machine",
+            "targetHint": "1×8-10",
+            "defaultReps": 9,
+            "routineItemNotes": null,
+            "blockNote": "",
+            "suggestedTarget": {
+              "recommendedWeightKg": 5,
+              "recommendedReps": 8,
+              "recommendedRir": 3,
+              "progressionAction": "deload",
+              "rationale": "Espalda aún fatigado (34%): descarga controlada (+5 kg de ayuda).",
+              "lastEquipment": "machine"
+            },
+            "sets": [
+              {
+                "uid": "uid_norm_5",
+                "setType": "normal",
+                "weightInput": "5",
+                "loadLabel": null,
+                "repsInput": "8",
+                "rirInput": "3",
+                "isCompleted": false,
+                "updatedAtMs": 1767096000000
+              }
+            ],
+            "updatedAtMs": 1767096000000
+          },
+          {
+            "uid": "uid_norm_6",
+            "exerciseId": 3,
+            "equipment": "bodyweight",
+            "targetHint": "1×10",
+            "defaultReps": 10,
+            "routineItemNotes": null,
+            "blockNote": "",
+            "suggestedTarget": {
+              "recommendedWeightKg": null,
+              "recommendedReps": 10,
+              "recommendedRir": 3,
+              "progressionAction": "deload",
+              "rationale": "Pecho aún fatigado (43%): descarga controlada (-15% reps).",
+              "lastEquipment": "bodyweight"
+            },
+            "sets": [
+              {
+                "uid": "uid_norm_7",
+                "setType": "normal",
+                "weightInput": "",
+                "loadLabel": null,
+                "repsInput": "10",
+                "rirInput": "3",
+                "isCompleted": false,
+                "updatedAtMs": 1767096000000
+              }
+            ],
+            "updatedAtMs": 1767096000000
+          },
+          {
+            "uid": "uid_norm_8",
+            "exerciseId": 4,
+            "equipment": "band",
+            "targetHint": "1×12-15",
+            "defaultReps": 14,
+            "routineItemNotes": null,
+            "blockNote": "",
+            "suggestedTarget": {
+              "recommendedWeightKg": null,
+              "recommendedReps": 16,
+              "recommendedRir": 1,
+              "progressionAction": "push",
+              "rationale": "Semáforo verde: busca +1 rep respecto a 15 reps con el mismo peso.",
+              "lastEquipment": "band"
+            },
+            "sets": [
+              {
+                "uid": "uid_norm_9",
+                "setType": "normal",
+                "weightInput": "",
+                "loadLabel": "Media",
+                "repsInput": "16",
+                "rirInput": "1",
+                "isCompleted": false,
+                "updatedAtMs": 1767096000000
+              }
+            ],
+            "updatedAtMs": 1767096000000
+          },
+          {
+            "uid": "uid_norm_10",
+            "exerciseId": 5,
+            "equipment": "other",
+            "targetHint": "1×8-12",
+            "defaultReps": 10,
+            "routineItemNotes": null,
+            "blockNote": "",
+            "suggestedTarget": {
+              "recommendedWeightKg": 119,
+              "recommendedReps": 9,
+              "recommendedRir": 3,
+              "progressionAction": "deload",
+              "rationale": "Core aún fatigado (35%): descarga controlada.",
+              "lastEquipment": "other"
+            },
+            "sets": [
+              {
+                "uid": "uid_norm_11",
+                "setType": "normal",
+                "weightInput": "119",
+                "loadLabel": null,
+                "repsInput": "9",
+                "rirInput": "3",
+                "isCompleted": false,
+                "updatedAtMs": 1767096000000
+              }
+            ],
+            "updatedAtMs": 1767096000000
+          }
+        ],
+        "climbingRoutes": [],
+        "tacticalBriefing": {
+          "trafficLight": "green",
+          "trafficReason": "Carga aguda y recuperación subjetiva en rango verde para buscar progresión.",
+          "llmAdvice": null
+        },
+        "metaUpdatedAtMs": 1767096000000,
+        "structureUpdatedAtMs": 1767096000000,
+        "climbingPlan": null
+      },
+      "exercises": [
+        {
+          "id": 2,
+          "name": "Dominadas Asistidas",
+          "muscleGroup": "back",
+          "equipment": "machine",
+          "loadMode": "assisted",
+          "loadUnit": null,
+          "loadOptions": [],
+          "notes": "0 kg equivale a peso corporal libre",
+          "best1RmKg": null,
+          "previousSession": {
+            "workoutId": 1,
+            "workoutName": "Fullbody Previo",
+            "dateIso": "2026-12-23",
+            "lastBlockNote": null,
+            "sets": [
+              {
+                "setNumber": 1,
+                "setType": "normal",
+                "weightKg": 0,
+                "loadLabel": null,
+                "reps": 10,
+                "rir": 1
+              }
+            ]
+          },
+          "byEquipment": [
+            {
+              "equipment": "machine",
+              "workoutCount": 1,
+              "bestWeightKg": 0,
+              "best1RmKg": null,
+              "previousSession": {
+                "workoutId": 1,
+                "workoutName": "Fullbody Previo",
+                "dateIso": "2026-12-23",
+                "lastBlockNote": null,
+                "sets": [
+                  {
+                    "setNumber": 1,
+                    "setType": "normal",
+                    "weightKg": 0,
+                    "loadLabel": null,
+                    "reps": 10,
+                    "rir": 1
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": 4,
+          "name": "Face Pull Banda",
+          "muscleGroup": "shoulders",
+          "equipment": "band",
+          "loadMode": "options",
+          "loadUnit": null,
+          "loadOptions": [
+            "Ligera",
+            "Media",
+            "Fuerte"
+          ],
+          "notes": null,
+          "best1RmKg": null,
+          "previousSession": {
+            "workoutId": 1,
+            "workoutName": "Fullbody Previo",
+            "dateIso": "2026-12-23",
+            "lastBlockNote": null,
+            "sets": [
+              {
+                "setNumber": 1,
+                "setType": "normal",
+                "weightKg": 0,
+                "loadLabel": "Media",
+                "reps": 15,
+                "rir": 2
+              }
+            ]
+          },
+          "byEquipment": [
+            {
+              "equipment": "band",
+              "workoutCount": 1,
+              "bestWeightKg": null,
+              "best1RmKg": null,
+              "previousSession": {
+                "workoutId": 1,
+                "workoutName": "Fullbody Previo",
+                "dateIso": "2026-12-23",
+                "lastBlockNote": null,
+                "sets": [
+                  {
+                    "setNumber": 1,
+                    "setType": "normal",
+                    "weightKg": 0,
+                    "loadLabel": "Media",
+                    "reps": 15,
+                    "rir": 2
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": 3,
+          "name": "Fondos Paralelas",
+          "muscleGroup": "chest",
+          "equipment": "bodyweight",
+          "loadMode": "bodyweight",
+          "loadUnit": null,
+          "loadOptions": [],
+          "notes": null,
+          "best1RmKg": null,
+          "previousSession": {
+            "workoutId": 1,
+            "workoutName": "Fullbody Previo",
+            "dateIso": "2026-12-23",
+            "lastBlockNote": null,
+            "sets": [
+              {
+                "setNumber": 1,
+                "setType": "normal",
+                "weightKg": 0,
+                "loadLabel": null,
+                "reps": 12,
+                "rir": 2
+              }
+            ]
+          },
+          "byEquipment": [
+            {
+              "equipment": "bodyweight",
+              "workoutCount": 1,
+              "bestWeightKg": null,
+              "best1RmKg": null,
+              "previousSession": {
+                "workoutId": 1,
+                "workoutName": "Fullbody Previo",
+                "dateIso": "2026-12-23",
+                "lastBlockNote": null,
+                "sets": [
+                  {
+                    "setNumber": 1,
+                    "setType": "normal",
+                    "weightKg": 0,
+                    "loadLabel": null,
+                    "reps": 12,
+                    "rir": 2
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": 1,
+          "name": "Press Banca Barra",
+          "muscleGroup": "chest",
+          "equipment": "barbell",
+          "loadMode": "weight",
+          "loadUnit": null,
+          "loadOptions": [],
+          "notes": "Retracción escapular",
+          "best1RmKg": 101.3,
+          "previousSession": {
+            "workoutId": 1,
+            "workoutName": "Fullbody Previo",
+            "dateIso": "2026-12-23",
+            "lastBlockNote": "Hombros estables",
+            "sets": [
+              {
+                "setNumber": 1,
+                "setType": "normal",
+                "weightKg": 80,
+                "loadLabel": null,
+                "reps": 8,
+                "rir": 2
+              },
+              {
+                "setNumber": 2,
+                "setType": "normal",
+                "weightKg": 80,
+                "loadLabel": null,
+                "reps": 8,
+                "rir": 2
+              }
+            ]
+          },
+          "byEquipment": [
+            {
+              "equipment": "barbell",
+              "workoutCount": 1,
+              "bestWeightKg": 80,
+              "best1RmKg": 101.3,
+              "previousSession": {
+                "workoutId": 1,
+                "workoutName": "Fullbody Previo",
+                "dateIso": "2026-12-23",
+                "lastBlockNote": "Hombros estables",
+                "sets": [
+                  {
+                    "setNumber": 1,
+                    "setType": "normal",
+                    "weightKg": 80,
+                    "loadLabel": null,
+                    "reps": 8,
+                    "rir": 2
+                  },
+                  {
+                    "setNumber": 2,
+                    "setType": "normal",
+                    "weightKg": 80,
+                    "loadLabel": null,
+                    "reps": 8,
+                    "rir": 2
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": 5,
+          "name": "Rueda Abdominal",
+          "muscleGroup": "core",
+          "equipment": "other",
+          "loadMode": "custom_number",
+          "loadUnit": "cm",
+          "loadOptions": [],
+          "notes": null,
+          "best1RmKg": null,
+          "previousSession": {
+            "workoutId": 1,
+            "workoutName": "Fullbody Previo",
+            "dateIso": "2026-12-23",
+            "lastBlockNote": null,
+            "sets": [
+              {
+                "setNumber": 1,
+                "setType": "normal",
+                "weightKg": 120,
+                "loadLabel": null,
+                "reps": 10,
+                "rir": 2
+              }
+            ]
+          },
+          "byEquipment": [
+            {
+              "equipment": "other",
+              "workoutCount": 1,
+              "bestWeightKg": 120,
+              "best1RmKg": null,
+              "previousSession": {
+                "workoutId": 1,
+                "workoutName": "Fullbody Previo",
+                "dateIso": "2026-12-23",
+                "lastBlockNote": null,
+                "sets": [
+                  {
+                    "setNumber": 1,
+                    "setType": "normal",
+                    "weightKg": 120,
+                    "loadLabel": null,
+                    "reps": 10,
+                    "rir": 2
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "unchangedPoll": {
+      "revision": 3,
+      "updatedAt": 1767096000,
+      "updatedBy": "wear",
+      "unchanged": true,
+      "draft": null,
+      "exercises": []
+    },
+    "startClimbing": {
+      "revision": 4,
+      "updatedAt": 1767096000,
+      "updatedBy": "wear",
+      "draft": {
+        "clientRequestId": "wk_norm_2",
+        "sessionKind": "indoor_climbing",
+        "editingWorkoutId": null,
+        "routineId": null,
+        "name": "Escalada indoor",
+        "dateIso": "2026-12-30",
+        "startedAt": 1767096000,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "blocks": [],
+        "climbingRoutes": [],
+        "climbingPlan": {
+          "progressionAction": "hold",
+          "recommendedMinRoutes": 4,
+          "recommendedMaxRoutes": 6,
+          "warmupColors": [
+            "blue"
+          ],
+          "workingColors": [
+            "green"
+          ],
+          "projectColors": [],
+          "recommendedMaxAttempts": 3,
+          "climbingMusclesFreshnessPct": 52,
+          "targetSummary": "4-6 rutas · Calent. Azul · Bloque Verde · máx. 3 int.",
+          "guidance": "Calienta progresivo y controla fatiga de agarre y espalda sin llegar al fallo."
+        },
+        "tacticalBriefing": {
+          "trafficLight": "green",
+          "trafficReason": "Carga aguda y recuperación subjetiva en rango verde para buscar progresión.",
+          "llmAdvice": null
+        },
+        "metaUpdatedAtMs": 1767096000000
+      },
+      "exercises": []
+    }
+  },
+  "mergeVectors": [
+    {
+      "id": "m01_null_local",
+      "server": {
+        "clientRequestId": "wk_vec_0001",
+        "sessionKind": "strength",
+        "editingWorkoutId": null,
+        "routineId": 1,
+        "name": "Torso",
+        "dateIso": "2026-12-30",
+        "startedAt": 1700000100,
+        "frozenFinishedAt": null,
+        "frozenDurationMinutes": null,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "alreadySyncedToHevy": false,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "restAlertSec": 120,
+        "blocks": [
+          {
+            "uid": "b1",
+            "exerciseId": 1,
+            "equipment": "barbell",
+            "targetHint": null,
+            "defaultReps": null,
+            "routineItemNotes": null,
+            "suggestedTarget": null,
+            "sets": [
+              {
+                "uid": "s1",
+                "setType": "normal",
+                "weightInput": "60",
+                "loadLabel": null,
+                "repsInput": "8",
+                "rirInput": "2",
+                "isCompleted": false,
+                "completedAt": null,
+                "dirtyByUser": false,
+                "updatedAtMs": 1000
+              }
+            ],
+            "updatedAtMs": 1000
+          }
+        ],
+        "climbingRoutes": [],
+        "climbingPlan": null,
+        "tacticalBriefing": null,
+        "metaUpdatedAtMs": 1000,
+        "structureUpdatedAtMs": 1000
+      },
+      "local": null,
+      "expected": null
+    },
+    {
+      "id": "m02_null_server",
+      "server": null,
+      "local": {
+        "clientRequestId": "wk_vec_0001",
+        "sessionKind": "strength",
+        "editingWorkoutId": null,
+        "routineId": 1,
+        "name": "Torso",
+        "dateIso": "2026-12-30",
+        "startedAt": 1700000100,
+        "frozenFinishedAt": null,
+        "frozenDurationMinutes": null,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "alreadySyncedToHevy": false,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "restAlertSec": 120,
+        "blocks": [
+          {
+            "uid": "b1",
+            "exerciseId": 1,
+            "equipment": "barbell",
+            "targetHint": null,
+            "defaultReps": null,
+            "routineItemNotes": null,
+            "suggestedTarget": null,
+            "sets": [
+              {
+                "uid": "s1",
+                "setType": "normal",
+                "weightInput": "60",
+                "loadLabel": null,
+                "repsInput": "8",
+                "rirInput": "2",
+                "isCompleted": false,
+                "completedAt": null,
+                "dirtyByUser": false,
+                "updatedAtMs": 1000
+              }
+            ],
+            "updatedAtMs": 1000
+          }
+        ],
+        "climbingRoutes": [],
+        "climbingPlan": null,
+        "tacticalBriefing": null,
+        "metaUpdatedAtMs": 1000,
+        "structureUpdatedAtMs": 1000
+      },
+      "expected": {
+        "clientRequestId": "wk_vec_0001",
+        "sessionKind": "strength",
+        "editingWorkoutId": null,
+        "routineId": 1,
+        "name": "Torso",
+        "dateIso": "2026-12-30",
+        "startedAt": 1700000100,
+        "frozenFinishedAt": null,
+        "frozenDurationMinutes": null,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "alreadySyncedToHevy": false,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "restAlertSec": 120,
+        "blocks": [
+          {
+            "uid": "b1",
+            "exerciseId": 1,
+            "equipment": "barbell",
+            "targetHint": null,
+            "defaultReps": null,
+            "routineItemNotes": null,
+            "suggestedTarget": null,
+            "sets": [
+              {
+                "uid": "s1",
+                "setType": "normal",
+                "weightInput": "60",
+                "loadLabel": null,
+                "repsInput": "8",
+                "rirInput": "2",
+                "isCompleted": false,
+                "completedAt": null,
+                "dirtyByUser": false,
+                "updatedAtMs": 1000
+              }
+            ],
+            "updatedAtMs": 1000
+          }
+        ],
+        "climbingRoutes": [],
+        "climbingPlan": null,
+        "tacticalBriefing": null,
+        "metaUpdatedAtMs": 1000,
+        "structureUpdatedAtMs": 1000
+      }
+    },
+    {
+      "id": "m03_different_client_request_id",
+      "server": {
+        "clientRequestId": "wk_srv_1111",
+        "sessionKind": "strength",
+        "editingWorkoutId": null,
+        "routineId": 1,
+        "name": "Torso",
+        "dateIso": "2026-12-30",
+        "startedAt": 1700000100,
+        "frozenFinishedAt": null,
+        "frozenDurationMinutes": null,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "alreadySyncedToHevy": false,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "restAlertSec": 120,
+        "blocks": [],
+        "climbingRoutes": [],
+        "climbingPlan": null,
+        "tacticalBriefing": null,
+        "metaUpdatedAtMs": 1000,
+        "structureUpdatedAtMs": 1000
+      },
+      "local": {
+        "clientRequestId": "wk_loc_2222",
+        "sessionKind": "strength",
+        "editingWorkoutId": null,
+        "routineId": 1,
+        "name": "Torso",
+        "dateIso": "2026-12-30",
+        "startedAt": 1700000100,
+        "frozenFinishedAt": null,
+        "frozenDurationMinutes": null,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "alreadySyncedToHevy": false,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "restAlertSec": 120,
+        "blocks": [],
+        "climbingRoutes": [],
+        "climbingPlan": null,
+        "tacticalBriefing": null,
+        "metaUpdatedAtMs": 1000,
+        "structureUpdatedAtMs": 1000
+      },
+      "expected": {
+        "clientRequestId": "wk_loc_2222",
+        "sessionKind": "strength",
+        "editingWorkoutId": null,
+        "routineId": 1,
+        "name": "Torso",
+        "dateIso": "2026-12-30",
+        "startedAt": 1700000100,
+        "frozenFinishedAt": null,
+        "frozenDurationMinutes": null,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "alreadySyncedToHevy": false,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "restAlertSec": 120,
+        "blocks": [],
+        "climbingRoutes": [],
+        "climbingPlan": null,
+        "tacticalBriefing": null,
+        "metaUpdatedAtMs": 1000,
+        "structureUpdatedAtMs": 1000
+      }
+    },
+    {
+      "id": "m04_different_session_kind",
+      "server": {
+        "clientRequestId": "wk_vec_0001",
+        "sessionKind": "strength",
+        "editingWorkoutId": null,
+        "routineId": 1,
+        "name": "Torso",
+        "dateIso": "2026-12-30",
+        "startedAt": 1700000100,
+        "frozenFinishedAt": null,
+        "frozenDurationMinutes": null,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "alreadySyncedToHevy": false,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "restAlertSec": 120,
+        "blocks": [],
+        "climbingRoutes": [],
+        "climbingPlan": null,
+        "tacticalBriefing": null,
+        "metaUpdatedAtMs": 1000,
+        "structureUpdatedAtMs": 1000
+      },
+      "local": {
+        "clientRequestId": "wk_vec_0001",
+        "sessionKind": "indoor_climbing",
+        "editingWorkoutId": null,
+        "routineId": 1,
+        "name": "Torso",
+        "dateIso": "2026-12-30",
+        "startedAt": 1700000100,
+        "frozenFinishedAt": null,
+        "frozenDurationMinutes": null,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "alreadySyncedToHevy": false,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "restAlertSec": 120,
+        "blocks": [],
+        "climbingRoutes": [],
+        "climbingPlan": null,
+        "tacticalBriefing": null,
+        "metaUpdatedAtMs": 1000,
+        "structureUpdatedAtMs": 1000
+      },
+      "expected": {
+        "clientRequestId": "wk_vec_0001",
+        "sessionKind": "indoor_climbing",
+        "editingWorkoutId": null,
+        "routineId": 1,
+        "name": "Torso",
+        "dateIso": "2026-12-30",
+        "startedAt": 1700000100,
+        "frozenFinishedAt": null,
+        "frozenDurationMinutes": null,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "alreadySyncedToHevy": false,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "restAlertSec": 120,
+        "blocks": [],
+        "climbingRoutes": [],
+        "climbingPlan": null,
+        "tacticalBriefing": null,
+        "metaUpdatedAtMs": 1000,
+        "structureUpdatedAtMs": 1000
+      }
+    },
+    {
+      "id": "m05_concurrent_set_edits",
+      "server": {
+        "clientRequestId": "wk_vec_0001",
+        "sessionKind": "strength",
+        "editingWorkoutId": null,
+        "routineId": 1,
+        "name": "Torso",
+        "dateIso": "2026-12-30",
+        "startedAt": 1700000100,
+        "frozenFinishedAt": null,
+        "frozenDurationMinutes": null,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "alreadySyncedToHevy": false,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "restAlertSec": 120,
+        "blocks": [
+          {
+            "uid": "b1",
+            "exerciseId": 1,
+            "equipment": "barbell",
+            "targetHint": null,
+            "defaultReps": null,
+            "routineItemNotes": null,
+            "blockNote": "Nota servidor",
+            "suggestedTarget": null,
+            "sets": [
+              {
+                "uid": "s1",
+                "setType": "normal",
+                "weightInput": "70",
+                "loadLabel": null,
+                "repsInput": "8",
+                "rirInput": "2",
+                "isCompleted": false,
+                "completedAt": null,
+                "dirtyByUser": false,
+                "updatedAtMs": 1200
+              },
+              {
+                "uid": "s2",
+                "setType": "normal",
+                "weightInput": "75",
+                "loadLabel": null,
+                "repsInput": "9",
+                "rirInput": "2",
+                "isCompleted": false,
+                "completedAt": null,
+                "dirtyByUser": false,
+                "updatedAtMs": 4000
+              }
+            ],
+            "updatedAtMs": 5000
+          }
+        ],
+        "climbingRoutes": [],
+        "climbingPlan": null,
+        "tacticalBriefing": null,
+        "metaUpdatedAtMs": 1000,
+        "structureUpdatedAtMs": 1000
+      },
+      "local": {
+        "clientRequestId": "wk_vec_0001",
+        "sessionKind": "strength",
+        "editingWorkoutId": null,
+        "routineId": 1,
+        "name": "Torso",
+        "dateIso": "2026-12-30",
+        "startedAt": 1700000100,
+        "frozenFinishedAt": null,
+        "frozenDurationMinutes": null,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "alreadySyncedToHevy": false,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "restAlertSec": 120,
+        "blocks": [
+          {
+            "uid": "b1",
+            "exerciseId": 1,
+            "equipment": "barbell",
+            "targetHint": null,
+            "defaultReps": null,
+            "routineItemNotes": null,
+            "blockNote": "Nota local vieja",
+            "suggestedTarget": null,
+            "sets": [
+              {
+                "uid": "s1",
+                "setType": "normal",
+                "weightInput": "80",
+                "loadLabel": null,
+                "repsInput": "8",
+                "rirInput": "2",
+                "isCompleted": true,
+                "completedAt": 1700000500,
+                "dirtyByUser": false,
+                "updatedAtMs": 6000
+              },
+              {
+                "uid": "s2",
+                "setType": "normal",
+                "weightInput": "70",
+                "loadLabel": null,
+                "repsInput": "8",
+                "rirInput": "2",
+                "isCompleted": false,
+                "completedAt": null,
+                "dirtyByUser": false,
+                "updatedAtMs": 1500
+              }
+            ],
+            "updatedAtMs": 2000
+          }
+        ],
+        "climbingRoutes": [],
+        "climbingPlan": null,
+        "tacticalBriefing": null,
+        "metaUpdatedAtMs": 1000,
+        "structureUpdatedAtMs": 1000
+      },
+      "expected": {
+        "clientRequestId": "wk_vec_0001",
+        "sessionKind": "strength",
+        "editingWorkoutId": null,
+        "routineId": 1,
+        "name": "Torso",
+        "dateIso": "2026-12-30",
+        "startedAt": 1700000100,
+        "frozenFinishedAt": null,
+        "frozenDurationMinutes": null,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "alreadySyncedToHevy": false,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "restAlertSec": 120,
+        "blocks": [
+          {
+            "uid": "b1",
+            "exerciseId": 1,
+            "equipment": "barbell",
+            "targetHint": null,
+            "defaultReps": null,
+            "routineItemNotes": null,
+            "blockNote": "Nota servidor",
+            "suggestedTarget": null,
+            "sets": [
+              {
+                "uid": "s1",
+                "setType": "normal",
+                "weightInput": "80",
+                "loadLabel": null,
+                "repsInput": "8",
+                "rirInput": "2",
+                "isCompleted": true,
+                "completedAt": 1700000500,
+                "dirtyByUser": false,
+                "updatedAtMs": 6000
+              },
+              {
+                "uid": "s2",
+                "setType": "normal",
+                "weightInput": "75",
+                "loadLabel": null,
+                "repsInput": "9",
+                "rirInput": "2",
+                "isCompleted": false,
+                "completedAt": null,
+                "dirtyByUser": false,
+                "updatedAtMs": 4000
+              }
+            ],
+            "updatedAtMs": 5000
+          }
+        ],
+        "climbingRoutes": [],
+        "climbingPlan": null,
+        "tacticalBriefing": null,
+        "metaUpdatedAtMs": 1000,
+        "structureUpdatedAtMs": 1000
+      }
+    },
+    {
+      "id": "m06_delete_set_tombstone",
+      "server": {
+        "clientRequestId": "wk_vec_0001",
+        "sessionKind": "strength",
+        "editingWorkoutId": null,
+        "routineId": 1,
+        "name": "Torso",
+        "dateIso": "2026-12-30",
+        "startedAt": 1700000100,
+        "frozenFinishedAt": null,
+        "frozenDurationMinutes": null,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "alreadySyncedToHevy": false,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "restAlertSec": 120,
+        "blocks": [
+          {
+            "uid": "b1",
+            "exerciseId": 1,
+            "equipment": "barbell",
+            "targetHint": null,
+            "defaultReps": null,
+            "routineItemNotes": null,
+            "suggestedTarget": null,
+            "sets": [
+              {
+                "uid": "s1",
+                "setType": "normal",
+                "weightInput": "60",
+                "loadLabel": null,
+                "repsInput": "8",
+                "rirInput": "2",
+                "isCompleted": false,
+                "completedAt": null,
+                "dirtyByUser": false,
+                "updatedAtMs": 1000
+              },
+              {
+                "uid": "s2",
+                "setType": "normal",
+                "weightInput": "60",
+                "loadLabel": null,
+                "repsInput": "8",
+                "rirInput": "2",
+                "isCompleted": false,
+                "completedAt": null,
+                "dirtyByUser": false,
+                "updatedAtMs": 1000
+              }
+            ],
+            "updatedAtMs": 1000
+          }
+        ],
+        "climbingRoutes": [],
+        "climbingPlan": null,
+        "tacticalBriefing": null,
+        "metaUpdatedAtMs": 1000,
+        "structureUpdatedAtMs": 1000
+      },
+      "local": {
+        "clientRequestId": "wk_vec_0001",
+        "sessionKind": "strength",
+        "editingWorkoutId": null,
+        "routineId": 1,
+        "name": "Torso",
+        "dateIso": "2026-12-30",
+        "startedAt": 1700000100,
+        "frozenFinishedAt": null,
+        "frozenDurationMinutes": null,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "alreadySyncedToHevy": false,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "restAlertSec": 120,
+        "blocks": [
+          {
+            "uid": "b1",
+            "exerciseId": 1,
+            "equipment": "barbell",
+            "targetHint": null,
+            "defaultReps": null,
+            "routineItemNotes": null,
+            "suggestedTarget": null,
+            "sets": [
+              {
+                "uid": "s2",
+                "setType": "normal",
+                "weightInput": "60",
+                "loadLabel": null,
+                "repsInput": "8",
+                "rirInput": "2",
+                "isCompleted": false,
+                "completedAt": null,
+                "dirtyByUser": false,
+                "updatedAtMs": 1000
+              }
+            ],
+            "updatedAtMs": 1000
+          }
+        ],
+        "climbingRoutes": [],
+        "climbingPlan": null,
+        "tacticalBriefing": null,
+        "metaUpdatedAtMs": 1000,
+        "structureUpdatedAtMs": 1000,
+        "deletedItemUids": [
+          "s1"
+        ]
+      },
+      "expected": {
+        "clientRequestId": "wk_vec_0001",
+        "sessionKind": "strength",
+        "editingWorkoutId": null,
+        "routineId": 1,
+        "name": "Torso",
+        "dateIso": "2026-12-30",
+        "startedAt": 1700000100,
+        "frozenFinishedAt": null,
+        "frozenDurationMinutes": null,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "alreadySyncedToHevy": false,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "restAlertSec": 120,
+        "blocks": [
+          {
+            "uid": "b1",
+            "exerciseId": 1,
+            "equipment": "barbell",
+            "targetHint": null,
+            "defaultReps": null,
+            "routineItemNotes": null,
+            "suggestedTarget": null,
+            "sets": [
+              {
+                "uid": "s2",
+                "setType": "normal",
+                "weightInput": "60",
+                "loadLabel": null,
+                "repsInput": "8",
+                "rirInput": "2",
+                "isCompleted": false,
+                "completedAt": null,
+                "dirtyByUser": false,
+                "updatedAtMs": 1000
+              }
+            ],
+            "updatedAtMs": 1000
+          }
+        ],
+        "climbingRoutes": [],
+        "climbingPlan": null,
+        "tacticalBriefing": null,
+        "metaUpdatedAtMs": 1000,
+        "structureUpdatedAtMs": 1000,
+        "deletedItemUids": [
+          "s1"
+        ]
+      }
+    },
+    {
+      "id": "m07_delete_block_tombstone_prevents_resurrection",
+      "server": {
+        "clientRequestId": "wk_vec_0001",
+        "sessionKind": "strength",
+        "editingWorkoutId": null,
+        "routineId": 1,
+        "name": "Torso",
+        "dateIso": "2026-12-30",
+        "startedAt": 1700000100,
+        "frozenFinishedAt": null,
+        "frozenDurationMinutes": null,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "alreadySyncedToHevy": false,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "restAlertSec": 120,
+        "blocks": [
+          {
+            "uid": "b1",
+            "exerciseId": 1,
+            "equipment": "barbell",
+            "targetHint": null,
+            "defaultReps": null,
+            "routineItemNotes": null,
+            "suggestedTarget": null,
+            "sets": [
+              {
+                "uid": "s1",
+                "setType": "normal",
+                "weightInput": "60",
+                "loadLabel": null,
+                "repsInput": "8",
+                "rirInput": "2",
+                "isCompleted": false,
+                "completedAt": null,
+                "dirtyByUser": false,
+                "updatedAtMs": 1000
+              }
+            ],
+            "updatedAtMs": 1000
+          }
+        ],
+        "climbingRoutes": [],
+        "climbingPlan": null,
+        "tacticalBriefing": null,
+        "metaUpdatedAtMs": 1000,
+        "structureUpdatedAtMs": 6000,
+        "deletedItemUids": [
+          "b2"
+        ]
+      },
+      "local": {
+        "clientRequestId": "wk_vec_0001",
+        "sessionKind": "strength",
+        "editingWorkoutId": null,
+        "routineId": 1,
+        "name": "Torso",
+        "dateIso": "2026-12-30",
+        "startedAt": 1700000100,
+        "frozenFinishedAt": null,
+        "frozenDurationMinutes": null,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "alreadySyncedToHevy": false,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "restAlertSec": 120,
+        "blocks": [
+          {
+            "uid": "b1",
+            "exerciseId": 1,
+            "equipment": "barbell",
+            "targetHint": null,
+            "defaultReps": null,
+            "routineItemNotes": null,
+            "suggestedTarget": null,
+            "sets": [
+              {
+                "uid": "s1",
+                "setType": "normal",
+                "weightInput": "60",
+                "loadLabel": null,
+                "repsInput": "8",
+                "rirInput": "2",
+                "isCompleted": false,
+                "completedAt": null,
+                "dirtyByUser": false,
+                "updatedAtMs": 1000
+              }
+            ],
+            "updatedAtMs": 1000
+          },
+          {
+            "uid": "b2",
+            "exerciseId": 2,
+            "equipment": "barbell",
+            "targetHint": null,
+            "defaultReps": null,
+            "routineItemNotes": null,
+            "suggestedTarget": null,
+            "sets": [
+              {
+                "uid": "s2",
+                "setType": "normal",
+                "weightInput": "60",
+                "loadLabel": null,
+                "repsInput": "8",
+                "rirInput": "2",
+                "isCompleted": false,
+                "completedAt": null,
+                "dirtyByUser": false,
+                "updatedAtMs": 1000
+              },
+              {
+                "uid": "s3",
+                "setType": "normal",
+                "weightInput": "60",
+                "loadLabel": null,
+                "repsInput": "8",
+                "rirInput": "2",
+                "isCompleted": true,
+                "completedAt": null,
+                "dirtyByUser": false,
+                "updatedAtMs": 9000
+              }
+            ],
+            "updatedAtMs": 1000
+          }
+        ],
+        "climbingRoutes": [],
+        "climbingPlan": null,
+        "tacticalBriefing": null,
+        "metaUpdatedAtMs": 1000,
+        "structureUpdatedAtMs": 2000
+      },
+      "expected": {
+        "clientRequestId": "wk_vec_0001",
+        "sessionKind": "strength",
+        "editingWorkoutId": null,
+        "routineId": 1,
+        "name": "Torso",
+        "dateIso": "2026-12-30",
+        "startedAt": 1700000100,
+        "frozenFinishedAt": null,
+        "frozenDurationMinutes": null,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "alreadySyncedToHevy": false,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "restAlertSec": 120,
+        "blocks": [
+          {
+            "uid": "b1",
+            "exerciseId": 1,
+            "equipment": "barbell",
+            "targetHint": null,
+            "defaultReps": null,
+            "routineItemNotes": null,
+            "suggestedTarget": null,
+            "sets": [
+              {
+                "uid": "s1",
+                "setType": "normal",
+                "weightInput": "60",
+                "loadLabel": null,
+                "repsInput": "8",
+                "rirInput": "2",
+                "isCompleted": false,
+                "completedAt": null,
+                "dirtyByUser": false,
+                "updatedAtMs": 1000
+              }
+            ],
+            "updatedAtMs": 1000
+          }
+        ],
+        "climbingRoutes": [],
+        "climbingPlan": null,
+        "tacticalBriefing": null,
+        "metaUpdatedAtMs": 1000,
+        "structureUpdatedAtMs": 6000,
+        "deletedItemUids": [
+          "b2"
+        ]
+      }
+    },
+    {
+      "id": "m08_duplicate_exercise_with_uids_and_struct_ts",
+      "server": {
+        "clientRequestId": "wk_vec_0001",
+        "sessionKind": "strength",
+        "editingWorkoutId": null,
+        "routineId": 1,
+        "name": "Viejo",
+        "dateIso": "2026-12-30",
+        "startedAt": 1700000100,
+        "frozenFinishedAt": null,
+        "frozenDurationMinutes": null,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "alreadySyncedToHevy": false,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "restAlertSec": 120,
+        "blocks": [
+          {
+            "uid": "b2",
+            "exerciseId": 10,
+            "equipment": "dumbbell",
+            "targetHint": null,
+            "defaultReps": null,
+            "routineItemNotes": null,
+            "suggestedTarget": null,
+            "sets": [
+              {
+                "uid": "s2",
+                "setType": "normal",
+                "weightInput": "20",
+                "loadLabel": null,
+                "repsInput": "8",
+                "rirInput": "2",
+                "isCompleted": false,
+                "completedAt": null,
+                "dirtyByUser": false,
+                "updatedAtMs": 1000
+              }
+            ],
+            "updatedAtMs": 1000
+          },
+          {
+            "uid": "b1",
+            "exerciseId": 10,
+            "equipment": "barbell",
+            "targetHint": null,
+            "defaultReps": null,
+            "routineItemNotes": null,
+            "suggestedTarget": null,
+            "sets": [
+              {
+                "uid": "s1",
+                "setType": "normal",
+                "weightInput": "60",
+                "loadLabel": null,
+                "repsInput": "8",
+                "rirInput": "2",
+                "isCompleted": false,
+                "completedAt": null,
+                "dirtyByUser": false,
+                "updatedAtMs": 1000
+              }
+            ],
+            "updatedAtMs": 1000
+          }
+        ],
+        "climbingRoutes": [],
+        "climbingPlan": null,
+        "tacticalBriefing": null,
+        "metaUpdatedAtMs": 1000,
+        "structureUpdatedAtMs": 5000
+      },
+      "local": {
+        "clientRequestId": "wk_vec_0001",
+        "sessionKind": "strength",
+        "editingWorkoutId": null,
+        "routineId": 1,
+        "name": "Nuevo",
+        "dateIso": "2026-12-30",
+        "startedAt": 1700000100,
+        "frozenFinishedAt": null,
+        "frozenDurationMinutes": null,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "alreadySyncedToHevy": false,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "restAlertSec": 120,
+        "blocks": [
+          {
+            "uid": "b1",
+            "exerciseId": 10,
+            "equipment": "barbell",
+            "targetHint": null,
+            "defaultReps": null,
+            "routineItemNotes": null,
+            "suggestedTarget": null,
+            "sets": [
+              {
+                "uid": "s1",
+                "setType": "normal",
+                "weightInput": "62.5",
+                "loadLabel": null,
+                "repsInput": "8",
+                "rirInput": "2",
+                "isCompleted": true,
+                "completedAt": null,
+                "dirtyByUser": false,
+                "updatedAtMs": 8000
+              }
+            ],
+            "updatedAtMs": 3000
+          },
+          {
+            "uid": "b2",
+            "exerciseId": 10,
+            "equipment": "dumbbell",
+            "targetHint": null,
+            "defaultReps": null,
+            "routineItemNotes": null,
+            "blockNote": "Codos dentro",
+            "suggestedTarget": null,
+            "sets": [
+              {
+                "uid": "s2",
+                "setType": "normal",
+                "weightInput": "22",
+                "loadLabel": null,
+                "repsInput": "8",
+                "rirInput": "2",
+                "isCompleted": false,
+                "completedAt": null,
+                "dirtyByUser": false,
+                "updatedAtMs": 8000
+              }
+            ],
+            "updatedAtMs": 8000
+          }
+        ],
+        "climbingRoutes": [],
+        "climbingPlan": null,
+        "tacticalBriefing": null,
+        "metaUpdatedAtMs": 7000,
+        "structureUpdatedAtMs": 2000
+      },
+      "expected": {
+        "clientRequestId": "wk_vec_0001",
+        "sessionKind": "strength",
+        "editingWorkoutId": null,
+        "routineId": 1,
+        "name": "Nuevo",
+        "dateIso": "2026-12-30",
+        "startedAt": 1700000100,
+        "frozenFinishedAt": null,
+        "frozenDurationMinutes": null,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "alreadySyncedToHevy": false,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "restAlertSec": 120,
+        "blocks": [
+          {
+            "uid": "b2",
+            "exerciseId": 10,
+            "equipment": "dumbbell",
+            "targetHint": null,
+            "defaultReps": null,
+            "routineItemNotes": null,
+            "blockNote": "Codos dentro",
+            "suggestedTarget": null,
+            "sets": [
+              {
+                "uid": "s2",
+                "setType": "normal",
+                "weightInput": "22",
+                "loadLabel": null,
+                "repsInput": "8",
+                "rirInput": "2",
+                "isCompleted": false,
+                "completedAt": null,
+                "dirtyByUser": false,
+                "updatedAtMs": 8000
+              }
+            ],
+            "updatedAtMs": 8000
+          },
+          {
+            "uid": "b1",
+            "exerciseId": 10,
+            "equipment": "barbell",
+            "targetHint": null,
+            "defaultReps": null,
+            "routineItemNotes": null,
+            "suggestedTarget": null,
+            "sets": [
+              {
+                "uid": "s1",
+                "setType": "normal",
+                "weightInput": "62.5",
+                "loadLabel": null,
+                "repsInput": "8",
+                "rirInput": "2",
+                "isCompleted": true,
+                "completedAt": null,
+                "dirtyByUser": false,
+                "updatedAtMs": 8000
+              }
+            ],
+            "updatedAtMs": 3000
+          }
+        ],
+        "climbingRoutes": [],
+        "climbingPlan": null,
+        "tacticalBriefing": null,
+        "metaUpdatedAtMs": 7000,
+        "structureUpdatedAtMs": 5000
+      }
+    },
+    {
+      "id": "m09_duplicate_exercise_legacy_without_uid",
+      "server": {
+        "clientRequestId": "wk_vec_0001",
+        "sessionKind": "strength",
+        "editingWorkoutId": null,
+        "routineId": 1,
+        "name": "Torso",
+        "dateIso": "2026-12-30",
+        "startedAt": 1700000100,
+        "frozenFinishedAt": null,
+        "frozenDurationMinutes": null,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "alreadySyncedToHevy": false,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "restAlertSec": 120,
+        "blocks": [
+          {
+            "exerciseId": 10,
+            "equipment": "barbell",
+            "targetHint": null,
+            "defaultReps": null,
+            "routineItemNotes": null,
+            "suggestedTarget": null,
+            "sets": [
+              {
+                "uid": "a1",
+                "setType": "normal",
+                "weightInput": "60",
+                "loadLabel": null,
+                "repsInput": "8",
+                "rirInput": "2",
+                "isCompleted": true,
+                "completedAt": null,
+                "dirtyByUser": false,
+                "updatedAtMs": 1000
+              }
+            ],
+            "updatedAtMs": 1000
+          },
+          {
+            "exerciseId": 10,
+            "equipment": "barbell",
+            "targetHint": null,
+            "defaultReps": null,
+            "routineItemNotes": null,
+            "suggestedTarget": null,
+            "sets": [
+              {
+                "uid": "b1",
+                "setType": "normal",
+                "weightInput": "60",
+                "loadLabel": null,
+                "repsInput": "8",
+                "rirInput": "2",
+                "isCompleted": false,
+                "completedAt": null,
+                "dirtyByUser": false,
+                "updatedAtMs": 1000
+              }
+            ],
+            "updatedAtMs": 1000
+          }
+        ],
+        "climbingRoutes": [],
+        "climbingPlan": null,
+        "tacticalBriefing": null,
+        "metaUpdatedAtMs": 1000,
+        "structureUpdatedAtMs": 1000
+      },
+      "local": {
+        "clientRequestId": "wk_vec_0001",
+        "sessionKind": "strength",
+        "editingWorkoutId": null,
+        "routineId": 1,
+        "name": "Torso",
+        "dateIso": "2026-12-30",
+        "startedAt": 1700000100,
+        "frozenFinishedAt": null,
+        "frozenDurationMinutes": null,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "alreadySyncedToHevy": false,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "restAlertSec": 120,
+        "blocks": [
+          {
+            "exerciseId": 10,
+            "equipment": "barbell",
+            "targetHint": null,
+            "defaultReps": null,
+            "routineItemNotes": null,
+            "suggestedTarget": null,
+            "sets": [
+              {
+                "uid": "a1",
+                "setType": "normal",
+                "weightInput": "60",
+                "loadLabel": null,
+                "repsInput": "8",
+                "rirInput": "2",
+                "isCompleted": true,
+                "completedAt": null,
+                "dirtyByUser": false,
+                "updatedAtMs": 2000
+              }
+            ],
+            "updatedAtMs": 1000
+          },
+          {
+            "exerciseId": 10,
+            "equipment": "barbell",
+            "targetHint": null,
+            "defaultReps": null,
+            "routineItemNotes": null,
+            "suggestedTarget": null,
+            "sets": [
+              {
+                "uid": "b1",
+                "setType": "normal",
+                "weightInput": "60",
+                "loadLabel": null,
+                "repsInput": "8",
+                "rirInput": "2",
+                "isCompleted": true,
+                "completedAt": null,
+                "dirtyByUser": false,
+                "updatedAtMs": 2000
+              }
+            ],
+            "updatedAtMs": 1000
+          }
+        ],
+        "climbingRoutes": [],
+        "climbingPlan": null,
+        "tacticalBriefing": null,
+        "metaUpdatedAtMs": 1000,
+        "structureUpdatedAtMs": 1000
+      },
+      "expected": {
+        "clientRequestId": "wk_vec_0001",
+        "sessionKind": "strength",
+        "editingWorkoutId": null,
+        "routineId": 1,
+        "name": "Torso",
+        "dateIso": "2026-12-30",
+        "startedAt": 1700000100,
+        "frozenFinishedAt": null,
+        "frozenDurationMinutes": null,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "alreadySyncedToHevy": false,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "restAlertSec": 120,
+        "blocks": [
+          {
+            "exerciseId": 10,
+            "equipment": "barbell",
+            "targetHint": null,
+            "defaultReps": null,
+            "routineItemNotes": null,
+            "suggestedTarget": null,
+            "sets": [
+              {
+                "uid": "a1",
+                "setType": "normal",
+                "weightInput": "60",
+                "loadLabel": null,
+                "repsInput": "8",
+                "rirInput": "2",
+                "isCompleted": true,
+                "completedAt": null,
+                "dirtyByUser": false,
+                "updatedAtMs": 2000
+              }
+            ],
+            "updatedAtMs": 1000
+          },
+          {
+            "exerciseId": 10,
+            "equipment": "barbell",
+            "targetHint": null,
+            "defaultReps": null,
+            "routineItemNotes": null,
+            "suggestedTarget": null,
+            "sets": [
+              {
+                "uid": "b1",
+                "setType": "normal",
+                "weightInput": "60",
+                "loadLabel": null,
+                "repsInput": "8",
+                "rirInput": "2",
+                "isCompleted": true,
+                "completedAt": null,
+                "dirtyByUser": false,
+                "updatedAtMs": 2000
+              }
+            ],
+            "updatedAtMs": 1000
+          }
+        ],
+        "climbingRoutes": [],
+        "climbingPlan": null,
+        "tacticalBriefing": null,
+        "metaUpdatedAtMs": 1000,
+        "structureUpdatedAtMs": 1000
+      }
+    },
+    {
+      "id": "m10_rest_alert_server_newer",
+      "server": {
+        "clientRequestId": "wk_vec_0001",
+        "sessionKind": "strength",
+        "editingWorkoutId": null,
+        "routineId": 1,
+        "name": "Torso",
+        "dateIso": "2026-12-30",
+        "startedAt": 1700000100,
+        "frozenFinishedAt": null,
+        "frozenDurationMinutes": null,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "alreadySyncedToHevy": false,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "restAlertSec": 90,
+        "blocks": [],
+        "climbingRoutes": [],
+        "climbingPlan": null,
+        "tacticalBriefing": null,
+        "metaUpdatedAtMs": 5000,
+        "structureUpdatedAtMs": 1000
+      },
+      "local": {
+        "clientRequestId": "wk_vec_0001",
+        "sessionKind": "strength",
+        "editingWorkoutId": null,
+        "routineId": 1,
+        "name": "Torso",
+        "dateIso": "2026-12-30",
+        "startedAt": 1700000100,
+        "frozenFinishedAt": null,
+        "frozenDurationMinutes": null,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "alreadySyncedToHevy": false,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "restAlertSec": 180,
+        "blocks": [],
+        "climbingRoutes": [],
+        "climbingPlan": null,
+        "tacticalBriefing": null,
+        "metaUpdatedAtMs": 2000,
+        "structureUpdatedAtMs": 1000
+      },
+      "expected": {
+        "clientRequestId": "wk_vec_0001",
+        "sessionKind": "strength",
+        "editingWorkoutId": null,
+        "routineId": 1,
+        "name": "Torso",
+        "dateIso": "2026-12-30",
+        "startedAt": 1700000100,
+        "frozenFinishedAt": null,
+        "frozenDurationMinutes": null,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "alreadySyncedToHevy": false,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "restAlertSec": 90,
+        "blocks": [],
+        "climbingRoutes": [],
+        "climbingPlan": null,
+        "tacticalBriefing": null,
+        "metaUpdatedAtMs": 5000,
+        "structureUpdatedAtMs": 1000
+      }
+    },
+    {
+      "id": "m11_rest_alert_local_zero_newer",
+      "server": {
+        "clientRequestId": "wk_vec_0001",
+        "sessionKind": "strength",
+        "editingWorkoutId": null,
+        "routineId": 1,
+        "name": "Torso",
+        "dateIso": "2026-12-30",
+        "startedAt": 1700000100,
+        "frozenFinishedAt": null,
+        "frozenDurationMinutes": null,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "alreadySyncedToHevy": false,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "restAlertSec": 90,
+        "blocks": [],
+        "climbingRoutes": [],
+        "climbingPlan": null,
+        "tacticalBriefing": null,
+        "metaUpdatedAtMs": 2000,
+        "structureUpdatedAtMs": 1000
+      },
+      "local": {
+        "clientRequestId": "wk_vec_0001",
+        "sessionKind": "strength",
+        "editingWorkoutId": null,
+        "routineId": 1,
+        "name": "Torso",
+        "dateIso": "2026-12-30",
+        "startedAt": 1700000100,
+        "frozenFinishedAt": null,
+        "frozenDurationMinutes": null,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "alreadySyncedToHevy": false,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "restAlertSec": 0,
+        "blocks": [],
+        "climbingRoutes": [],
+        "climbingPlan": null,
+        "tacticalBriefing": null,
+        "metaUpdatedAtMs": 5000,
+        "structureUpdatedAtMs": 1000
+      },
+      "expected": {
+        "clientRequestId": "wk_vec_0001",
+        "sessionKind": "strength",
+        "editingWorkoutId": null,
+        "routineId": 1,
+        "name": "Torso",
+        "dateIso": "2026-12-30",
+        "startedAt": 1700000100,
+        "frozenFinishedAt": null,
+        "frozenDurationMinutes": null,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "alreadySyncedToHevy": false,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "restAlertSec": 0,
+        "blocks": [],
+        "climbingRoutes": [],
+        "climbingPlan": null,
+        "tacticalBriefing": null,
+        "metaUpdatedAtMs": 5000,
+        "structureUpdatedAtMs": 1000
+      }
+    },
+    {
+      "id": "m12_started_at_zero_local",
+      "server": {
+        "clientRequestId": "wk_vec_0001",
+        "sessionKind": "strength",
+        "editingWorkoutId": null,
+        "routineId": 7,
+        "name": "Torso",
+        "dateIso": "2026-12-30",
+        "startedAt": 1700000100,
+        "frozenFinishedAt": null,
+        "frozenDurationMinutes": null,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "alreadySyncedToHevy": false,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "restAlertSec": 120,
+        "blocks": [],
+        "climbingRoutes": [],
+        "climbingPlan": null,
+        "tacticalBriefing": null,
+        "metaUpdatedAtMs": 1000,
+        "structureUpdatedAtMs": 1000
+      },
+      "local": {
+        "clientRequestId": "wk_vec_0001",
+        "sessionKind": "strength",
+        "editingWorkoutId": null,
+        "routineId": null,
+        "name": "Torso",
+        "dateIso": "2026-12-30",
+        "startedAt": 0,
+        "frozenFinishedAt": null,
+        "frozenDurationMinutes": null,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "alreadySyncedToHevy": false,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "restAlertSec": 120,
+        "blocks": [],
+        "climbingRoutes": [],
+        "climbingPlan": null,
+        "tacticalBriefing": null,
+        "metaUpdatedAtMs": 1000,
+        "structureUpdatedAtMs": 1000
+      },
+      "expected": {
+        "clientRequestId": "wk_vec_0001",
+        "sessionKind": "strength",
+        "editingWorkoutId": null,
+        "routineId": 7,
+        "name": "Torso",
+        "dateIso": "2026-12-30",
+        "startedAt": 1700000100,
+        "frozenFinishedAt": null,
+        "frozenDurationMinutes": null,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "alreadySyncedToHevy": false,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "restAlertSec": 120,
+        "blocks": [],
+        "climbingRoutes": [],
+        "climbingPlan": null,
+        "tacticalBriefing": null,
+        "metaUpdatedAtMs": 1000,
+        "structureUpdatedAtMs": 1000
+      }
+    },
+    {
+      "id": "m13_started_at_both_zero",
+      "server": {
+        "clientRequestId": "wk_vec_0001",
+        "sessionKind": "strength",
+        "editingWorkoutId": null,
+        "routineId": 1,
+        "name": "Torso",
+        "dateIso": "2026-12-30",
+        "startedAt": 0,
+        "frozenFinishedAt": null,
+        "frozenDurationMinutes": null,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "alreadySyncedToHevy": false,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "restAlertSec": 120,
+        "blocks": [],
+        "climbingRoutes": [],
+        "climbingPlan": null,
+        "tacticalBriefing": null,
+        "metaUpdatedAtMs": 1000,
+        "structureUpdatedAtMs": 1000
+      },
+      "local": {
+        "clientRequestId": "wk_vec_0001",
+        "sessionKind": "strength",
+        "editingWorkoutId": null,
+        "routineId": 1,
+        "name": "Torso",
+        "dateIso": "2026-12-30",
+        "startedAt": 0,
+        "frozenFinishedAt": null,
+        "frozenDurationMinutes": null,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "alreadySyncedToHevy": false,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "restAlertSec": 120,
+        "blocks": [],
+        "climbingRoutes": [],
+        "climbingPlan": null,
+        "tacticalBriefing": null,
+        "metaUpdatedAtMs": 1000,
+        "structureUpdatedAtMs": 1000
+      },
+      "expected": {
+        "clientRequestId": "wk_vec_0001",
+        "sessionKind": "strength",
+        "editingWorkoutId": null,
+        "routineId": 1,
+        "name": "Torso",
+        "dateIso": "2026-12-30",
+        "startedAt": 0,
+        "frozenFinishedAt": null,
+        "frozenDurationMinutes": null,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "alreadySyncedToHevy": false,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "restAlertSec": 120,
+        "blocks": [],
+        "climbingRoutes": [],
+        "climbingPlan": null,
+        "tacticalBriefing": null,
+        "metaUpdatedAtMs": 1000,
+        "structureUpdatedAtMs": 1000
+      }
+    },
+    {
+      "id": "m14_indoor_climbing_concurrent_and_delete",
+      "server": {
+        "clientRequestId": "wk_vec_0001",
+        "sessionKind": "indoor_climbing",
+        "editingWorkoutId": null,
+        "routineId": 1,
+        "name": "Escalada indoor",
+        "dateIso": "2026-12-30",
+        "startedAt": 1700000100,
+        "frozenFinishedAt": null,
+        "frozenDurationMinutes": null,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "alreadySyncedToHevy": false,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "restAlertSec": 120,
+        "blocks": [],
+        "climbingRoutes": [
+          {
+            "uid": "r1",
+            "colors": [
+              "blue"
+            ],
+            "manualGradeInput": "",
+            "attempts": 1,
+            "isCompleted": true,
+            "completedAt": null,
+            "notes": "",
+            "updatedAtMs": 1000
+          },
+          {
+            "uid": "r2",
+            "colors": [
+              "yellow"
+            ],
+            "manualGradeInput": "",
+            "attempts": 3,
+            "isCompleted": true,
+            "completedAt": null,
+            "notes": "Paso dinámico",
+            "updatedAtMs": 5000
+          },
+          {
+            "uid": "r3",
+            "colors": [
+              "green"
+            ],
+            "manualGradeInput": "",
+            "attempts": 2,
+            "isCompleted": true,
+            "completedAt": null,
+            "notes": "",
+            "updatedAtMs": 2000
+          }
+        ],
+        "climbingPlan": null,
+        "tacticalBriefing": null,
+        "metaUpdatedAtMs": 1000,
+        "structureUpdatedAtMs": 1000
+      },
+      "local": {
+        "clientRequestId": "wk_vec_0001",
+        "sessionKind": "indoor_climbing",
+        "editingWorkoutId": null,
+        "routineId": 1,
+        "name": "Escalada indoor",
+        "dateIso": "2026-12-30",
+        "startedAt": 1700000100,
+        "frozenFinishedAt": null,
+        "frozenDurationMinutes": null,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "alreadySyncedToHevy": false,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "restAlertSec": 120,
+        "blocks": [],
+        "climbingRoutes": [
+          {
+            "uid": "r2",
+            "colors": [
+              "yellow"
+            ],
+            "manualGradeInput": "",
+            "attempts": 2,
+            "isCompleted": true,
+            "completedAt": null,
+            "notes": "",
+            "updatedAtMs": 2000
+          },
+          {
+            "uid": "r4",
+            "colors": [
+              "orange"
+            ],
+            "manualGradeInput": "6A",
+            "attempts": 1,
+            "isCompleted": true,
+            "completedAt": null,
+            "notes": "",
+            "updatedAtMs": 6000
+          }
+        ],
+        "climbingPlan": null,
+        "tacticalBriefing": null,
+        "metaUpdatedAtMs": 1000,
+        "structureUpdatedAtMs": 1000,
+        "deletedItemUids": [
+          "r1"
+        ]
+      },
+      "expected": {
+        "clientRequestId": "wk_vec_0001",
+        "sessionKind": "indoor_climbing",
+        "editingWorkoutId": null,
+        "routineId": 1,
+        "name": "Escalada indoor",
+        "dateIso": "2026-12-30",
+        "startedAt": 1700000100,
+        "frozenFinishedAt": null,
+        "frozenDurationMinutes": null,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "alreadySyncedToHevy": false,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "restAlertSec": 120,
+        "blocks": [],
+        "climbingRoutes": [
+          {
+            "uid": "r2",
+            "colors": [
+              "yellow"
+            ],
+            "manualGradeInput": "",
+            "attempts": 3,
+            "isCompleted": true,
+            "completedAt": null,
+            "notes": "Paso dinámico",
+            "updatedAtMs": 5000
+          },
+          {
+            "uid": "r4",
+            "colors": [
+              "orange"
+            ],
+            "manualGradeInput": "6A",
+            "attempts": 1,
+            "isCompleted": true,
+            "completedAt": null,
+            "notes": "",
+            "updatedAtMs": 6000
+          },
+          {
+            "uid": "r3",
+            "colors": [
+              "green"
+            ],
+            "manualGradeInput": "",
+            "attempts": 2,
+            "isCompleted": true,
+            "completedAt": null,
+            "notes": "",
+            "updatedAtMs": 2000
+          }
+        ],
+        "climbingPlan": null,
+        "tacticalBriefing": null,
+        "metaUpdatedAtMs": 1000,
+        "structureUpdatedAtMs": 1000,
+        "deletedItemUids": [
+          "r1"
+        ]
+      }
+    },
+    {
+      "id": "m15_tie_timestamps_local_wins",
+      "server": {
+        "clientRequestId": "wk_vec_0001",
+        "sessionKind": "strength",
+        "editingWorkoutId": null,
+        "routineId": 1,
+        "name": "Srv",
+        "dateIso": "2026-12-30",
+        "startedAt": 1700000100,
+        "frozenFinishedAt": null,
+        "frozenDurationMinutes": null,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "alreadySyncedToHevy": false,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "restAlertSec": 120,
+        "blocks": [
+          {
+            "uid": "b1",
+            "exerciseId": 1,
+            "equipment": "barbell",
+            "targetHint": null,
+            "defaultReps": null,
+            "routineItemNotes": null,
+            "blockNote": "Srv",
+            "suggestedTarget": null,
+            "sets": [
+              {
+                "uid": "s1",
+                "setType": "normal",
+                "weightInput": "50",
+                "loadLabel": null,
+                "repsInput": "8",
+                "rirInput": "2",
+                "isCompleted": false,
+                "completedAt": null,
+                "dirtyByUser": false,
+                "updatedAtMs": 3000
+              }
+            ],
+            "updatedAtMs": 3000
+          }
+        ],
+        "climbingRoutes": [],
+        "climbingPlan": null,
+        "tacticalBriefing": null,
+        "metaUpdatedAtMs": 3000,
+        "structureUpdatedAtMs": 3000
+      },
+      "local": {
+        "clientRequestId": "wk_vec_0001",
+        "sessionKind": "strength",
+        "editingWorkoutId": null,
+        "routineId": 1,
+        "name": "Loc",
+        "dateIso": "2026-12-30",
+        "startedAt": 1700000100,
+        "frozenFinishedAt": null,
+        "frozenDurationMinutes": null,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "alreadySyncedToHevy": false,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "restAlertSec": 120,
+        "blocks": [
+          {
+            "uid": "b1",
+            "exerciseId": 1,
+            "equipment": "barbell",
+            "targetHint": null,
+            "defaultReps": null,
+            "routineItemNotes": null,
+            "blockNote": "Loc",
+            "suggestedTarget": null,
+            "sets": [
+              {
+                "uid": "s1",
+                "setType": "normal",
+                "weightInput": "55",
+                "loadLabel": null,
+                "repsInput": "8",
+                "rirInput": "2",
+                "isCompleted": false,
+                "completedAt": null,
+                "dirtyByUser": false,
+                "updatedAtMs": 3000
+              }
+            ],
+            "updatedAtMs": 3000
+          }
+        ],
+        "climbingRoutes": [],
+        "climbingPlan": null,
+        "tacticalBriefing": null,
+        "metaUpdatedAtMs": 3000,
+        "structureUpdatedAtMs": 3000
+      },
+      "expected": {
+        "clientRequestId": "wk_vec_0001",
+        "sessionKind": "strength",
+        "editingWorkoutId": null,
+        "routineId": 1,
+        "name": "Loc",
+        "dateIso": "2026-12-30",
+        "startedAt": 1700000100,
+        "frozenFinishedAt": null,
+        "frozenDurationMinutes": null,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "alreadySyncedToHevy": false,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "restAlertSec": 120,
+        "blocks": [
+          {
+            "uid": "b1",
+            "exerciseId": 1,
+            "equipment": "barbell",
+            "targetHint": null,
+            "defaultReps": null,
+            "routineItemNotes": null,
+            "blockNote": "Loc",
+            "suggestedTarget": null,
+            "sets": [
+              {
+                "uid": "s1",
+                "setType": "normal",
+                "weightInput": "55",
+                "loadLabel": null,
+                "repsInput": "8",
+                "rirInput": "2",
+                "isCompleted": false,
+                "completedAt": null,
+                "dirtyByUser": false,
+                "updatedAtMs": 3000
+              }
+            ],
+            "updatedAtMs": 3000
+          }
+        ],
+        "climbingRoutes": [],
+        "climbingPlan": null,
+        "tacticalBriefing": null,
+        "metaUpdatedAtMs": 3000,
+        "structureUpdatedAtMs": 3000
+      }
+    },
+    {
+      "id": "m16_deleted_uids_filter_empty_and_bound_200",
+      "server": {
+        "clientRequestId": "wk_vec_0001",
+        "sessionKind": "strength",
+        "editingWorkoutId": null,
+        "routineId": 1,
+        "name": "Torso",
+        "dateIso": "2026-12-30",
+        "startedAt": 1700000100,
+        "frozenFinishedAt": null,
+        "frozenDurationMinutes": null,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "alreadySyncedToHevy": false,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "restAlertSec": 120,
+        "blocks": [
+          {
+            "uid": "b1",
+            "exerciseId": 1,
+            "equipment": "barbell",
+            "targetHint": null,
+            "defaultReps": null,
+            "routineItemNotes": null,
+            "suggestedTarget": null,
+            "sets": [
+              {
+                "uid": "del_srv_0",
+                "setType": "normal",
+                "weightInput": "60",
+                "loadLabel": null,
+                "repsInput": "8",
+                "rirInput": "2",
+                "isCompleted": false,
+                "completedAt": null,
+                "dirtyByUser": false,
+                "updatedAtMs": 1000
+              },
+              {
+                "uid": "keep_1",
+                "setType": "normal",
+                "weightInput": "60",
+                "loadLabel": null,
+                "repsInput": "8",
+                "rirInput": "2",
+                "isCompleted": false,
+                "completedAt": null,
+                "dirtyByUser": false,
+                "updatedAtMs": 1000
+              }
+            ],
+            "updatedAtMs": 1000
+          }
+        ],
+        "climbingRoutes": [],
+        "climbingPlan": null,
+        "tacticalBriefing": null,
+        "metaUpdatedAtMs": 1000,
+        "structureUpdatedAtMs": 1000,
+        "deletedItemUids": [
+          "",
+          "del_srv_0",
+          "del_srv_1",
+          "del_srv_2",
+          "del_srv_3",
+          "del_srv_4",
+          "del_srv_5",
+          "del_srv_6",
+          "del_srv_7",
+          "del_srv_8",
+          "del_srv_9",
+          "del_srv_10",
+          "del_srv_11",
+          "del_srv_12",
+          "del_srv_13",
+          "del_srv_14",
+          "del_srv_15",
+          "del_srv_16",
+          "del_srv_17",
+          "del_srv_18",
+          "del_srv_19",
+          "del_srv_20",
+          "del_srv_21",
+          "del_srv_22",
+          "del_srv_23",
+          "del_srv_24",
+          "del_srv_25",
+          "del_srv_26",
+          "del_srv_27",
+          "del_srv_28",
+          "del_srv_29",
+          "del_srv_30",
+          "del_srv_31",
+          "del_srv_32",
+          "del_srv_33",
+          "del_srv_34",
+          "del_srv_35",
+          "del_srv_36",
+          "del_srv_37",
+          "del_srv_38",
+          "del_srv_39",
+          "del_srv_40",
+          "del_srv_41",
+          "del_srv_42",
+          "del_srv_43",
+          "del_srv_44",
+          "del_srv_45",
+          "del_srv_46",
+          "del_srv_47",
+          "del_srv_48",
+          "del_srv_49",
+          "del_srv_50",
+          "del_srv_51",
+          "del_srv_52",
+          "del_srv_53",
+          "del_srv_54",
+          "del_srv_55",
+          "del_srv_56",
+          "del_srv_57",
+          "del_srv_58",
+          "del_srv_59",
+          "del_srv_60",
+          "del_srv_61",
+          "del_srv_62",
+          "del_srv_63",
+          "del_srv_64",
+          "del_srv_65",
+          "del_srv_66",
+          "del_srv_67",
+          "del_srv_68",
+          "del_srv_69",
+          "del_srv_70",
+          "del_srv_71",
+          "del_srv_72",
+          "del_srv_73",
+          "del_srv_74",
+          "del_srv_75",
+          "del_srv_76",
+          "del_srv_77",
+          "del_srv_78",
+          "del_srv_79",
+          "del_srv_80",
+          "del_srv_81",
+          "del_srv_82",
+          "del_srv_83",
+          "del_srv_84",
+          "del_srv_85",
+          "del_srv_86",
+          "del_srv_87",
+          "del_srv_88",
+          "del_srv_89",
+          "del_srv_90",
+          "del_srv_91",
+          "del_srv_92",
+          "del_srv_93",
+          "del_srv_94",
+          "del_srv_95",
+          "del_srv_96",
+          "del_srv_97",
+          "del_srv_98",
+          "del_srv_99",
+          "del_srv_100",
+          "del_srv_101",
+          "del_srv_102",
+          "del_srv_103",
+          "del_srv_104",
+          "del_srv_105",
+          "del_srv_106",
+          "del_srv_107",
+          "del_srv_108",
+          "del_srv_109",
+          "del_srv_110",
+          "del_srv_111",
+          "del_srv_112",
+          "del_srv_113",
+          "del_srv_114",
+          "del_srv_115",
+          "del_srv_116",
+          "del_srv_117",
+          "del_srv_118",
+          "del_srv_119",
+          ""
+        ]
+      },
+      "local": {
+        "clientRequestId": "wk_vec_0001",
+        "sessionKind": "strength",
+        "editingWorkoutId": null,
+        "routineId": 1,
+        "name": "Torso",
+        "dateIso": "2026-12-30",
+        "startedAt": 1700000100,
+        "frozenFinishedAt": null,
+        "frozenDurationMinutes": null,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "alreadySyncedToHevy": false,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "restAlertSec": 120,
+        "blocks": [
+          {
+            "uid": "b1",
+            "exerciseId": 1,
+            "equipment": "barbell",
+            "targetHint": null,
+            "defaultReps": null,
+            "routineItemNotes": null,
+            "suggestedTarget": null,
+            "sets": [
+              {
+                "uid": "keep_1",
+                "setType": "normal",
+                "weightInput": "60",
+                "loadLabel": null,
+                "repsInput": "8",
+                "rirInput": "2",
+                "isCompleted": false,
+                "completedAt": null,
+                "dirtyByUser": false,
+                "updatedAtMs": 1000
+              },
+              {
+                "uid": "del_loc_109",
+                "setType": "normal",
+                "weightInput": "60",
+                "loadLabel": null,
+                "repsInput": "8",
+                "rirInput": "2",
+                "isCompleted": false,
+                "completedAt": null,
+                "dirtyByUser": false,
+                "updatedAtMs": 1000
+              }
+            ],
+            "updatedAtMs": 1000
+          }
+        ],
+        "climbingRoutes": [],
+        "climbingPlan": null,
+        "tacticalBriefing": null,
+        "metaUpdatedAtMs": 1000,
+        "structureUpdatedAtMs": 1000,
+        "deletedItemUids": [
+          "",
+          "del_loc_0",
+          "del_loc_1",
+          "del_loc_2",
+          "del_loc_3",
+          "del_loc_4",
+          "del_loc_5",
+          "del_loc_6",
+          "del_loc_7",
+          "del_loc_8",
+          "del_loc_9",
+          "del_loc_10",
+          "del_loc_11",
+          "del_loc_12",
+          "del_loc_13",
+          "del_loc_14",
+          "del_loc_15",
+          "del_loc_16",
+          "del_loc_17",
+          "del_loc_18",
+          "del_loc_19",
+          "del_loc_20",
+          "del_loc_21",
+          "del_loc_22",
+          "del_loc_23",
+          "del_loc_24",
+          "del_loc_25",
+          "del_loc_26",
+          "del_loc_27",
+          "del_loc_28",
+          "del_loc_29",
+          "del_loc_30",
+          "del_loc_31",
+          "del_loc_32",
+          "del_loc_33",
+          "del_loc_34",
+          "del_loc_35",
+          "del_loc_36",
+          "del_loc_37",
+          "del_loc_38",
+          "del_loc_39",
+          "del_loc_40",
+          "del_loc_41",
+          "del_loc_42",
+          "del_loc_43",
+          "del_loc_44",
+          "del_loc_45",
+          "del_loc_46",
+          "del_loc_47",
+          "del_loc_48",
+          "del_loc_49",
+          "del_loc_50",
+          "del_loc_51",
+          "del_loc_52",
+          "del_loc_53",
+          "del_loc_54",
+          "del_loc_55",
+          "del_loc_56",
+          "del_loc_57",
+          "del_loc_58",
+          "del_loc_59",
+          "del_loc_60",
+          "del_loc_61",
+          "del_loc_62",
+          "del_loc_63",
+          "del_loc_64",
+          "del_loc_65",
+          "del_loc_66",
+          "del_loc_67",
+          "del_loc_68",
+          "del_loc_69",
+          "del_loc_70",
+          "del_loc_71",
+          "del_loc_72",
+          "del_loc_73",
+          "del_loc_74",
+          "del_loc_75",
+          "del_loc_76",
+          "del_loc_77",
+          "del_loc_78",
+          "del_loc_79",
+          "del_loc_80",
+          "del_loc_81",
+          "del_loc_82",
+          "del_loc_83",
+          "del_loc_84",
+          "del_loc_85",
+          "del_loc_86",
+          "del_loc_87",
+          "del_loc_88",
+          "del_loc_89",
+          "del_loc_90",
+          "del_loc_91",
+          "del_loc_92",
+          "del_loc_93",
+          "del_loc_94",
+          "del_loc_95",
+          "del_loc_96",
+          "del_loc_97",
+          "del_loc_98",
+          "del_loc_99",
+          "del_loc_100",
+          "del_loc_101",
+          "del_loc_102",
+          "del_loc_103",
+          "del_loc_104",
+          "del_loc_105",
+          "del_loc_106",
+          "del_loc_107",
+          "del_loc_108",
+          "del_loc_109",
+          "del_srv_10"
+        ]
+      },
+      "expected": {
+        "clientRequestId": "wk_vec_0001",
+        "sessionKind": "strength",
+        "editingWorkoutId": null,
+        "routineId": 1,
+        "name": "Torso",
+        "dateIso": "2026-12-30",
+        "startedAt": 1700000100,
+        "frozenFinishedAt": null,
+        "frozenDurationMinutes": null,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "alreadySyncedToHevy": false,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "restAlertSec": 120,
+        "blocks": [
+          {
+            "uid": "b1",
+            "exerciseId": 1,
+            "equipment": "barbell",
+            "targetHint": null,
+            "defaultReps": null,
+            "routineItemNotes": null,
+            "suggestedTarget": null,
+            "sets": [
+              {
+                "uid": "keep_1",
+                "setType": "normal",
+                "weightInput": "60",
+                "loadLabel": null,
+                "repsInput": "8",
+                "rirInput": "2",
+                "isCompleted": false,
+                "completedAt": null,
+                "dirtyByUser": false,
+                "updatedAtMs": 1000
+              },
+              {
+                "uid": "del_srv_0",
+                "setType": "normal",
+                "weightInput": "60",
+                "loadLabel": null,
+                "repsInput": "8",
+                "rirInput": "2",
+                "isCompleted": false,
+                "completedAt": null,
+                "dirtyByUser": false,
+                "updatedAtMs": 1000
+              }
+            ],
+            "updatedAtMs": 1000
+          }
+        ],
+        "climbingRoutes": [],
+        "climbingPlan": null,
+        "tacticalBriefing": null,
+        "metaUpdatedAtMs": 1000,
+        "structureUpdatedAtMs": 1000,
+        "deletedItemUids": [
+          "del_srv_30",
+          "del_srv_31",
+          "del_srv_32",
+          "del_srv_33",
+          "del_srv_34",
+          "del_srv_35",
+          "del_srv_36",
+          "del_srv_37",
+          "del_srv_38",
+          "del_srv_39",
+          "del_srv_40",
+          "del_srv_41",
+          "del_srv_42",
+          "del_srv_43",
+          "del_srv_44",
+          "del_srv_45",
+          "del_srv_46",
+          "del_srv_47",
+          "del_srv_48",
+          "del_srv_49",
+          "del_srv_50",
+          "del_srv_51",
+          "del_srv_52",
+          "del_srv_53",
+          "del_srv_54",
+          "del_srv_55",
+          "del_srv_56",
+          "del_srv_57",
+          "del_srv_58",
+          "del_srv_59",
+          "del_srv_60",
+          "del_srv_61",
+          "del_srv_62",
+          "del_srv_63",
+          "del_srv_64",
+          "del_srv_65",
+          "del_srv_66",
+          "del_srv_67",
+          "del_srv_68",
+          "del_srv_69",
+          "del_srv_70",
+          "del_srv_71",
+          "del_srv_72",
+          "del_srv_73",
+          "del_srv_74",
+          "del_srv_75",
+          "del_srv_76",
+          "del_srv_77",
+          "del_srv_78",
+          "del_srv_79",
+          "del_srv_80",
+          "del_srv_81",
+          "del_srv_82",
+          "del_srv_83",
+          "del_srv_84",
+          "del_srv_85",
+          "del_srv_86",
+          "del_srv_87",
+          "del_srv_88",
+          "del_srv_89",
+          "del_srv_90",
+          "del_srv_91",
+          "del_srv_92",
+          "del_srv_93",
+          "del_srv_94",
+          "del_srv_95",
+          "del_srv_96",
+          "del_srv_97",
+          "del_srv_98",
+          "del_srv_99",
+          "del_srv_100",
+          "del_srv_101",
+          "del_srv_102",
+          "del_srv_103",
+          "del_srv_104",
+          "del_srv_105",
+          "del_srv_106",
+          "del_srv_107",
+          "del_srv_108",
+          "del_srv_109",
+          "del_srv_110",
+          "del_srv_111",
+          "del_srv_112",
+          "del_srv_113",
+          "del_srv_114",
+          "del_srv_115",
+          "del_srv_116",
+          "del_srv_117",
+          "del_srv_118",
+          "del_srv_119",
+          "del_loc_0",
+          "del_loc_1",
+          "del_loc_2",
+          "del_loc_3",
+          "del_loc_4",
+          "del_loc_5",
+          "del_loc_6",
+          "del_loc_7",
+          "del_loc_8",
+          "del_loc_9",
+          "del_loc_10",
+          "del_loc_11",
+          "del_loc_12",
+          "del_loc_13",
+          "del_loc_14",
+          "del_loc_15",
+          "del_loc_16",
+          "del_loc_17",
+          "del_loc_18",
+          "del_loc_19",
+          "del_loc_20",
+          "del_loc_21",
+          "del_loc_22",
+          "del_loc_23",
+          "del_loc_24",
+          "del_loc_25",
+          "del_loc_26",
+          "del_loc_27",
+          "del_loc_28",
+          "del_loc_29",
+          "del_loc_30",
+          "del_loc_31",
+          "del_loc_32",
+          "del_loc_33",
+          "del_loc_34",
+          "del_loc_35",
+          "del_loc_36",
+          "del_loc_37",
+          "del_loc_38",
+          "del_loc_39",
+          "del_loc_40",
+          "del_loc_41",
+          "del_loc_42",
+          "del_loc_43",
+          "del_loc_44",
+          "del_loc_45",
+          "del_loc_46",
+          "del_loc_47",
+          "del_loc_48",
+          "del_loc_49",
+          "del_loc_50",
+          "del_loc_51",
+          "del_loc_52",
+          "del_loc_53",
+          "del_loc_54",
+          "del_loc_55",
+          "del_loc_56",
+          "del_loc_57",
+          "del_loc_58",
+          "del_loc_59",
+          "del_loc_60",
+          "del_loc_61",
+          "del_loc_62",
+          "del_loc_63",
+          "del_loc_64",
+          "del_loc_65",
+          "del_loc_66",
+          "del_loc_67",
+          "del_loc_68",
+          "del_loc_69",
+          "del_loc_70",
+          "del_loc_71",
+          "del_loc_72",
+          "del_loc_73",
+          "del_loc_74",
+          "del_loc_75",
+          "del_loc_76",
+          "del_loc_77",
+          "del_loc_78",
+          "del_loc_79",
+          "del_loc_80",
+          "del_loc_81",
+          "del_loc_82",
+          "del_loc_83",
+          "del_loc_84",
+          "del_loc_85",
+          "del_loc_86",
+          "del_loc_87",
+          "del_loc_88",
+          "del_loc_89",
+          "del_loc_90",
+          "del_loc_91",
+          "del_loc_92",
+          "del_loc_93",
+          "del_loc_94",
+          "del_loc_95",
+          "del_loc_96",
+          "del_loc_97",
+          "del_loc_98",
+          "del_loc_99",
+          "del_loc_100",
+          "del_loc_101",
+          "del_loc_102",
+          "del_loc_103",
+          "del_loc_104",
+          "del_loc_105",
+          "del_loc_106",
+          "del_loc_107",
+          "del_loc_108",
+          "del_loc_109"
+        ]
+      }
+    },
+    {
+      "id": "m17_empty_secondary_block_not_resurrected",
+      "server": {
+        "clientRequestId": "wk_vec_0001",
+        "sessionKind": "strength",
+        "editingWorkoutId": null,
+        "routineId": 1,
+        "name": "Torso",
+        "dateIso": "2026-12-30",
+        "startedAt": 1700000100,
+        "frozenFinishedAt": null,
+        "frozenDurationMinutes": null,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "alreadySyncedToHevy": false,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "restAlertSec": 120,
+        "blocks": [
+          {
+            "uid": "b1",
+            "exerciseId": 1,
+            "equipment": "barbell",
+            "targetHint": null,
+            "defaultReps": null,
+            "routineItemNotes": null,
+            "suggestedTarget": null,
+            "sets": [
+              {
+                "uid": "s1",
+                "setType": "normal",
+                "weightInput": "60",
+                "loadLabel": null,
+                "repsInput": "8",
+                "rirInput": "2",
+                "isCompleted": false,
+                "completedAt": null,
+                "dirtyByUser": false,
+                "updatedAtMs": 1000
+              }
+            ],
+            "updatedAtMs": 1000
+          },
+          {
+            "uid": "b2",
+            "exerciseId": 2,
+            "equipment": "barbell",
+            "targetHint": null,
+            "defaultReps": null,
+            "routineItemNotes": null,
+            "suggestedTarget": null,
+            "sets": [
+              {
+                "uid": "s2",
+                "setType": "normal",
+                "weightInput": "60",
+                "loadLabel": null,
+                "repsInput": "8",
+                "rirInput": "2",
+                "isCompleted": false,
+                "completedAt": null,
+                "dirtyByUser": false,
+                "updatedAtMs": 1000
+              }
+            ],
+            "updatedAtMs": 1000
+          }
+        ],
+        "climbingRoutes": [],
+        "climbingPlan": null,
+        "tacticalBriefing": null,
+        "metaUpdatedAtMs": 1000,
+        "structureUpdatedAtMs": 1000
+      },
+      "local": {
+        "clientRequestId": "wk_vec_0001",
+        "sessionKind": "strength",
+        "editingWorkoutId": null,
+        "routineId": 1,
+        "name": "Torso",
+        "dateIso": "2026-12-30",
+        "startedAt": 1700000100,
+        "frozenFinishedAt": null,
+        "frozenDurationMinutes": null,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "alreadySyncedToHevy": false,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "restAlertSec": 120,
+        "blocks": [
+          {
+            "uid": "b1",
+            "exerciseId": 1,
+            "equipment": "barbell",
+            "targetHint": null,
+            "defaultReps": null,
+            "routineItemNotes": null,
+            "suggestedTarget": null,
+            "sets": [
+              {
+                "uid": "s1",
+                "setType": "normal",
+                "weightInput": "60",
+                "loadLabel": null,
+                "repsInput": "8",
+                "rirInput": "2",
+                "isCompleted": false,
+                "completedAt": null,
+                "dirtyByUser": false,
+                "updatedAtMs": 1000
+              }
+            ],
+            "updatedAtMs": 1000
+          }
+        ],
+        "climbingRoutes": [],
+        "climbingPlan": null,
+        "tacticalBriefing": null,
+        "metaUpdatedAtMs": 1000,
+        "structureUpdatedAtMs": 5000,
+        "deletedItemUids": [
+          "s2"
+        ]
+      },
+      "expected": {
+        "clientRequestId": "wk_vec_0001",
+        "sessionKind": "strength",
+        "editingWorkoutId": null,
+        "routineId": 1,
+        "name": "Torso",
+        "dateIso": "2026-12-30",
+        "startedAt": 1700000100,
+        "frozenFinishedAt": null,
+        "frozenDurationMinutes": null,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "alreadySyncedToHevy": false,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "restAlertSec": 120,
+        "blocks": [
+          {
+            "uid": "b1",
+            "exerciseId": 1,
+            "equipment": "barbell",
+            "targetHint": null,
+            "defaultReps": null,
+            "routineItemNotes": null,
+            "suggestedTarget": null,
+            "sets": [
+              {
+                "uid": "s1",
+                "setType": "normal",
+                "weightInput": "60",
+                "loadLabel": null,
+                "repsInput": "8",
+                "rirInput": "2",
+                "isCompleted": false,
+                "completedAt": null,
+                "dirtyByUser": false,
+                "updatedAtMs": 1000
+              }
+            ],
+            "updatedAtMs": 1000
+          }
+        ],
+        "climbingRoutes": [],
+        "climbingPlan": null,
+        "tacticalBriefing": null,
+        "metaUpdatedAtMs": 1000,
+        "structureUpdatedAtMs": 5000,
+        "deletedItemUids": [
+          "s2"
+        ]
+      }
+    },
+    {
+      "id": "m18_block_note_fallback_when_winner_omits",
+      "server": {
+        "clientRequestId": "wk_vec_0001",
+        "sessionKind": "strength",
+        "editingWorkoutId": null,
+        "routineId": 1,
+        "name": "Torso",
+        "dateIso": "2026-12-30",
+        "startedAt": 1700000100,
+        "frozenFinishedAt": null,
+        "frozenDurationMinutes": null,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "alreadySyncedToHevy": false,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "restAlertSec": 120,
+        "blocks": [
+          {
+            "uid": "b1",
+            "exerciseId": 1,
+            "equipment": "barbell",
+            "targetHint": null,
+            "defaultReps": null,
+            "routineItemNotes": null,
+            "blockNote": "Conservar",
+            "suggestedTarget": null,
+            "sets": [
+              {
+                "uid": "s1",
+                "setType": "normal",
+                "weightInput": "60",
+                "loadLabel": null,
+                "repsInput": "8",
+                "rirInput": "2",
+                "isCompleted": false,
+                "completedAt": null,
+                "dirtyByUser": false,
+                "updatedAtMs": 1000
+              }
+            ],
+            "updatedAtMs": 1000
+          }
+        ],
+        "climbingRoutes": [],
+        "climbingPlan": null,
+        "tacticalBriefing": null,
+        "metaUpdatedAtMs": 1000,
+        "structureUpdatedAtMs": 1000
+      },
+      "local": {
+        "clientRequestId": "wk_vec_0001",
+        "sessionKind": "strength",
+        "editingWorkoutId": null,
+        "routineId": 1,
+        "name": "Torso",
+        "dateIso": "2026-12-30",
+        "startedAt": 1700000100,
+        "frozenFinishedAt": null,
+        "frozenDurationMinutes": null,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "alreadySyncedToHevy": false,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "restAlertSec": 120,
+        "blocks": [
+          {
+            "uid": "b1",
+            "exerciseId": 1,
+            "equipment": "barbell",
+            "targetHint": null,
+            "defaultReps": null,
+            "routineItemNotes": null,
+            "suggestedTarget": null,
+            "sets": [
+              {
+                "uid": "s1",
+                "setType": "normal",
+                "weightInput": "60",
+                "loadLabel": null,
+                "repsInput": "8",
+                "rirInput": "2",
+                "isCompleted": false,
+                "completedAt": null,
+                "dirtyByUser": false,
+                "updatedAtMs": 1000
+              }
+            ],
+            "updatedAtMs": 5000
+          }
+        ],
+        "climbingRoutes": [],
+        "climbingPlan": null,
+        "tacticalBriefing": null,
+        "metaUpdatedAtMs": 1000,
+        "structureUpdatedAtMs": 1000
+      },
+      "expected": {
+        "clientRequestId": "wk_vec_0001",
+        "sessionKind": "strength",
+        "editingWorkoutId": null,
+        "routineId": 1,
+        "name": "Torso",
+        "dateIso": "2026-12-30",
+        "startedAt": 1700000100,
+        "frozenFinishedAt": null,
+        "frozenDurationMinutes": null,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "alreadySyncedToHevy": false,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "restAlertSec": 120,
+        "blocks": [
+          {
+            "uid": "b1",
+            "exerciseId": 1,
+            "equipment": "barbell",
+            "targetHint": null,
+            "defaultReps": null,
+            "routineItemNotes": null,
+            "suggestedTarget": null,
+            "sets": [
+              {
+                "uid": "s1",
+                "setType": "normal",
+                "weightInput": "60",
+                "loadLabel": null,
+                "repsInput": "8",
+                "rirInput": "2",
+                "isCompleted": false,
+                "completedAt": null,
+                "dirtyByUser": false,
+                "updatedAtMs": 1000
+              }
+            ],
+            "updatedAtMs": 5000,
+            "blockNote": "Conservar"
+          }
+        ],
+        "climbingRoutes": [],
+        "climbingPlan": null,
+        "tacticalBriefing": null,
+        "metaUpdatedAtMs": 1000,
+        "structureUpdatedAtMs": 1000
+      }
+    },
+    {
+      "id": "m19_block_note_empty_string_overrides",
+      "server": {
+        "clientRequestId": "wk_vec_0001",
+        "sessionKind": "strength",
+        "editingWorkoutId": null,
+        "routineId": 1,
+        "name": "Torso",
+        "dateIso": "2026-12-30",
+        "startedAt": 1700000100,
+        "frozenFinishedAt": null,
+        "frozenDurationMinutes": null,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "alreadySyncedToHevy": false,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "restAlertSec": 120,
+        "blocks": [
+          {
+            "uid": "b1",
+            "exerciseId": 1,
+            "equipment": "barbell",
+            "targetHint": null,
+            "defaultReps": null,
+            "routineItemNotes": null,
+            "blockNote": "Anterior",
+            "suggestedTarget": null,
+            "sets": [
+              {
+                "uid": "s1",
+                "setType": "normal",
+                "weightInput": "60",
+                "loadLabel": null,
+                "repsInput": "8",
+                "rirInput": "2",
+                "isCompleted": false,
+                "completedAt": null,
+                "dirtyByUser": false,
+                "updatedAtMs": 1000
+              }
+            ],
+            "updatedAtMs": 1000
+          }
+        ],
+        "climbingRoutes": [],
+        "climbingPlan": null,
+        "tacticalBriefing": null,
+        "metaUpdatedAtMs": 1000,
+        "structureUpdatedAtMs": 1000
+      },
+      "local": {
+        "clientRequestId": "wk_vec_0001",
+        "sessionKind": "strength",
+        "editingWorkoutId": null,
+        "routineId": 1,
+        "name": "Torso",
+        "dateIso": "2026-12-30",
+        "startedAt": 1700000100,
+        "frozenFinishedAt": null,
+        "frozenDurationMinutes": null,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "alreadySyncedToHevy": false,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "restAlertSec": 120,
+        "blocks": [
+          {
+            "uid": "b1",
+            "exerciseId": 1,
+            "equipment": "barbell",
+            "targetHint": null,
+            "defaultReps": null,
+            "routineItemNotes": null,
+            "blockNote": "",
+            "suggestedTarget": null,
+            "sets": [
+              {
+                "uid": "s1",
+                "setType": "normal",
+                "weightInput": "60",
+                "loadLabel": null,
+                "repsInput": "8",
+                "rirInput": "2",
+                "isCompleted": false,
+                "completedAt": null,
+                "dirtyByUser": false,
+                "updatedAtMs": 1000
+              }
+            ],
+            "updatedAtMs": 5000
+          }
+        ],
+        "climbingRoutes": [],
+        "climbingPlan": null,
+        "tacticalBriefing": null,
+        "metaUpdatedAtMs": 1000,
+        "structureUpdatedAtMs": 1000
+      },
+      "expected": {
+        "clientRequestId": "wk_vec_0001",
+        "sessionKind": "strength",
+        "editingWorkoutId": null,
+        "routineId": 1,
+        "name": "Torso",
+        "dateIso": "2026-12-30",
+        "startedAt": 1700000100,
+        "frozenFinishedAt": null,
+        "frozenDurationMinutes": null,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "alreadySyncedToHevy": false,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "restAlertSec": 120,
+        "blocks": [
+          {
+            "uid": "b1",
+            "exerciseId": 1,
+            "equipment": "barbell",
+            "targetHint": null,
+            "defaultReps": null,
+            "routineItemNotes": null,
+            "blockNote": "",
+            "suggestedTarget": null,
+            "sets": [
+              {
+                "uid": "s1",
+                "setType": "normal",
+                "weightInput": "60",
+                "loadLabel": null,
+                "repsInput": "8",
+                "rirInput": "2",
+                "isCompleted": false,
+                "completedAt": null,
+                "dirtyByUser": false,
+                "updatedAtMs": 1000
+              }
+            ],
+            "updatedAtMs": 5000
+          }
+        ],
+        "climbingRoutes": [],
+        "climbingPlan": null,
+        "tacticalBriefing": null,
+        "metaUpdatedAtMs": 1000,
+        "structureUpdatedAtMs": 1000
+      }
+    },
+    {
+      "id": "m20_seeded_random_strength_merge",
+      "server": {
+        "clientRequestId": "wk_vec_0001",
+        "sessionKind": "strength",
+        "editingWorkoutId": null,
+        "routineId": 1,
+        "name": "Torso",
+        "dateIso": "2026-12-30",
+        "startedAt": 1700000274,
+        "frozenFinishedAt": null,
+        "frozenDurationMinutes": null,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "alreadySyncedToHevy": false,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "restAlertSec": 60,
+        "blocks": [
+          {
+            "uid": "rb1",
+            "exerciseId": 1,
+            "equipment": "barbell",
+            "targetHint": null,
+            "defaultReps": null,
+            "routineItemNotes": null,
+            "suggestedTarget": null,
+            "sets": [
+              {
+                "uid": "rs1",
+                "setType": "normal",
+                "weightInput": "49",
+                "loadLabel": null,
+                "repsInput": "9",
+                "rirInput": "2",
+                "isCompleted": false,
+                "completedAt": null,
+                "dirtyByUser": false,
+                "updatedAtMs": 4000
+              },
+              {
+                "uid": "rs2",
+                "setType": "normal",
+                "weightInput": "74",
+                "loadLabel": null,
+                "repsInput": "7",
+                "rirInput": "2",
+                "isCompleted": false,
+                "completedAt": null,
+                "dirtyByUser": false,
+                "updatedAtMs": 2000
+              }
+            ],
+            "updatedAtMs": 7000
+          }
+        ],
+        "climbingRoutes": [],
+        "climbingPlan": null,
+        "tacticalBriefing": null,
+        "metaUpdatedAtMs": 5000,
+        "structureUpdatedAtMs": 5000
+      },
+      "local": {
+        "clientRequestId": "wk_vec_0001",
+        "sessionKind": "strength",
+        "editingWorkoutId": null,
+        "routineId": 1,
+        "name": "Torso",
+        "dateIso": "2026-12-30",
+        "startedAt": 1700000067,
+        "frozenFinishedAt": null,
+        "frozenDurationMinutes": null,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "alreadySyncedToHevy": false,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "restAlertSec": 180,
+        "blocks": [
+          {
+            "uid": "rb1",
+            "exerciseId": 1,
+            "equipment": "barbell",
+            "targetHint": null,
+            "defaultReps": null,
+            "routineItemNotes": null,
+            "suggestedTarget": null,
+            "sets": [
+              {
+                "uid": "rs1",
+                "setType": "normal",
+                "weightInput": "50",
+                "loadLabel": null,
+                "repsInput": "6",
+                "rirInput": "2",
+                "isCompleted": true,
+                "completedAt": null,
+                "dirtyByUser": false,
+                "updatedAtMs": 7000
+              },
+              {
+                "uid": "rs3",
+                "setType": "normal",
+                "weightInput": "84",
+                "loadLabel": null,
+                "repsInput": "7",
+                "rirInput": "2",
+                "isCompleted": false,
+                "completedAt": null,
+                "dirtyByUser": false,
+                "updatedAtMs": 9000
+              }
+            ],
+            "updatedAtMs": 5000
+          }
+        ],
+        "climbingRoutes": [],
+        "climbingPlan": null,
+        "tacticalBriefing": null,
+        "metaUpdatedAtMs": 2000,
+        "structureUpdatedAtMs": 5000
+      },
+      "expected": {
+        "clientRequestId": "wk_vec_0001",
+        "sessionKind": "strength",
+        "editingWorkoutId": null,
+        "routineId": 1,
+        "name": "Torso",
+        "dateIso": "2026-12-30",
+        "startedAt": 1700000067,
+        "frozenFinishedAt": null,
+        "frozenDurationMinutes": null,
+        "manualDurationInput": "",
+        "notes": "",
+        "perceivedDifficulty": null,
+        "alreadySyncedToHevy": false,
+        "preWorkout": false,
+        "recordItemTimestamps": true,
+        "restAlertSec": 60,
+        "blocks": [
+          {
+            "uid": "rb1",
+            "exerciseId": 1,
+            "equipment": "barbell",
+            "targetHint": null,
+            "defaultReps": null,
+            "routineItemNotes": null,
+            "suggestedTarget": null,
+            "sets": [
+              {
+                "uid": "rs1",
+                "setType": "normal",
+                "weightInput": "50",
+                "loadLabel": null,
+                "repsInput": "6",
+                "rirInput": "2",
+                "isCompleted": true,
+                "completedAt": null,
+                "dirtyByUser": false,
+                "updatedAtMs": 7000
+              },
+              {
+                "uid": "rs3",
+                "setType": "normal",
+                "weightInput": "84",
+                "loadLabel": null,
+                "repsInput": "7",
+                "rirInput": "2",
+                "isCompleted": false,
+                "completedAt": null,
+                "dirtyByUser": false,
+                "updatedAtMs": 9000
+              },
+              {
+                "uid": "rs2",
+                "setType": "normal",
+                "weightInput": "74",
+                "loadLabel": null,
+                "repsInput": "7",
+                "rirInput": "2",
+                "isCompleted": false,
+                "completedAt": null,
+                "dirtyByUser": false,
+                "updatedAtMs": 2000
+              }
+            ],
+            "updatedAtMs": 7000
+          }
+        ],
+        "climbingRoutes": [],
+        "climbingPlan": null,
+        "tacticalBriefing": null,
+        "metaUpdatedAtMs": 5000,
+        "structureUpdatedAtMs": 5000
+      }
+    }
+  ],
+  "pureVectors": [
+    {
+      "id": "p01_weight_comma",
+      "fn": "stepWeightInput",
+      "inputStr": "80,5",
+      "delta": 2.5,
+      "expected": "83"
+    },
+    {
+      "id": "p02_weight_clamp_zero",
+      "fn": "stepWeightInput",
+      "inputStr": "1.25",
+      "delta": -2.5,
+      "expected": "0"
+    },
+    {
+      "id": "p03_weight_clamp_max",
+      "fn": "stepWeightInput",
+      "inputStr": "1999",
+      "delta": 5,
+      "expected": "2000"
+    },
+    {
+      "id": "p04_weight_blank",
+      "fn": "stepWeightInput",
+      "inputStr": "",
+      "delta": 2.5,
+      "expected": "2.5"
+    },
+    {
+      "id": "p05_weight_quarter",
+      "fn": "stepWeightInput",
+      "inputStr": "20.25",
+      "delta": 1.25,
+      "expected": "21.5"
+    },
+    {
+      "id": "p06_reps_inc",
+      "fn": "stepRepsInput",
+      "inputStr": "8",
+      "delta": 1,
+      "expected": "9"
+    },
+    {
+      "id": "p07_reps_half_preserve",
+      "fn": "stepRepsInput",
+      "inputStr": "8,5",
+      "delta": 1,
+      "expected": "9.5"
+    },
+    {
+      "id": "p08_reps_clamp_zero",
+      "fn": "stepRepsInput",
+      "inputStr": "0.5",
+      "delta": -2,
+      "expected": "0"
+    },
+    {
+      "id": "p09_reps_clamp_max",
+      "fn": "stepRepsInput",
+      "inputStr": "4999.5",
+      "delta": 2,
+      "expected": "5000"
+    },
+    {
+      "id": "p10_half_on",
+      "fn": "toggleHalfRepInput",
+      "inputStr": "8",
+      "expected": "8.5"
+    },
+    {
+      "id": "p11_half_off",
+      "fn": "toggleHalfRepInput",
+      "inputStr": "8.5",
+      "expected": "8"
+    },
+    {
+      "id": "p12_half_from_zero",
+      "fn": "toggleHalfRepInput",
+      "inputStr": "0",
+      "expected": "0.5"
+    },
+    {
+      "id": "p13_default_reps_half_up",
+      "fn": "computeDefaultReps",
+      "minReps": 8,
+      "maxReps": 9,
+      "expected": 9
+    },
+    {
+      "id": "p14_default_reps_no_max",
+      "fn": "computeDefaultReps",
+      "minReps": 10,
+      "maxReps": null,
+      "expected": 10
+    },
+    {
+      "id": "p15_default_reps_floor_one",
+      "fn": "computeDefaultReps",
+      "minReps": 0,
+      "maxReps": 0,
+      "expected": 1
+    }
+  ]
+}

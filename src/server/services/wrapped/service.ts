@@ -174,7 +174,7 @@ export class WrappedService {
               if (
                 options.useLlm &&
                 payload.coach.characterCard.source === 'deterministic' &&
-                (existing.is_preview === 1 || year < currentYear)
+                (existing.is_preview === 1 || year < currentYear || existing.is_preview === 0)
               ) {
                 const upgradedCard = await buildCharacterCard(
                   { sqlite: this.sqlite, settings: this.settings, llm: this.llm, timeZone: this.timeZone },
@@ -630,7 +630,25 @@ export class WrappedService {
     const ntfyReady = Boolean(this.ntfy && cfg.ntfyEnabled && cfg.ntfyBaseUrl && cfg.ntfyTopic);
 
     if (existing && existing.is_preview === 0) {
-      if (existing.notified_at !== null || !ntfyReady) {
+      if (existing.notified_at !== null) {
+        return { triggered: false, year: targetYear, notified: false };
+      }
+      let needsCardUpgrade = false;
+      try {
+        const parsedRow = this.sqlite
+          .prepare('SELECT payload_json FROM annual_wrapped_snapshots WHERE year = ? LIMIT 1')
+          .get(targetYear) as { payload_json: string } | undefined;
+        if (parsedRow?.payload_json) {
+          const parsed = JSON.parse(parsedRow.payload_json) as {
+            coach?: { characterCard?: { source?: string } };
+          };
+          needsCardUpgrade =
+            Boolean(this.llm) && parsed.coach?.characterCard?.source === 'deterministic';
+        }
+      } catch {
+        needsCardUpgrade = false;
+      }
+      if (!ntfyReady && !needsCardUpgrade) {
         return { triggered: false, year: targetYear, notified: false };
       }
     }
@@ -638,7 +656,7 @@ export class WrappedService {
     const nowSec = Math.floor(now.getTime() / 1000);
     const wrapped =
       existing && existing.is_preview === 0
-        ? await this.getOrGenerateWrapped(targetYear, { useLlm: false })
+        ? await this.getOrGenerateWrapped(targetYear, { useLlm: true })
         : await this.generateWrapped(targetYear, {
             force: true,
             useLlm: true,
@@ -647,7 +665,7 @@ export class WrappedService {
           });
 
     let notified = false;
-    if (this.ntfy && ntfyReady) {
+    if (this.ntfy && ntfyReady && existing?.notified_at == null) {
       try {
         const clickUrl = resolveWrappedClickUrl(cfg.ntfyClickUrl, targetYear);
         const totalAllPrs = wrapped.payload.strength.totalPrs + wrapped.payload.climbing.prCount;

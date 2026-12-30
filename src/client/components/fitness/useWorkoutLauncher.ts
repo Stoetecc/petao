@@ -20,6 +20,7 @@ import {
 } from '../../lib/active-workout.js';
 import { getActiveWorkoutDraft, useActiveWorkoutDraft } from '../../lib/active-workout-store.js';
 import { apiFetch } from '../../lib/api.js';
+import { t } from '../../i18n/index.js';
 import {
   makeUid,
   makeWorkoutRequestId,
@@ -60,6 +61,7 @@ export function buildRepeatedStrengthBlocks(
   }
 
   return Array.from(byExEquip.values()).map((g) => ({
+    uid: uidFn(),
     exerciseId: g.exerciseId,
     equipment: g.equipment,
     targetHint: null,
@@ -113,7 +115,9 @@ export function useWorkoutLauncher(exercises?: ReadonlyArray<FitnessExerciseDTO>
     if (!current) return true;
     if (typeof window === 'undefined' || typeof window.confirm !== 'function') return true;
     return window.confirm(
-      `Ya tienes un entrenamiento activo («${current.name || 'Entrenamiento'}»). ¿Descartarlo y empezar uno nuevo?`
+      t('sessions.confirmReplaceActive', {
+        name: current.name || t('sessions.defaultWorkoutName'),
+      })
     );
   };
 
@@ -124,7 +128,7 @@ export function useWorkoutLauncher(exercises?: ReadonlyArray<FitnessExerciseDTO>
       sessionKind: 'strength',
       editingWorkoutId: null,
       routineId: null,
-      name: 'Entreno libre',
+      name: t('sessions.freeWorkout'),
       dateIso: todayLocalIso(),
       startedAt: Math.floor(Date.now() / 1000),
       manualDurationInput: '',
@@ -166,7 +170,7 @@ export function useWorkoutLauncher(exercises?: ReadonlyArray<FitnessExerciseDTO>
         sessionKind: 'indoor_climbing',
         editingWorkoutId: null,
         routineId: null,
-        name: 'Escalada indoor',
+        name: t('history.indoorClimbing'),
         dateIso: todayLocalIso(),
         startedAt: Math.floor(Date.now() / 1000),
         manualDurationInput: '',
@@ -309,6 +313,7 @@ export function useWorkoutLauncher(exercises?: ReadonlyArray<FitnessExerciseDTO>
           ? `${it.targetSets} × ${it.targetRepsMin}-${it.targetRepsMax} reps`
           : `${it.targetSets} × ${it.targetRepsMin} reps`;
         return {
+          uid: makeUid(),
           exerciseId: it.exerciseId,
           equipment: fixedEquip,
           targetHint,
@@ -359,6 +364,7 @@ export function useWorkoutLauncher(exercises?: ReadonlyArray<FitnessExerciseDTO>
         currentBlock.equipment !== equip
       ) {
         currentBlock = {
+          uid: makeUid(),
           exerciseId: s.exerciseId,
           equipment: equip,
           targetHint: null,
@@ -452,6 +458,7 @@ export function useWorkoutLauncher(exercises?: ReadonlyArray<FitnessExerciseDTO>
       blocks: [
         ...draft.blocks,
         {
+          uid: makeUid(),
           exerciseId,
           equipment: fixedEquip,
           targetHint: null,

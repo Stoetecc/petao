@@ -8,7 +8,7 @@ import {
 } from '../../../../shared/muscle-taxonomy.js';
 import type { FitnessExerciseDTO, MuscleGroup } from '../../../../shared/types.js';
 import { apiFetch } from '../../../lib/api.js';
-import { EQUIPMENT_LABELS, MUSCLE_LABELS } from '../../../lib/fitness-constants.js';
+import { getEquipmentLabel } from '../../../lib/fitness-constants.js';
 import { useToast } from '../../Toast.js';
 import { ModalDialog } from '../../ModalDialog.js';
 import { MuscleBadge } from '../MuscleBadge.js';
@@ -296,7 +296,7 @@ export function ExerciseLibraryPickerModal({
                         muscleGroup={item.muscleGroup}
                         subgroups={item.primarySubgroups}
                         showSubgroups
-                        suffix={`· ${EQUIPMENT_LABELS[item.equipment]}`}
+                        suffix={`· ${getEquipmentLabel(item.equipment, locale)}`}
                       />
                       {inCatalog && (
                         <span className="text-[10px] font-medium text-emerald-300 shrink-0">

@@ -3,6 +3,7 @@ import type {
   CoachEvidenceItemDTO,
   CoachRunSummaryDTO,
 } from '../../../shared/types.js';
+import { useI18n } from '../../i18n/index.js';
 import { HighlightUnmatchedText } from './CoachUnmatchedText.js';
 import { EvidenceChips } from './EvidenceChips.js';
 
@@ -23,13 +24,14 @@ export function CoachPresetAiCard({
   onRetry,
   onSelectEvidence,
 }: CoachPresetAiCardProps) {
+  const { t } = useI18n();
   if (!activePresetRun) return null;
 
   if (activePresetRun.status !== 'done' || !activePresetRun.output) {
     return (
       <div className="rounded-xl bg-amber-500/10 border border-amber-500/30 p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
         <span className="text-amber-200">
-          Estado análisis preset: {activePresetRun.status}
+          {t('coach.presetAi.status', { status: activePresetRun.status })}
           {activePresetRun.error ? ` — ${activePresetRun.error}` : ''}
         </span>
         <button
@@ -38,7 +40,7 @@ export function CoachPresetAiCard({
           onClick={onRetry}
           className="px-2.5 py-1 rounded-lg bg-amber-400 text-zinc-950 font-semibold cursor-pointer"
         >
-          Reintentar
+          {t('app.retry')}
         </button>
       </div>
     );
@@ -49,7 +51,7 @@ export function CoachPresetAiCard({
       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-400">
         <span className="inline-flex items-center gap-1.5 font-semibold text-violet-300">
           <Sparkles className="w-3.5 h-3.5" />
-          Interpretación IA del preset
+          {t('coach.presetAi.title')}
         </span>
         {activePresetRun.metrics && (
           <span className="font-mono">
@@ -79,7 +81,7 @@ export function CoachPresetAiCard({
       </p>
       {presetUnmatched.length > 0 && (
         <p className="text-[11px] text-amber-300">
-          Cifras no halladas en entrada: {presetUnmatched.join(', ')}
+          {t('coach.presetAi.unmatched', { items: presetUnmatched.join(', ') })}
         </p>
       )}
       {(activePresetRun.output.alertas.length > 0 ||

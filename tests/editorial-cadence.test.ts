@@ -150,17 +150,15 @@ describe('Señales de resiliencia y memoria editorial anti-monotonía', () => {
     });
 
     const byKind = new Map(analytics.signals.map((s) => [s.kind, s]));
-    expect(byKind.has('sleep_recovery_step')).toBe(true);
-    expect(byKind.get('sleep_recovery_step')!.severity).toBe('positive');
-    expect(byKind.has('autonomic_resilience')).toBe(true);
-    expect(byKind.has('training_consistency')).toBe(true);
-    expect(byKind.has('neat_goal_hit')).toBe(true);
-
-    // Evidence catalog includes the new positive signals
-    expect(analytics.v2?.evidenceCatalog.byId['sig:sleep_recovery_step']).toBeDefined();
-    expect(analytics.v2?.evidenceCatalog.byId['sig:autonomic_resilience']).toBeDefined();
-    expect(analytics.v2?.evidenceCatalog.byId['sig:training_consistency']).toBeDefined();
-    expect(analytics.v2?.evidenceCatalog.byId['sig:neat_goal_hit']).toBeDefined();
+    // Las 4 señales celebratorias/ruidosas fueron podadas del catálogo de señales
+    expect(byKind.has('sleep_recovery_step')).toBe(false);
+    expect(byKind.has('autonomic_resilience')).toBe(false);
+    expect(byKind.has('training_consistency')).toBe(false);
+    expect(byKind.has('neat_goal_hit')).toBe(false);
+    expect(analytics.v2?.evidenceCatalog.byId['sig:sleep_recovery_step']).toBeUndefined();
+    expect(analytics.v2?.evidenceCatalog.byId['sig:autonomic_resilience']).toBeUndefined();
+    expect(analytics.v2?.evidenceCatalog.byId['sig:training_consistency']).toBeUndefined();
+    expect(analytics.v2?.evidenceCatalog.byId['sig:neat_goal_hit']).toBeUndefined();
   });
 
   it('alterna cadencia ~50%: tregua tras mención en D-1, recordatorio tras día de tregua y rotación de foco', () => {
@@ -199,13 +197,10 @@ describe('Señales de resiliencia y memoria editorial anti-monotonía', () => {
     expect(mutedGuidance.recentHeadlines[0]).not.toContain('487');
     expect(mutedGuidance.recentHeadlines[0]).toContain('#');
 
-    // Al reordenar topSignals en día de tregua, las señales positivas/entreno suben por encima de deuda de sueño
+    // Al reordenar en día de tregua, el foco recomendado rota fuera del sueño crónico
     const reranked = rankSignalsWithEditorialCadence(analytics.signals, mutedGuidance);
-    const trainIdx = reranked.findIndex((s) => s.kind === 'training_consistency');
-    const debtIdx = reranked.findIndex((s) => s.kind === 'sleep_debt_high');
-    expect(trainIdx).toBeGreaterThanOrEqual(0);
-    expect(debtIdx).toBeGreaterThanOrEqual(0);
-    expect(trainIdx).toBeLessThan(debtIdx);
+    expect(reranked.length).toBeGreaterThan(0);
+    expect(mutedGuidance.recommendedFocus).toBe('training_performance');
 
     // Caso 2: ayer (D-1) fue día de tregua (titular de fuerza sin alerta de sueño), pero D-2 sí mencionó sueño -> hoy toca recordatorio (~50%)
     const alternatingHistory: RecentCompletedReport[] = [
@@ -326,7 +321,11 @@ describe('Señales de resiliencia y memoria editorial anti-monotonía', () => {
     const staleCheck = numberCheck('Cifra antigua 743 min no debería pasar.', digest.payload);
     expect(staleCheck.unmatched).toContain('743');
 
-    // A cooldown-day report with empty alertas and positive logros passes verifyCoachOutputV2
+    // A cooldown-day report with empty alertas and positive logros backed by real catalog evidence passes verifyCoachOutputV2
+    const validEvidenceIds = Object.keys(analytics.v2!.evidenceCatalog.byId);
+    expect(validEvidenceIds.length).toBeGreaterThan(0);
+    const refA = validEvidenceIds[0]!;
+    const refB = validEvidenceIds[1] ?? refA;
     const cooldownOutput: CoachOutputDTO = {
       titular: 'Cumplimiento sólido en torso y buena respuesta autonómica',
       resumen:
@@ -335,12 +334,12 @@ describe('Señales de resiliencia y memoria editorial anti-monotonía', () => {
         {
           texto: 'Sacaste adelante 10 series efectivas de press banca manteniendo RIR 2.',
           metricas: ['10 series efectivas'],
-          evidenceRefs: ['sig:training_consistency'],
+          evidenceRefs: [refA],
         },
         {
-          texto: 'Tu HRV aguantó en 61 ms y alcanzaste 10400 pasos frente a la referencia diaria de 10000.',
+          texto: 'Tu HRV aguantó en 61 ms y alcanzaste 10400 pasos durante el día.',
           metricas: ['HRV 61 ms', '10400 pasos'],
-          evidenceRefs: ['sig:autonomic_resilience', 'sig:neat_goal_hit'],
+          evidenceRefs: [refB],
         },
       ],
       alertas: [],

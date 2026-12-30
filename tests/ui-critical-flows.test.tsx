@@ -543,7 +543,7 @@ describe('UI critical flows (happy-dom)', () => {
       llmRunId: null,
     };
 
-    qc.setQueryData(['coach-pre-workout', 'auto'], mockBriefing);
+    qc.setQueryData(['coach-pre-workout', 'auto', 'es'], mockBriefing);
 
     const onStartRoutine = vi.fn();
     renderWithProviders(

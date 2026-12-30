@@ -78,9 +78,10 @@ describe('health-features deterministic layer', () => {
   });
 
   it('handles MAD = 0 safely in computeRobustZScore', () => {
-    // Majority identical values -> MAD is 0, falls back to stdDev or 0 without NaN/Infinity
+    // Majority identical values -> MAD is 0, falls back to stdDev or 0 without NaN/Infinity (minSamples=5)
     expect(computeRobustZScore(55, [50, 50, 50, 50, 52])).toBeGreaterThan(0);
-    expect(computeRobustZScore(50, [50, 50, 50, 50])).toBe(0);
+    expect(computeRobustZScore(50, [50, 50, 50, 50, 50])).toBe(0);
+    expect(computeRobustZScore(50, [50, 50, 50, 50])).toBeNull();
     expect(computeRobustZScore(50, [50, 50])).toBeNull();
   });
 
@@ -184,9 +185,9 @@ describe('health-features deterministic layer', () => {
     expect(input.readiness.score!).toBeLessThan(50);
     expect(input.readiness.label).toBe('baja');
 
-    // Weight EMA (alpha=0.2): 80 -> 0.2*79.4 + 0.8*80 = 79.88 -> 0.2*78.8 + 0.8*79.88 = 79.664 => 79.7
+    // Continuous-time Weight EMA (alpha=0.2, dt=14d -> alpha_eff ≈ 0.956): follows real spacing
     expect(input.body.latestWeightKg).toBe(78.8);
-    expect(input.body.emaWeightKg).toBe(79.7);
+    expect(input.body.emaWeightKg).toBe(79);
     expect(input.body.weeklyRateKg).not.toBeNull();
     expect(input.body.weeklyRateKg!).toBeLessThan(0);
     expect(input.body.bodyFatDeltaPct).toBe(-0.3);
@@ -1473,10 +1474,10 @@ describe('health-features deterministic layer', () => {
     const rhrZ = computeRobustZScore(59, [57, 57, 57, 58, 56], ROBUST_Z_MIN_SCALE.rhrBpm);
     expect(rhrZ).toBe(1);
 
-    // Resp con MAD pequeño: sin minScale z=2.7 (>=2 dispararía strain), con minScale=0.5 -> (15.2-14.4)/0.5 = 1.6 (<2)
+    // Resp con MAD pequeño (n>=5): con minScale=0.5 -> (15.2-14.4)/0.5 = 1.6 (<2)
     const respZ = computeRobustZScore(
       15.2,
-      [14.4, 14.4, 14.2, 14.6],
+      [14.4, 14.4, 14.2, 14.6, 14.4],
       ROBUST_Z_MIN_SCALE.respiratoryRateBrpm
     );
     expect(respZ).toBe(1.6);

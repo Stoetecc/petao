@@ -8,6 +8,7 @@ import type {
 } from '../../../shared/types.js';
 import { apiFetch } from '../../lib/api.js';
 import { invalidateSwApiDataCache } from '../../lib/coach-recovery.js';
+import { useI18n } from '../../i18n/index.js';
 import { useToast } from '../Toast.js';
 
 export type CoachDebugTab = 'steps' | 'input' | 'compare';
@@ -39,6 +40,7 @@ export function CoachDiagnosticsDrawer({
   onChangeDebugTab,
   onClose,
 }: CoachDiagnosticsDrawerProps) {
+  const { t } = useI18n();
   const toast = useToast();
   const qc = useQueryClient();
   const [inputPreviewMode, setInputPreviewMode] = useState<'activeRun' | 'overviewDigest' | 'presetDigest'>('activeRun');
@@ -81,7 +83,7 @@ export function CoachDiagnosticsDrawer({
         body: JSON.stringify({ text }),
       }),
     onSuccess: (_data, vars) => {
-      toast.success('Texto externo guardado');
+      toast.success(t('coach.diag.externalSaved'));
       const targetPeriod = vars.period ?? period;
       const targetRangeStart = vars.rangeStart ?? rangeStart;
       void invalidateSwApiDataCache();
@@ -89,7 +91,7 @@ export function CoachDiagnosticsDrawer({
       void qc.invalidateQueries({ queryKey: ['health-coach-run-detail', vars.id] });
     },
     onError: (err) => {
-      toast.error(err instanceof Error ? err.message : 'No se pudo guardar el texto externo');
+      toast.error(err instanceof Error ? err.message : t('coach.diag.externalError'));
     },
   });
 
@@ -99,22 +101,22 @@ export function CoachDiagnosticsDrawer({
             <div className="flex items-center gap-1.5">
               {(
                 [
-                  { id: 'steps', label: 'Pasos del pipeline' },
-                  { id: 'input', label: 'Datos de entrada (JSON)' },
-                  { id: 'compare', label: 'Comparar / Gemini' },
+                  { id: 'steps', label: t('coach.diag.tabSteps') },
+                  { id: 'input', label: t('coach.diag.tabInput') },
+                  { id: 'compare', label: t('coach.diag.tabCompare') },
                 ] as const
-              ).map((t) => (
+              ).map((tab) => (
                 <button
-                  key={t.id}
+                  key={tab.id}
                   type="button"
-                  onClick={() => onChangeDebugTab(t.id)}
+                  onClick={() => onChangeDebugTab(tab.id)}
                   className={`px-3 py-1 rounded-lg text-xs cursor-pointer ${
-                    debugTab === t.id
+                    debugTab === tab.id
                       ? 'bg-zinc-800 text-zinc-100 font-medium'
                       : 'text-zinc-400 hover:text-zinc-200'
                   }`}
                 >
-                  {t.label}
+                  {tab.label}
                 </button>
               ))}
             </div>
@@ -123,16 +125,16 @@ export function CoachDiagnosticsDrawer({
               onClick={() => onClose()}
               className="text-xs text-zinc-500 hover:text-zinc-200 cursor-pointer"
             >
-              Cerrar
+              {t('coach.diag.close')}
             </button>
           </div>
 
           {debugTab === 'steps' && (
             <div className="space-y-2">
               {isLoadingRunDetail ? (
-                <p className="text-xs text-zinc-400">Cargando pasos...</p>
+                <p className="text-xs text-zinc-400">{t('coach.diag.loadingSteps')}</p>
               ) : (runDetail?.steps ?? []).length === 0 ? (
-                <p className="text-xs text-zinc-500">Sin pasos registrados para esta ejecución.</p>
+                <p className="text-xs text-zinc-500">{t('coach.diag.noSteps')}</p>
               ) : (
                 runDetail!.steps.map((s, idx) => (
                   <details
@@ -159,12 +161,14 @@ export function CoachDiagnosticsDrawer({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 {activeRun?.metrics?.numberCheck ? (
                   <p className="text-xs text-zinc-400">
-                    Validación numérica: {activeRun.metrics.numberCheck.matched} /{' '}
-                    {activeRun.metrics.numberCheck.total} cifras encontradas · Avisos:{' '}
-                    {activeRun.metrics.criticIssues ?? 0}
+                    {t('coach.diag.numValidation', {
+                      matched: activeRun.metrics.numberCheck.matched,
+                      total: activeRun.metrics.numberCheck.total,
+                      issues: activeRun.metrics.criticIssues ?? 0,
+                    })}
                   </p>
                 ) : (
-                  <span className="text-xs text-zinc-500">Vista previa del digest enviado a la LLM</span>
+                  <span className="text-xs text-zinc-500">{t('coach.diag.digestPreview')}</span>
                 )}
                 <div className="flex items-center gap-1 text-[11px]">
                   {activeRun && (
@@ -177,7 +181,7 @@ export function CoachDiagnosticsDrawer({
                           : 'border-zinc-800 text-zinc-400'
                       }`}
                     >
-                      Run activo
+                      {t('coach.diag.modeActiveRun')}
                     </button>
                   )}
                   <button
@@ -189,7 +193,7 @@ export function CoachDiagnosticsDrawer({
                         : 'border-zinc-800 text-zinc-400'
                     }`}
                   >
-                    Digest global
+                    {t('coach.diag.modeGlobalDigest')}
                   </button>
                   <button
                     type="button"
@@ -200,15 +204,15 @@ export function CoachDiagnosticsDrawer({
                         : 'border-zinc-800 text-zinc-400'
                     }`}
                   >
-                    Digest preset ({activePreset})
+                    {t('coach.diag.modePresetDigest', { preset: activePreset })}
                   </button>
                 </div>
               </div>
               <pre className="p-3 rounded-xl bg-zinc-950 border border-zinc-800 overflow-x-auto text-[11px] text-zinc-300 max-h-96">
                 {JSON.stringify(
                   inputPreviewMode === 'activeRun' && activeRun
-                    ? runDetail?.input ?? 'Cargando...'
-                    : previewInputQ.data?.input ?? 'Cargando...',
+                    ? runDetail?.input ?? t('coach.diag.loading')
+                    : previewInputQ.data?.input ?? t('coach.diag.loading'),
                   null,
                   2
                 )}
@@ -233,12 +237,12 @@ export function CoachDiagnosticsDrawer({
                           </span>
                           {r.edition === 'morning' && (
                             <span className="inline-flex items-center px-1.5 py-0.5 rounded-full font-sans text-[10px] font-medium bg-sky-500/15 text-sky-300 border border-sky-500/30">
-                              Matinal · provisional
+                              {t('coach.diag.morningProvisional')}
                             </span>
                           )}
                           {r.edition === 'evening' && (
                             <span className="inline-flex items-center px-1.5 py-0.5 rounded-full font-sans text-[10px] font-medium bg-violet-500/15 text-violet-300 border border-violet-500/30">
-                              Nocturno · provisional
+                              {t('coach.diag.eveningProvisional')}
                             </span>
                           )}
                         </span>
@@ -260,13 +264,13 @@ export function CoachDiagnosticsDrawer({
               {activeRun && (
                 <div className="space-y-2 pt-2 border-t border-zinc-800/80">
                   <label className="block text-xs font-medium text-zinc-300">
-                    Texto externo (Google Health / Gemini) para comparar
+                    {t('coach.diag.externalLabel')}
                   </label>
                   <textarea
                     rows={4}
                     value={externalDraft}
                     onChange={(e) => setExternalDraft(e.target.value)}
-                    placeholder="Pega aquí el resumen de Gemini/Google Health para este mismo periodo..."
+                    placeholder={t('coach.diag.externalPlaceholder')}
                     className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-xs text-zinc-200"
                   />
                   <button
@@ -275,7 +279,7 @@ export function CoachDiagnosticsDrawer({
                     onClick={() => externalMut.mutate({ id: activeRun.id, text: externalDraft, period, rangeStart })}
                     className="px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-semibold text-xs cursor-pointer"
                   >
-                    Guardar texto externo
+                    {t('coach.diag.saveExternal')}
                   </button>
                 </div>
               )}

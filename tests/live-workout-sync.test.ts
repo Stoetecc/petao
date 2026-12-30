@@ -19,6 +19,7 @@ import {
   resetActiveWorkoutDraftStoreForTests,
   saveDraft,
   setActiveWorkoutDraft,
+  stampDraftChanges,
 } from '../src/client/lib/active-workout-store.js';
 
 const tempDirs: string[] = [];
@@ -934,5 +935,432 @@ describe('live-workout sync & Wear OS pairing', () => {
       (globalThis as { window?: unknown }).window = prevWindow;
       (globalThis as { document?: unknown }).document = prevDocument;
     }
+  });
+
+  it('regresión: expectedClientRequestId tras cierre offline no borra sesión nueva B del reloj', async () => {
+    const store = new Map<string, string>();
+    const prevWindow = (globalThis as { window?: unknown }).window;
+    const prevDocument = (globalThis as { document?: unknown }).document;
+    const prevFetch = globalThis.fetch;
+
+    const { ctx, token } = createTestApp();
+    const ex = ctx.fitness.createExercise({
+      name: 'Remo con barra',
+      muscleGroup: 'back',
+      equipment: 'barbell',
+      loadMode: 'weight',
+    });
+    const headers = { 'X-Petao-Token': token, 'Content-Type': 'application/json' };
+
+    const draftA: SharedActiveWorkoutDraft = {
+      clientRequestId: 'wk_offline_clear_A',
+      sessionKind: 'strength',
+      routineId: null,
+      name: 'Sesión A',
+      dateIso: '2026-12-29',
+      startedAt: 1766990000,
+      notes: '',
+      preWorkout: false,
+      blocks: [
+        {
+          exerciseId: ex.id,
+          equipment: 'barbell',
+          targetHint: null,
+          defaultReps: 8,
+          sets: [
+            {
+              uid: 'sa1',
+              setType: 'normal',
+              weightInput: '70',
+              loadLabel: null,
+              repsInput: '8',
+              rirInput: '2',
+              isCompleted: true,
+            },
+          ],
+        },
+      ],
+    };
+    const draftB: SharedActiveWorkoutDraft = {
+      ...draftA,
+      clientRequestId: 'wk_offline_clear_B',
+      name: 'Sesión B reloj',
+      startedAt: 1766993600,
+    };
+
+    // Servidor ya tiene sesión B activa iniciada desde el reloj
+    await ctx.app.request('/api/v1/live-workout', {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify({ baseRevision: 0, source: 'wear', forceReplace: true, draft: draftB }),
+    });
+
+    const sentPuts: Array<Record<string, unknown>> = [];
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? 'GET';
+      const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : null;
+      if (method === 'PUT' && body) {
+        sentPuts.push(body);
+      }
+      return ctx.app.request(url, {
+        method,
+        headers: { ...headers, ...(init?.headers as Record<string, string> | undefined) },
+        body: init?.body,
+      });
+    }) as typeof fetch;
+
+    (globalThis as { window?: unknown }).window = {
+      localStorage: {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => store.set(k, v),
+        removeItem: (k: string) => store.delete(k),
+      },
+      location: { pathname: '/' },
+      setTimeout: (cb: () => void, ms?: number) => {
+        if (ms && ms <= 500) {
+          cb();
+          return 1;
+        }
+        return 1;
+      },
+      clearTimeout: () => {},
+      setInterval: () => 1,
+      clearInterval: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    };
+    (globalThis as { document?: unknown }).document = {
+      visibilityState: 'visible',
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    };
+
+    try {
+      resetActiveWorkoutDraftStoreForTests();
+      saveDraft(draftA);
+      const cleanup = initLiveWorkoutBackgroundSync();
+      // Cierre local de A mientras hay sesión B en el servidor
+      setActiveWorkoutDraft(null);
+      await new Promise((r) => setTimeout(r, 40));
+
+      const clearPut = sentPuts.find((b) => b.draft === null);
+      expect(clearPut?.expectedClientRequestId).toBe('wk_offline_clear_A');
+      expect(ctx.liveWorkout.getState().draft?.clientRequestId).toBe('wk_offline_clear_B');
+      cleanup();
+    } finally {
+      globalThis.fetch = prevFetch;
+      (globalThis as { window?: unknown }).window = prevWindow;
+      (globalThis as { document?: unknown }).document = prevDocument;
+    }
+  });
+
+  it('regresión: forceReplace: true no resucita una sesión ya guardada en fitness_workouts', async () => {
+    const { ctx, token } = createTestApp();
+    const ex = ctx.fitness.createExercise({
+      name: 'Dominadas',
+      muscleGroup: 'back',
+      equipment: 'bodyweight',
+      loadMode: 'bodyweight',
+    });
+    const headers = { 'X-Petao-Token': token, 'Content-Type': 'application/json' };
+
+    const draft: SharedActiveWorkoutDraft = {
+      clientRequestId: 'wk_saved_no_resurrect_1',
+      sessionKind: 'strength',
+      routineId: null,
+      name: 'Espalda',
+      dateIso: '2026-12-29',
+      startedAt: 1766990000,
+      notes: '',
+      preWorkout: false,
+      blocks: [
+        {
+          exerciseId: ex.id,
+          equipment: 'bodyweight',
+          targetHint: null,
+          defaultReps: 10,
+          sets: [
+            {
+              uid: 'sd1',
+              setType: 'normal',
+              weightInput: '0',
+              loadLabel: null,
+              repsInput: '10',
+              rirInput: '1',
+              isCompleted: true,
+            },
+          ],
+        },
+      ],
+    };
+
+    const finRes = await ctx.app.request('/api/v1/live-workout/finish', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ source: 'web', draft }),
+    });
+    expect(finRes.status).toBe(201);
+    const revAfterFinish = ctx.liveWorkout.getState().revision;
+
+    const resurrectRes = await ctx.app.request('/api/v1/live-workout', {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify({
+        baseRevision: 0,
+        source: 'wear',
+        forceReplace: true,
+        draft,
+      }),
+    });
+    expect(resurrectRes.status).toBe(200);
+    const stateAfter = (await resurrectRes.json()) as LiveWorkoutStateDTO;
+    expect(stateAfter.draft).toBeNull();
+    expect(stateAfter.revision).toBe(revAfterFinish);
+  });
+
+  it('regresión: mergeBlocks respeta el orden del ganador de metaUpdatedAtMs', () => {
+    const base: SharedActiveWorkoutDraft = {
+      clientRequestId: 'wk_block_order_1',
+      sessionKind: 'strength',
+      routineId: null,
+      name: 'Full body',
+      dateIso: '2026-12-29',
+      startedAt: 1766990000,
+      notes: '',
+      preWorkout: false,
+      blocks: [],
+    };
+    const blockA = {
+      exerciseId: 1,
+      equipment: 'barbell' as const,
+      targetHint: null,
+      defaultReps: 8,
+      updatedAtMs: 1000,
+      sets: [
+        { uid: 'a1', setType: 'normal' as const, weightInput: '60', loadLabel: null, repsInput: '8', rirInput: '2', isCompleted: false, updatedAtMs: 1000 },
+      ],
+    };
+    const blockB = {
+      exerciseId: 2,
+      equipment: 'dumbbell' as const,
+      targetHint: null,
+      defaultReps: 10,
+      updatedAtMs: 1000,
+      sets: [
+        { uid: 'b1', setType: 'normal' as const, weightInput: '20', loadLabel: null, repsInput: '10', rirInput: '2', isCompleted: false, updatedAtMs: 1000 },
+      ],
+    };
+
+    // Móvil (servidor) reordena a [B, A] con metaUpdatedAtMs más reciente (2000)
+    const serverDraft: SharedActiveWorkoutDraft = {
+      ...base,
+      metaUpdatedAtMs: 2000,
+      blocks: [blockB, blockA],
+    };
+    // Reloj (incoming) marca serie a1 como completada pero conserva orden antiguo [A, B] y metaUpdatedAtMs 1000
+    const incomingWearDraft: SharedActiveWorkoutDraft = {
+      ...base,
+      metaUpdatedAtMs: 1000,
+      blocks: [
+        {
+          ...blockA,
+          sets: [{ ...blockA.sets[0]!, isCompleted: true, updatedAtMs: 3000 }],
+        },
+        blockB,
+      ],
+    };
+
+    const merged = mergeLiveWorkoutDrafts(serverDraft, incomingWearDraft);
+    expect(merged?.blocks.map((b) => b.exerciseId)).toEqual([2, 1]);
+    expect(merged?.blocks[1]?.sets[0]?.isCompleted).toBe(true);
+  });
+
+  it('decisión 4: 2 bloques del mismo exerciseId con distinto block.uid no se cruzan al fusionar', () => {
+    const base: SharedActiveWorkoutDraft = {
+      clientRequestId: 'wk_same_ex_uid_1',
+      sessionKind: 'strength',
+      routineId: null,
+      name: 'Fuerza',
+      dateIso: '2026-12-30',
+      startedAt: 1767000000,
+      notes: '',
+      preWorkout: false,
+      metaUpdatedAtMs: 1000,
+      structureUpdatedAtMs: 1000,
+      blocks: [],
+    };
+    const blk1 = {
+      uid: 'blk_1',
+      exerciseId: 10,
+      equipment: 'barbell' as const,
+      targetHint: null,
+      defaultReps: 8,
+      blockNote: 'Bloque 1',
+      updatedAtMs: 1000,
+      sets: [
+        { uid: 's1', setType: 'normal' as const, weightInput: '60', loadLabel: null, repsInput: '8', rirInput: '2', isCompleted: false, updatedAtMs: 1000 },
+      ],
+    };
+    const blk2 = {
+      uid: 'blk_2',
+      exerciseId: 10,
+      equipment: 'dumbbell' as const,
+      targetHint: null,
+      defaultReps: 10,
+      blockNote: 'Bloque 2',
+      updatedAtMs: 1000,
+      sets: [
+        { uid: 's2', setType: 'normal' as const, weightInput: '20', loadLabel: null, repsInput: '10', rirInput: '2', isCompleted: false, updatedAtMs: 1000 },
+      ],
+    };
+
+    // Servidor tiene [blk_2, blk_1] con estructura más reciente; reloj tiene [blk_1, blk_2] y edita blk_2
+    const serverDraft: SharedActiveWorkoutDraft = {
+      ...base,
+      structureUpdatedAtMs: 2000,
+      blocks: [blk2, blk1],
+    };
+    const incomingWear: SharedActiveWorkoutDraft = {
+      ...base,
+      structureUpdatedAtMs: 1000,
+      blocks: [
+        { ...blk1, sets: [{ ...blk1.sets[0]!, isCompleted: true, updatedAtMs: 3000 }] },
+        { ...blk2, blockNote: 'Bloque 2 actualizado', updatedAtMs: 3000 },
+      ],
+    };
+
+    const merged = mergeLiveWorkoutDrafts(serverDraft, incomingWear);
+    expect(merged?.blocks.map((b) => b.uid)).toEqual(['blk_2', 'blk_1']);
+    expect(merged?.blocks[0]?.blockNote).toBe('Bloque 2 actualizado');
+    expect(merged?.blocks[0]?.sets.map((s) => s.uid)).toEqual(['s2']);
+    expect(merged?.blocks[1]?.blockNote).toBe('Bloque 1');
+    expect(merged?.blocks[1]?.sets[0]?.isCompleted).toBe(true);
+    expect(merged?.structureUpdatedAtMs).toBe(2000);
+  });
+
+  it('decisión 4: borrar un bloque emite tombstone block.uid e impide resurrección aunque el reloj añada serie concurrente', () => {
+    const prevDraft: SharedActiveWorkoutDraft = {
+      clientRequestId: 'wk_tombstone_blk_1',
+      sessionKind: 'strength',
+      routineId: null,
+      name: 'Torso',
+      dateIso: '2026-12-30',
+      startedAt: 1767000000,
+      notes: '',
+      preWorkout: false,
+      metaUpdatedAtMs: 1000,
+      structureUpdatedAtMs: 1000,
+      blocks: [
+        {
+          uid: 'blk_keep',
+          exerciseId: 1,
+          equipment: 'barbell',
+          targetHint: null,
+          defaultReps: 8,
+          sets: [
+            { uid: 'k1', setType: 'normal', weightInput: '70', loadLabel: null, repsInput: '8', rirInput: '2', isCompleted: true, updatedAtMs: 1000 },
+          ],
+        },
+        {
+          uid: 'blk_del',
+          exerciseId: 2,
+          equipment: 'dumbbell',
+          targetHint: null,
+          defaultReps: 10,
+          sets: [
+            { uid: 'd1', setType: 'normal', weightInput: '20', loadLabel: null, repsInput: '10', rirInput: '2', isCompleted: false, updatedAtMs: 1000 },
+          ],
+        },
+      ],
+    };
+
+    // Web elimina blk_del -> stampDraftChanges sella structureUpdatedAtMs y añade blk_del + d1 a deletedItemUids
+    const stamped = stampDraftChanges(
+      prevDraft,
+      { ...prevDraft, blocks: [prevDraft.blocks[0]!] },
+      5000
+    );
+    expect(stamped.immediate).toBe(true);
+    expect(stamped.draft.structureUpdatedAtMs).toBe(5000);
+    expect(stamped.draft.deletedItemUids).toContain('blk_del');
+    expect(stamped.draft.deletedItemUids).toContain('d1');
+
+    // Reloj offline añade una serie d2 al bloque blk_del eliminado
+    const wearConcurrent: SharedActiveWorkoutDraft = {
+      ...prevDraft,
+      structureUpdatedAtMs: 1000,
+      blocks: [
+        prevDraft.blocks[0]!,
+        {
+          ...prevDraft.blocks[1]!,
+          sets: [
+            ...prevDraft.blocks[1]!.sets,
+            { uid: 'd2', setType: 'normal', weightInput: '22', loadLabel: null, repsInput: '8', rirInput: '1', isCompleted: true, updatedAtMs: 6000 },
+          ],
+        },
+      ],
+    };
+
+    const merged = mergeLiveWorkoutDrafts(stamped.draft, wearConcurrent);
+    expect(merged?.blocks.map((b) => b.uid)).toEqual(['blk_keep']);
+    expect(merged?.deletedItemUids).toContain('blk_del');
+  });
+
+  it('decisión 4: structureUpdatedAtMs gobierna el orden de bloques independientemente de metaUpdatedAtMs', () => {
+    const base: SharedActiveWorkoutDraft = {
+      clientRequestId: 'wk_struct_vs_meta_1',
+      sessionKind: 'strength',
+      routineId: null,
+      name: 'Original',
+      dateIso: '2026-12-30',
+      startedAt: 1767000000,
+      notes: '',
+      preWorkout: false,
+      blocks: [],
+    };
+    const blockA = {
+      uid: 'blk_a',
+      exerciseId: 1,
+      equipment: 'barbell' as const,
+      targetHint: null,
+      defaultReps: 8,
+      sets: [
+        { uid: 'a1', setType: 'normal' as const, weightInput: '60', loadLabel: null, repsInput: '8', rirInput: '2', isCompleted: false, updatedAtMs: 1000 },
+      ],
+    };
+    const blockB = {
+      uid: 'blk_b',
+      exerciseId: 2,
+      equipment: 'dumbbell' as const,
+      targetHint: null,
+      defaultReps: 10,
+      sets: [
+        { uid: 'b1', setType: 'normal' as const, weightInput: '20', loadLabel: null, repsInput: '10', rirInput: '2', isCompleted: false, updatedAtMs: 1000 },
+      ],
+    };
+
+    // Servidor tiene estructura más nueva ([B, A], structureUpdatedAtMs: 3000) pero metaUpdatedAtMs más viejo (1000)
+    const serverDraft: SharedActiveWorkoutDraft = {
+      ...base,
+      name: 'Nombre viejo',
+      metaUpdatedAtMs: 1000,
+      structureUpdatedAtMs: 3000,
+      blocks: [blockB, blockA],
+    };
+    // Incoming edita metadatos (metaUpdatedAtMs: 5000) pero mantiene orden antiguo ([A, B], structureUpdatedAtMs: 1500)
+    const incomingDraft: SharedActiveWorkoutDraft = {
+      ...base,
+      name: 'Nombre nuevo',
+      metaUpdatedAtMs: 5000,
+      structureUpdatedAtMs: 1500,
+      blocks: [blockA, blockB],
+    };
+
+    const merged = mergeLiveWorkoutDrafts(serverDraft, incomingDraft);
+    expect(merged?.name).toBe('Nombre nuevo');
+    expect(merged?.metaUpdatedAtMs).toBe(5000);
+    expect(merged?.structureUpdatedAtMs).toBe(3000);
+    expect(merged?.blocks.map((b) => b.uid)).toEqual(['blk_b', 'blk_a']);
   });
 });

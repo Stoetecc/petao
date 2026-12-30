@@ -4,46 +4,13 @@ import { useI18n } from '../../i18n/index.js';
 
 export const COACH_PRESET_META: Array<{
   id: CoachPresetId;
-  label: string;
-  shortLabel: string;
-  subtitle: string;
   icon: typeof Activity;
 }> = [
-  {
-    id: 'assimilation',
-    label: 'Carga × Recuperación',
-    shortLabel: 'Asimilación',
-    subtitle: 'ACWR dual, carga diaria y respuesta HRV / FC reposo sobre base 30d ± 1σ',
-    icon: Activity,
-  },
-  {
-    id: 'sleep_autonomic',
-    label: 'Sueño × Autonómico',
-    shortLabel: 'Sueño y HRV',
-    subtitle: 'Duración, deuda 7d, fases, regularidad, pre-entreno y rendimiento',
-    icon: Moon,
-  },
-  {
-    id: 'strength_volume',
-    label: 'Fuerza, Escalada y Cardio',
-    shortLabel: 'Fuerza y Cardio',
-    subtitle: 'Series por músculo, e1RM, escalada indoor, rutas GPS y zonas de FC',
-    icon: Dumbbell,
-  },
-  {
-    id: 'body_energy',
-    label: 'Composición y Energía',
-    shortLabel: 'Cuerpo y Pasos',
-    subtitle: 'Peso bruto vs curva EMA, ritmo semanal, FFMI, BMR y balance de actividad',
-    icon: Scale,
-  },
-  {
-    id: 'synergies',
-    label: 'Sinergias 60–90d',
-    shortLabel: 'Sinergias',
-    subtitle: 'Correlaciones de Spearman con desfase (0–3d) y comparativas condicionadas',
-    icon: GitCompareArrows,
-  },
+  { id: 'assimilation', icon: Activity },
+  { id: 'sleep_autonomic', icon: Moon },
+  { id: 'strength_volume', icon: Dumbbell },
+  { id: 'body_energy', icon: Scale },
+  { id: 'synergies', icon: GitCompareArrows },
 ];
 
 interface CoachPresetTabsProps {

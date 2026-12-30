@@ -281,9 +281,10 @@ export function HealthPage() {
 
   const telemetry = telemetryQ.data;
   const ht = data.health.today;
-  const readinessByDate = new Map(
-    telemetry.heatmapDays.map((d) => [d.dateIso, d.readinessScore])
-  );
+  const readinessByDate = new Map<string, number | null>([
+    ...telemetry.heatmapDays.map((d) => [d.dateIso, d.readinessScore] as const),
+    ...telemetry.series.map((d) => [d.dateIso, d.readinessScore] as const),
+  ]);
 
   return (
     <div className="space-y-5">
@@ -338,8 +339,9 @@ export function HealthPage() {
             </div>
             <button
               type="button"
+              aria-label={t('health.closeFormAria')}
               onClick={() => setShowHealthManualForm(false)}
-              className="text-zinc-400 hover:text-zinc-100 cursor-pointer"
+              className="min-h-9 min-w-9 flex items-center justify-center rounded-lg text-zinc-400 hover:text-zinc-100 cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>

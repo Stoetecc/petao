@@ -10,43 +10,26 @@ import { type ActiveWorkoutDraft, parseDecimal, parseReps } from './active-worko
 import { ApiError, apiFetch, type ApiRequestInit, isOfflineOrTransientNetworkError } from './api.js';
 import { formatVolume, makeWorkoutRequestId } from './fitness-constants.js';
 import { t } from '../i18n/index.js';
+import {
+  OFFLINE_WORKOUT_QUEUE_KEY,
+  type BuiltWorkoutSubmission,
+  type OfflineQueueItemStatus,
+  type QueuedWorkoutItem,
+  type WorkoutSubmissionRequest,
+  getStorage,
+  loadQueueFromLocalStorage,
+  mirrorQueueToIndexedDb,
+  readAllFromIndexedDb,
+  saveQueueToLocalStorage,
+} from './offline-workout-queue/storage.js';
 
-export const OFFLINE_WORKOUT_QUEUE_KEY = 'petao:offline-workout-queue:v1';
-const IDB_NAME = 'petao-offline';
-const IDB_VERSION = 1;
-const IDB_STORE = 'workout_queue';
-
-export interface WorkoutSubmissionRequest {
-  endpoint: string;
-  method: 'POST' | 'PATCH';
-  payload: Record<string, unknown>;
-}
-
-export interface BuiltWorkoutSubmission {
-  queueId: string;
-  sessionKind: 'strength' | 'indoor_climbing';
-  name: string;
-  dateIso: string;
-  summaryLabel: string;
-  request: WorkoutSubmissionRequest;
-}
-
-export type OfflineQueueItemStatus = 'pending' | 'syncing' | 'failed_permanent';
-
-export interface QueuedWorkoutItem {
-  queueId: string;
-  sessionKind: 'strength' | 'indoor_climbing';
-  name: string;
-  dateIso: string;
-  summaryLabel: string;
-  request: WorkoutSubmissionRequest;
-  draftSnapshot: ActiveWorkoutDraft;
-  queuedAt: number;
-  attempts: number;
-  lastAttemptAt: number | null;
-  lastError: string | null;
-  status: OfflineQueueItemStatus;
-}
+export {
+  OFFLINE_WORKOUT_QUEUE_KEY,
+  type WorkoutSubmissionRequest,
+  type BuiltWorkoutSubmission,
+  type OfflineQueueItemStatus,
+  type QueuedWorkoutItem,
+};
 
 export interface FlushQueueResult {
   synced: FitnessWorkoutDTO[];
@@ -54,9 +37,6 @@ export interface FlushQueueResult {
   permanentFailures: number;
 }
 
-/**
- * Valida un borrador activo (fuerza o escalada) y genera el payload listo para enviar o encolar offline.
- */
 export function buildWorkoutSubmissionFromDraft(
   currentDraft: ActiveWorkoutDraft,
   exerciseMap: ReadonlyMap<number, FitnessExerciseDTO>,
@@ -328,173 +308,13 @@ export function buildWorkoutSubmissionFromDraft(
   };
 }
 
-function getStorage(): Storage | null {
-  try {
-    return typeof window !== 'undefined' ? window.localStorage : null;
-  } catch {
-    return null;
-  }
-}
-
-function normalizeQueueItem(raw: unknown): QueuedWorkoutItem | null {
-  if (!raw || typeof raw !== 'object') return null;
-  const obj = raw as Record<string, unknown>;
-  if (typeof obj.queueId !== 'string' || !obj.queueId.trim()) return null;
-  if (typeof obj.name !== 'string' || typeof obj.dateIso !== 'string') return null;
-  const req = obj.request as Record<string, unknown> | undefined;
-  if (
-    !req ||
-    typeof req.endpoint !== 'string' ||
-    (req.method !== 'POST' && req.method !== 'PATCH') ||
-    !req.payload ||
-    typeof req.payload !== 'object'
-  ) {
-    return null;
-  }
-  const status: OfflineQueueItemStatus =
-    obj.status === 'failed_permanent'
-      ? 'failed_permanent'
-      : obj.status === 'syncing'
-        ? 'pending'
-        : 'pending';
-
-  return {
-    queueId: obj.queueId,
-    sessionKind: obj.sessionKind === 'indoor_climbing' ? 'indoor_climbing' : 'strength',
-    name: obj.name,
-    dateIso: obj.dateIso,
-    summaryLabel: typeof obj.summaryLabel === 'string' ? obj.summaryLabel : '',
-    request: {
-      endpoint: req.endpoint,
-      method: req.method,
-      payload: req.payload as Record<string, unknown>,
-    },
-    draftSnapshot: obj.draftSnapshot as ActiveWorkoutDraft,
-    queuedAt: typeof obj.queuedAt === 'number' && Number.isFinite(obj.queuedAt) ? obj.queuedAt : Date.now(),
-    attempts: typeof obj.attempts === 'number' && Number.isFinite(obj.attempts) ? obj.attempts : 0,
-    lastAttemptAt:
-      typeof obj.lastAttemptAt === 'number' && Number.isFinite(obj.lastAttemptAt)
-        ? obj.lastAttemptAt
-        : null,
-    lastError: typeof obj.lastError === 'string' ? obj.lastError : null,
-    status,
-  };
-}
-
-function loadQueueFromLocalStorage(): QueuedWorkoutItem[] {
-  const storage = getStorage();
-  if (!storage) return [];
-  try {
-    const raw = storage.getItem(OFFLINE_WORKOUT_QUEUE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed
-      .map(normalizeQueueItem)
-      .filter((item): item is QueuedWorkoutItem => item !== null)
-      .sort((a, b) => a.queuedAt - b.queuedAt);
-  } catch {
-    return [];
-  }
-}
-
-function saveQueueToLocalStorage(items: ReadonlyArray<QueuedWorkoutItem>): void {
-  const storage = getStorage();
-  if (!storage) return;
-  try {
-    if (items.length === 0) {
-      storage.removeItem(OFFLINE_WORKOUT_QUEUE_KEY);
-    } else {
-      storage.setItem(OFFLINE_WORKOUT_QUEUE_KEY, JSON.stringify(items));
-    }
-  } catch {
-    // Ignorar errores de cuota o modo privado
-  }
-}
-
-function openQueueDb(): Promise<IDBDatabase | null> {
-  if (typeof indexedDB === 'undefined') return Promise.resolve(null);
-  return new Promise((resolve) => {
-    try {
-      const req = indexedDB.open(IDB_NAME, IDB_VERSION);
-      req.onupgradeneeded = () => {
-        const db = req.result;
-        if (!db.objectStoreNames.contains(IDB_STORE)) {
-          db.createObjectStore(IDB_STORE, { keyPath: 'queueId' });
-        }
-      };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => resolve(null);
-    } catch {
-      resolve(null);
-    }
-  });
-}
-
-async function readAllFromIndexedDb(): Promise<QueuedWorkoutItem[]> {
-  const db = await openQueueDb();
-  if (!db) return [];
-  return new Promise((resolve) => {
-    try {
-      const tx = db.transaction(IDB_STORE, 'readonly');
-      const store = tx.objectStore(IDB_STORE);
-      const req = store.getAll();
-      req.onsuccess = () => {
-        db.close();
-        const raw = Array.isArray(req.result) ? req.result : [];
-        resolve(
-          raw
-            .map(normalizeQueueItem)
-            .filter((item): item is QueuedWorkoutItem => item !== null)
-            .sort((a, b) => a.queuedAt - b.queuedAt)
-        );
-      };
-      req.onerror = () => {
-        db.close();
-        resolve([]);
-      };
-    } catch {
-      db.close();
-      resolve([]);
-    }
-  });
-}
-
-async function mirrorQueueToIndexedDb(items: ReadonlyArray<QueuedWorkoutItem>): Promise<void> {
-  const db = await openQueueDb();
-  if (!db) return;
-  await new Promise<void>((resolve) => {
-    try {
-      const tx = db.transaction(IDB_STORE, 'readwrite');
-      const store = tx.objectStore(IDB_STORE);
-      store.clear();
-      for (const item of items) {
-        store.put(item);
-      }
-      tx.oncomplete = () => {
-        db.close();
-        resolve();
-      };
-      tx.onerror = () => {
-        db.close();
-        resolve();
-      };
-      tx.onabort = () => {
-        db.close();
-        resolve();
-      };
-    } catch {
-      db.close();
-      resolve();
-    }
-  });
-}
-
 type QueueListener = () => void;
 
 const listeners = new Set<QueueListener>();
 let initialized = false;
+let idbHydrationComplete = false;
 let mutatedLocally = false;
+const removedBeforeHydrationIds = new Set<string>();
 let currentQueue: QueuedWorkoutItem[] = [];
 let inFlightFlush: Promise<FlushQueueResult> | null = null;
 
@@ -509,6 +329,7 @@ let idbPendingSnapshot: ReadonlyArray<QueuedWorkoutItem> | null = null;
 
 function scheduleMirrorQueueToIndexedDb(items: ReadonlyArray<QueuedWorkoutItem>): void {
   idbPendingSnapshot = [...items];
+  if (typeof indexedDB !== 'undefined' && !idbHydrationComplete) return;
   if (idbMirrorInFlight) return;
   idbMirrorInFlight = true;
   void (async () => {
@@ -522,6 +343,11 @@ function scheduleMirrorQueueToIndexedDb(items: ReadonlyArray<QueuedWorkoutItem>)
       idbMirrorInFlight = false;
     }
   })();
+}
+
+function getPayloadClientRequestId(item: QueuedWorkoutItem): string | null {
+  const raw = item.request.payload.clientRequestId;
+  return typeof raw === 'string' && raw.trim().length > 0 ? raw.trim() : null;
 }
 
 function commitQueue(next: QueuedWorkoutItem[]): void {
@@ -538,14 +364,35 @@ function ensureInitialized(): void {
   currentQueue = loadQueueFromLocalStorage();
   if (typeof indexedDB !== 'undefined') {
     void readAllFromIndexedDb().then((idbItems) => {
-      if (mutatedLocally || idbItems.length === 0) return;
+      idbHydrationComplete = true;
       const existingIds = new Set(currentQueue.map((it) => it.queueId));
-      const missingFromLs = idbItems.filter((it) => !existingIds.has(it.queueId));
-      if (missingFromLs.length === 0) return;
-      currentQueue = [...currentQueue, ...missingFromLs].sort((a, b) => a.queuedAt - b.queuedAt);
-      saveQueueToLocalStorage(currentQueue);
-      notifyListeners();
+      const existingClientReqIds = new Set<string>();
+      for (const it of currentQueue) {
+        const reqId = getPayloadClientRequestId(it);
+        if (reqId) existingClientReqIds.add(reqId);
+      }
+      const missingFromMemory = idbItems.filter((it) => {
+        if (existingIds.has(it.queueId) || removedBeforeHydrationIds.has(it.queueId)) {
+          return false;
+        }
+        const reqId = getPayloadClientRequestId(it);
+        if (reqId && (existingClientReqIds.has(reqId) || removedBeforeHydrationIds.has(reqId))) {
+          return false;
+        }
+        return true;
+      });
+      removedBeforeHydrationIds.clear();
+      if (missingFromMemory.length > 0) {
+        currentQueue = [...currentQueue, ...missingFromMemory].sort((a, b) => a.queuedAt - b.queuedAt);
+        saveQueueToLocalStorage(currentQueue);
+        scheduleMirrorQueueToIndexedDb(currentQueue);
+        notifyListeners();
+      } else if (mutatedLocally || idbPendingSnapshot !== null) {
+        scheduleMirrorQueueToIndexedDb(currentQueue);
+      }
     });
+  } else {
+    idbHydrationComplete = true;
   }
 }
 
@@ -604,6 +451,9 @@ export function enqueueWorkoutSubmission(
 
 export function removeQueuedWorkout(queueId: string): void {
   ensureInitialized();
+  if (!idbHydrationComplete) {
+    removedBeforeHydrationIds.add(queueId);
+  }
   const next = currentQueue.filter((item) => item.queueId !== queueId);
   if (next.length !== currentQueue.length) {
     commitQueue(next);
@@ -633,10 +483,6 @@ function updateQueueItem(
   commitQueue(next);
 }
 
-/**
- * Sincroniza en orden FIFO las sesiones pendientes en cola offline.
- * Utiliza single-flight para evitar envíos paralelos duplicados.
- */
 export function flushOfflineWorkoutQueue(options?: {
   fetchFn?: (url: string, init?: ApiRequestInit) => Promise<FitnessWorkoutDTO>;
   onUnauthorized?: () => void;
@@ -669,6 +515,11 @@ export function flushOfflineWorkoutQueue(options?: {
           timeoutMs: 12_000,
         });
         synced.push(saved);
+        if (!idbHydrationComplete) {
+          removedBeforeHydrationIds.add(queueId);
+          const reqId = getPayloadClientRequestId(nextItem);
+          if (reqId) removedBeforeHydrationIds.add(reqId);
+        }
         commitQueue(currentQueue.filter((it) => it.queueId !== queueId));
       } catch (err) {
         const nowMs = Date.now();
@@ -727,16 +578,20 @@ export function flushOfflineWorkoutQueue(options?: {
 
 export function resetOfflineWorkoutQueueForTests(): void {
   initialized = false;
+  idbHydrationComplete = false;
   mutatedLocally = false;
+  removedBeforeHydrationIds.clear();
   currentQueue = [];
   inFlightFlush = null;
+  idbMirrorInFlight = false;
+  idbPendingSnapshot = null;
   listeners.clear();
   const storage = getStorage();
   if (storage) {
     try {
       storage.removeItem(OFFLINE_WORKOUT_QUEUE_KEY);
     } catch {
-      // Ignorar errores de almacenamiento
+      // Ignore storage errors
     }
   }
 }

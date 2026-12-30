@@ -330,26 +330,25 @@ function chooseRecommendedFocus(params: {
     (edition === 'morning' &&
       sv.kpis.daysSinceLastWorkout !== null &&
       sv.kpis.daysSinceLastWorkout <= 1) ||
-    signals.some((s) => s.preset === 'strength_volume' && s.severity === 'positive');
+    signals.some(
+      (s) => s.preset === 'strength_volume' && s.kind === 'exercise_progression'
+    );
   const hasAssimilation =
     signals.some(
       (s) =>
         s.preset === 'assimilation' &&
-        (s.kind === 'autonomic_resilience' ||
-          s.kind === 'autonomic_peak' ||
-          s.kind === 'acwr_spike')
+        (s.kind === 'autonomic_peak' || s.kind === 'acwr_spike')
     ) || analytics.readiness.score !== null;
   const hasActivityBody =
     signals.some((s) => s.preset === 'body_energy') ||
     (be.kpis.stepsPctComplete !== null && be.kpis.stepsPctComplete >= 80) ||
     be.kpis.latestWeightKg !== null;
-  const hasSleepPositive = signals.some((s) => s.kind === 'sleep_recovery_step');
 
   const candidates: CoachEditorialFocusDomain[] = [];
   if (hasTraining) candidates.push('training_performance');
   if (hasAssimilation) candidates.push('assimilation_autonomic');
   if (hasActivityBody) candidates.push('activity_body');
-  if (hasSleepPositive || !mutedTopics.has('sleep_schedule_debt')) {
+  if (!mutedTopics.has('sleep_schedule_debt')) {
     candidates.push('sleep_recovery');
   }
   candidates.push('synergies');
@@ -457,11 +456,36 @@ export function buildEditorialGuidance(params: {
   };
 }
 
+export function isSignalMutedByEditorialGuidance(
+  signal: Pick<CoachSignalDTO, 'kind' | 'severity'>,
+  guidance?: CoachEditorialGuidanceDTO
+): boolean {
+  if (!guidance?.mutedChronicTopics?.length || signal.severity === 'positive') {
+    return false;
+  }
+  const topic = SIGNAL_KIND_TO_TOPIC[signal.kind];
+  if (!topic) return false;
+  return guidance.mutedChronicTopics.some((m) => m.topic === topic);
+}
+
+export function isSignalIdMutedByEditorialGuidance(
+  evidenceId: string,
+  guidance?: CoachEditorialGuidanceDTO
+): boolean {
+  if (!guidance?.mutedChronicTopics?.length || !evidenceId.startsWith('sig:')) {
+    return false;
+  }
+  const kind = evidenceId.slice(4) as CoachSignalKind;
+  const topic = SIGNAL_KIND_TO_TOPIC[kind];
+  if (!topic) return false;
+  return guidance.mutedChronicTopics.some((m) => m.topic === topic);
+}
+
 export function rankSignalsWithEditorialCadence(
   signals: CoachSignalDTO[],
   guidance?: CoachEditorialGuidanceDTO
 ): CoachSignalDTO[] {
-  if (!guidance || guidance.mutedChronicTopics.length === 0) {
+  if (!guidance?.mutedChronicTopics?.length) {
     return signals;
   }
   const mutedTopics = new Set(guidance.mutedChronicTopics.map((m) => m.topic));

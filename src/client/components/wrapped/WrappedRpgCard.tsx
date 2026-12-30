@@ -10,28 +10,24 @@ import { renderWrappedRpgCardBlob } from './WrappedRpgCardCanvas.js';
 
 const RARITY_STYLES: Record<
   AnnualWrappedCharacterCardDTO['rarity'],
-  { label: string; badge: string; border: string; glow: string }
+  { badge: string; border: string; glow: string }
 > = {
   legendario: {
-    label: 'LEGENDARIO',
     badge: 'bg-amber-500/20 border-amber-400/50 text-amber-200',
     border: 'border-amber-400/45',
     glow: 'from-amber-500/15 via-violet-500/10 to-zinc-950',
   },
   epico: {
-    label: 'ÉPICO',
     badge: 'bg-violet-500/20 border-violet-400/50 text-violet-200',
     border: 'border-violet-500/45',
     glow: 'from-violet-500/20 via-fuchsia-500/10 to-zinc-950',
   },
   raro: {
-    label: 'RARO',
     badge: 'bg-sky-500/20 border-sky-400/50 text-sky-200',
     border: 'border-sky-500/40',
     glow: 'from-sky-500/15 via-violet-500/10 to-zinc-950',
   },
   comun: {
-    label: 'COMÚN',
     badge: 'bg-zinc-800 border-zinc-700 text-zinc-200',
     border: 'border-zinc-700',
     glow: 'from-zinc-800/30 via-zinc-950 to-zinc-950',
@@ -41,16 +37,15 @@ const RARITY_STYLES: Record<
 const STAT_META: Array<{
   key: keyof AnnualWrappedRpgStatsDTO;
   code: string;
-  label: string;
   barClass: string;
   textClass: string;
 }> = [
-  { key: 'str', code: 'STR', label: 'Fuerza', barClass: 'bg-emerald-400', textClass: 'text-emerald-300' },
-  { key: 'dex', code: 'DEX', label: 'Pared', barClass: 'bg-amber-400', textClass: 'text-amber-300' },
-  { key: 'con', code: 'CON', label: 'Recup.', barClass: 'bg-sky-400', textClass: 'text-sky-300' },
-  { key: 'sta', code: 'STA', label: 'Motor', barClass: 'bg-cyan-400', textClass: 'text-cyan-300' },
-  { key: 'wis', code: 'WIS', label: 'Mente', barClass: 'bg-violet-400', textClass: 'text-violet-300' },
-  { key: 'brd', code: 'BRD', label: 'Ritmo', barClass: 'bg-orange-400', textClass: 'text-orange-300' },
+  { key: 'str', code: 'STR', barClass: 'bg-emerald-400', textClass: 'text-emerald-300' },
+  { key: 'dex', code: 'DEX', barClass: 'bg-amber-400', textClass: 'text-amber-300' },
+  { key: 'con', code: 'CON', barClass: 'bg-sky-400', textClass: 'text-sky-300' },
+  { key: 'sta', code: 'STA', barClass: 'bg-cyan-400', textClass: 'text-cyan-300' },
+  { key: 'wis', code: 'WIS', barClass: 'bg-violet-400', textClass: 'text-violet-300' },
+  { key: 'brd', code: 'BRD', barClass: 'bg-orange-400', textClass: 'text-orange-300' },
 ];
 
 function shortModelName(model: string | null | undefined): string | null {
