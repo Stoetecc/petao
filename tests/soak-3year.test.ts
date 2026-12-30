@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { createDatabase } from '../src/server/db/index.js';
 import { loadConfig } from '../src/server/config.js';
 import { SettingsService } from '../src/server/services/settings.js';
@@ -65,6 +65,10 @@ describe('Soak determinista de 3 años (1.095 días, bisiesto + DST)', () => {
   afterAll(() => {
     dbCtx.close();
     fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  afterEach(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 10));
   });
 
   it('siembra ~1.095 días con cobertura realista en una sola transacción', () => {

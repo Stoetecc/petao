@@ -7,6 +7,7 @@ export default mergeConfig(
     test: {
       include: ['tests/**/*.test.{ts,tsx}'],
       exclude: ['node_modules', 'dist', 'e2e', 'playwright-report', 'test-results'],
+      maxWorkers: process.env.CI ? 2 : 4,
     },
   })
 );

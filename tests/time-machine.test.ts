@@ -26,8 +26,11 @@ import {
 } from './time-machine/monte-carlo.js';
 
 const openDbs: Database.Database[] = [];
-afterEach(() => {
+afterEach(async () => {
   while (openDbs.length > 0) openDbs.pop()!.close();
+  // Ceder la fase de timers/I/O de libuv entre simulaciones síncronas pesadas
+  // para que el canal IPC de Vitest procese los ACKs de onTaskUpdate (<60s).
+  await new Promise((resolve) => setTimeout(resolve, 15));
 });
 
 function createDb() {
