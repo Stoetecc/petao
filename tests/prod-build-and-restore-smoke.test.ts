@@ -5,7 +5,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, type ChildProcess } from 'node:child_process';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 
 const ROOT_DIR = process.cwd();
 const DIST_SERVER_ENTRY = path.join(ROOT_DIR, 'dist', 'server', 'server', 'index.js');
@@ -145,8 +145,11 @@ async function waitForHealth(port: number, timeoutMs = 10_000): Promise<void> {
 }
 
 describe('Smoke de build de producción y restore en frío', () => {
-  it('verifica que dist/server solo importa paquetes de dependencies (ninguno de devDependencies)', () => {
+  beforeAll(() => {
     ensureDistBuilt();
+  }, 60_000);
+
+  it('verifica que dist/server solo importa paquetes de dependencies (ninguno de devDependencies)', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'package.json'), 'utf8')) as {
       dependencies?: Record<string, string>;
       devDependencies?: Record<string, string>;

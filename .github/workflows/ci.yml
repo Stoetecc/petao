@@ -29,11 +29,11 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
-      - name: Run tests
-        run: npm test
-
       - name: Build
         run: npm run build
+
+      - name: Run tests
+        run: npm test
 
   wear:
     runs-on: ubuntu-latest
@@ -47,8 +47,12 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Accept Android SDK licenses
+        run: |
+          SDKMGR="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+          if [ -x "$SDKMGR" ]; then
+            yes | "$SDKMGR" --licenses >/dev/null || true
+          fi
 
       - name: Cache Gradle packages
         uses: actions/cache@v4
@@ -62,7 +66,9 @@ jobs:
 
       - name: Test and build Wear OS app
         working-directory: wear
-        run: ./gradlew testDebugUnitTest assembleRelease --no-daemon
+        run: |
+          chmod +x ./gradlew
+          ./gradlew testDebugUnitTest assembleRelease --no-daemon
 
   docker-smoke:
     runs-on: ubuntu-latest
