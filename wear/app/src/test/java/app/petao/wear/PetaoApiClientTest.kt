@@ -11,6 +11,7 @@ import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.net.InetAddress
 import java.net.ServerSocket
+import java.util.Locale
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 
@@ -23,7 +24,16 @@ class PetaoApiClientTest {
             "PIN inválido para \"reloj\"",
             api.extractError("""{"error":"PIN inválido para \"reloj\""}""", 400)
         )
-        assertEquals("Error HTTP 500", api.extractError("<html>500</html>", 500))
+        val previousLocale = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale("es", "ES"))
+            assertEquals("Error HTTP 500", api.extractError("<html>500</html>", 500))
+
+            Locale.setDefault(Locale.US)
+            assertEquals("HTTP error 500", api.extractError("<html>500</html>", 500))
+        } finally {
+            Locale.setDefault(previousLocale)
+        }
     }
 
     @Test
