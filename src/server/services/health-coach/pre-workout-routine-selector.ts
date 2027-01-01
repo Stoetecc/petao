@@ -1,4 +1,6 @@
 import type Database from 'better-sqlite3';
+import { getLocalizedMuscleGroupLabel } from '../../../shared/domain-i18n.js';
+import type { AppLocale } from '../../../shared/i18n.js';
 import { safeJsonParse } from '../../../shared/math.js';
 import { resolveNextRoutineInSequence } from '../../../shared/routine-sequence.js';
 import type {
@@ -46,6 +48,7 @@ export function selectRecommendedAndChosenRoutine(params: {
   lastDateByRoutine: Map<number, string>;
   freshnessByMuscle: Map<string, CoachMuscleFreshnessDTO>;
   discomfortByMuscle: Map<MuscleGroup, { severity: DiscomfortSeverity; labels: string[] }>;
+  locale?: AppLocale;
 }): {
   recommendedRoutine: CoachPreWorkoutBriefingDTO['recommendedRoutine'];
   selectedRoutine: CoachPreWorkoutBriefingDTO['selectedRoutine'];
@@ -62,6 +65,9 @@ export function selectRecommendedAndChosenRoutine(params: {
     freshnessByMuscle,
     discomfortByMuscle,
   } = params;
+  const en = params.locale === 'en';
+  const muscleLabel = (mg: MuscleGroup): string =>
+    en ? getLocalizedMuscleGroupLabel(mg, 'en') : (MUSCLE_LABELS[mg] ?? mg);
 
   const routineEvals: RoutineEval[] = routines.map((rt) => {
     const items = itemsByRoutine.get(rt.id) ?? [];
@@ -163,26 +169,40 @@ export function selectRecommendedAndChosenRoutine(params: {
         : null;
     const muscleNames = ev.primaryMuscles
       .slice(0, 3)
-      .map((mg) => MUSCLE_LABELS[mg] ?? mg)
+      .map((mg) => muscleLabel(mg))
       .join(', ');
 
-    const seqPrefix = seqResolution.recoveredSkipped
-      ? `Pendiente del ciclo (Día ${seqResolution.position}/${seqResolution.length})`
-      : lastCycleName
-        ? `Día ${seqResolution.position}/${seqResolution.length} tras ${lastCycleName}`
-        : `Día ${seqResolution.position}/${seqResolution.length} (inicio de ciclo)`;
+    const seqPrefix = en
+      ? seqResolution.recoveredSkipped
+        ? `Pending in cycle (Day ${seqResolution.position}/${seqResolution.length})`
+        : lastCycleName
+          ? `Day ${seqResolution.position}/${seqResolution.length} after ${lastCycleName}`
+          : `Day ${seqResolution.position}/${seqResolution.length} (cycle start)`
+      : seqResolution.recoveredSkipped
+        ? `Pendiente del ciclo (Día ${seqResolution.position}/${seqResolution.length})`
+        : lastCycleName
+          ? `Día ${seqResolution.position}/${seqResolution.length} tras ${lastCycleName}`
+          : `Día ${seqResolution.position}/${seqResolution.length} (inicio de ciclo)`;
 
     const warningParts: string[] = [];
     if (ev.severeDiscomfortLabels.length > 0) {
-      warningParts.push(`molestia alta en ${ev.severeDiscomfortLabels.join(', ')}`);
+      warningParts.push(
+        en
+          ? `high discomfort in ${ev.severeDiscomfortLabels.join(', ')}`
+          : `molestia alta en ${ev.severeDiscomfortLabels.join(', ')}`
+      );
     }
     if (ev.fatiguedMuscles.length > 0) {
       const fatTxt = ev.fatiguedMuscles
-        .map((mg) => `${MUSCLE_LABELS[mg] ?? mg} (${freshnessByMuscle.get(mg)?.freshnessPct ?? 0}%)`)
+        .map((mg) => `${muscleLabel(mg)} (${freshnessByMuscle.get(mg)?.freshnessPct ?? 0}%)`)
         .join(', ');
-      warningParts.push(`fatiga aguda en ${fatTxt}`);
+      warningParts.push(en ? `acute fatigue in ${fatTxt}` : `fatiga aguda en ${fatTxt}`);
     } else if (ev.avgFreshness < 55) {
-      warningParts.push(`frescura media baja (${avgFreshRounded}%)`);
+      warningParts.push(
+        en
+          ? `low average freshness (${avgFreshRounded}%)`
+          : `frescura media baja (${avgFreshRounded}%)`
+      );
     }
 
     let warning: string | null = null;
@@ -215,23 +235,33 @@ export function selectRecommendedAndChosenRoutine(params: {
         const altFresh = Math.round(bestAlt.avgFreshness);
         const altMuscles = bestAlt.primaryMuscles
           .slice(0, 2)
-          .map((mg) => MUSCLE_LABELS[mg] ?? mg)
+          .map((mg) => muscleLabel(mg))
           .join(', ');
         alternativeRoutine = {
           id: bestAlt.rt.id,
           name: bestAlt.rt.name,
           color: bestAlt.rt.color,
           avgFreshnessPct: altFresh,
-          reason: `Frescura ${altFresh}%${altMuscles ? ` (${altMuscles})` : ''}`,
+          reason: en
+            ? `Freshness ${altFresh}%${altMuscles ? ` (${altMuscles})` : ''}`
+            : `Frescura ${altFresh}%${altMuscles ? ` (${altMuscles})` : ''}`,
         };
       }
 
-      const actionHint = hasRealDeloadTrigger
-        ? 'con la descarga sugerida'
-        : 'moderando el volumen o intensidad';
-      warning = `Toca ${ev.rt.name} por orden, pero hay ${warningParts.join(' y ')}. Puedes hacerla ${actionHint}${
-        bestAlt ? ` o adelantar ${bestAlt.rt.name} (${Math.round(bestAlt.avgFreshness)}% fresco)` : ''
-      }.`;
+      const actionHint = en
+        ? hasRealDeloadTrigger
+          ? 'with the suggested deload'
+          : 'keeping volume or intensity moderate'
+        : hasRealDeloadTrigger
+          ? 'con la descarga sugerida'
+          : 'moderando el volumen o intensidad';
+      warning = en
+        ? `${ev.rt.name} is next in order, but there is ${warningParts.join(' and ')}. You can run it ${actionHint}${
+            bestAlt ? ` or swap ahead to ${bestAlt.rt.name} (${Math.round(bestAlt.avgFreshness)}% fresh)` : ''
+          }.`
+        : `Toca ${ev.rt.name} por orden, pero hay ${warningParts.join(' y ')}. Puedes hacerla ${actionHint}${
+            bestAlt ? ` o adelantar ${bestAlt.rt.name} (${Math.round(bestAlt.avgFreshness)}% fresco)` : ''
+          }.`;
     }
 
     recommendedRoutine = {
@@ -239,7 +269,9 @@ export function selectRecommendedAndChosenRoutine(params: {
       name: ev.rt.name,
       color: ev.rt.color,
       daysSinceLast: ev.daysSinceLast,
-      reason: `${seqPrefix} · frescura media ${avgFreshRounded}%${muscleNames ? ` (${muscleNames})` : ''}.`,
+      reason: en
+        ? `${seqPrefix} · avg freshness ${avgFreshRounded}%${muscleNames ? ` (${muscleNames})` : ''}.`
+        : `${seqPrefix} · frescura media ${avgFreshRounded}%${muscleNames ? ` (${muscleNames})` : ''}.`,
       mode: 'fixed_sequence',
       sequencePosition: seqResolution.position,
       sequenceLength: seqResolution.length,
@@ -265,10 +297,15 @@ export function selectRecommendedAndChosenRoutine(params: {
     if (bestEval) {
       const muscleNames = bestEval.primaryMuscles
         .slice(0, 3)
-        .map((mg) => MUSCLE_LABELS[mg] ?? mg)
+        .map((mg) => muscleLabel(mg))
         .join(', ');
-      const lastTxt =
-        bestEval.daysSinceLast === null
+      const lastTxt = en
+        ? bestEval.daysSinceLast === null
+          ? 'routine not started yet'
+          : bestEval.daysSinceLast === 0
+            ? 'trained today'
+            : `${bestEval.daysSinceLast} day${bestEval.daysSinceLast === 1 ? '' : 's'} ago`
+        : bestEval.daysSinceLast === null
           ? 'rutina aún sin estrenar'
           : bestEval.daysSinceLast === 0
             ? 'entrenada hoy'
@@ -276,20 +313,30 @@ export function selectRecommendedAndChosenRoutine(params: {
 
       const warningParts: string[] = [];
       if (bestEval.severeDiscomfortLabels.length > 0) {
-        warningParts.push(`molestia alta en ${bestEval.severeDiscomfortLabels.join(', ')}`);
+        warningParts.push(
+          en
+            ? `high discomfort in ${bestEval.severeDiscomfortLabels.join(', ')}`
+            : `molestia alta en ${bestEval.severeDiscomfortLabels.join(', ')}`
+        );
       } else if (bestEval.moderateDiscomfortLabels.length > 0) {
-        warningParts.push(`molestia moderada en ${bestEval.moderateDiscomfortLabels.join(', ')}`);
+        warningParts.push(
+          en
+            ? `moderate discomfort in ${bestEval.moderateDiscomfortLabels.join(', ')}`
+            : `molestia moderada en ${bestEval.moderateDiscomfortLabels.join(', ')}`
+        );
       }
       if (bestEval.fatiguedMuscles.length > 0) {
         const fatTxt = bestEval.fatiguedMuscles
-          .map((mg) => `${MUSCLE_LABELS[mg] ?? mg} (${freshnessByMuscle.get(mg)?.freshnessPct ?? 0}%)`)
+          .map((mg) => `${muscleLabel(mg)} (${freshnessByMuscle.get(mg)?.freshnessPct ?? 0}%)`)
           .join(', ');
-        warningParts.push(`fatiga aguda en ${fatTxt}`);
+        warningParts.push(en ? `acute fatigue in ${fatTxt}` : `fatiga aguda en ${fatTxt}`);
       } else if (bestEval.fatiguedSecondaryMuscles.length > 0) {
         const fatSecTxt = bestEval.fatiguedSecondaryMuscles
-          .map((mg) => `${MUSCLE_LABELS[mg] ?? mg} (${freshnessByMuscle.get(mg)?.freshnessPct ?? 0}%)`)
+          .map((mg) => `${muscleLabel(mg)} (${freshnessByMuscle.get(mg)?.freshnessPct ?? 0}%)`)
           .join(', ');
-        warningParts.push(`fatiga en secundarios (${fatSecTxt})`);
+        warningParts.push(
+          en ? `fatigue in secondary muscles (${fatSecTxt})` : `fatiga en secundarios (${fatSecTxt})`
+        );
       }
 
       let warning: string | null = null;
@@ -310,19 +357,25 @@ export function selectRecommendedAndChosenRoutine(params: {
           const altFresh = Math.round(bestAlt.avgFreshness);
           const altMuscles = bestAlt.primaryMuscles
             .slice(0, 2)
-            .map((mg) => MUSCLE_LABELS[mg] ?? mg)
+            .map((mg) => muscleLabel(mg))
             .join(', ');
           alternativeRoutine = {
             id: bestAlt.rt.id,
             name: bestAlt.rt.name,
             color: bestAlt.rt.color,
             avgFreshnessPct: altFresh,
-            reason: `Frescura ${altFresh}%${altMuscles ? ` (${altMuscles})` : ''}`,
+            reason: en
+              ? `Freshness ${altFresh}%${altMuscles ? ` (${altMuscles})` : ''}`
+              : `Frescura ${altFresh}%${altMuscles ? ` (${altMuscles})` : ''}`,
           };
         }
-        warning = `${bestEval.rt.name} tiene ${warningParts.join(' y ')}.${
-          bestAlt ? ` Alternativa más limpia: ${bestAlt.rt.name} (${Math.round(bestAlt.avgFreshness)}% fresco).` : ''
-        }`;
+        warning = en
+          ? `${bestEval.rt.name} has ${warningParts.join(' and ')}.${
+              bestAlt ? ` Cleaner option: ${bestAlt.rt.name} (${Math.round(bestAlt.avgFreshness)}% fresh).` : ''
+            }`
+          : `${bestEval.rt.name} tiene ${warningParts.join(' y ')}.${
+              bestAlt ? ` Alternativa más limpia: ${bestAlt.rt.name} (${Math.round(bestAlt.avgFreshness)}% fresco).` : ''
+            }`;
       }
 
       recommendedRoutine = {
@@ -330,7 +383,9 @@ export function selectRecommendedAndChosenRoutine(params: {
         name: bestEval.rt.name,
         color: bestEval.rt.color,
         daysSinceLast: bestEval.daysSinceLast,
-        reason: `${lastTxt} · frescura media ${Math.round(bestEval.avgFreshness)}%${muscleNames ? ` (${muscleNames})` : ''}.`,
+        reason: en
+          ? `${lastTxt} · avg freshness ${Math.round(bestEval.avgFreshness)}%${muscleNames ? ` (${muscleNames})` : ''}.`
+          : `${lastTxt} · frescura media ${Math.round(bestEval.avgFreshness)}%${muscleNames ? ` (${muscleNames})` : ''}.`,
         mode: 'free_freshness',
         sequencePosition: null,
         sequenceLength: null,

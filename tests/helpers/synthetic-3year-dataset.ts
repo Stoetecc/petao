@@ -257,13 +257,15 @@ export function seedSynthetic3YearDataset(
         workouts += 1;
 
         if (i % 21 === 1) {
-          const pts = Array.from({ length: 12 }, (_, idx) => ({
-            tSec: idx * 60,
-            distMeters: Math.round((distM / 11) * idx),
-            lat: 40.4 + idx * 0.001,
-            lon: -3.7 + idx * 0.001,
-            altMeters: 620 + idx * 3,
-            hrBpm: 145 + idx,
+          const pointCount = 720;
+          const totalSec = dur * 60;
+          const pts = Array.from({ length: pointCount }, (_, idx) => ({
+            tSec: Math.round((totalSec / (pointCount - 1)) * idx),
+            distMeters: Math.round((distM / (pointCount - 1)) * idx),
+            lat: Math.round((40.4 + idx * 0.00004) * 1e6) / 1e6,
+            lon: Math.round((-3.7 + idx * 0.00004) * 1e6) / 1e6,
+            altMeters: Math.round((620 + Math.sin(idx / 30) * 18) * 10) / 10,
+            hrBpm: 138 + Math.round(Math.sin(idx / 45) * 12),
             paceSecPerKm: isCycling ? 140 : 320,
             cadenceSpm: isCycling ? null : 170,
           }));

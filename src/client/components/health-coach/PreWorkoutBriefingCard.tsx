@@ -42,7 +42,8 @@ interface PreWorkoutBriefingCardProps {
   onStartRoutine: (
     routine: FitnessRoutineDTO,
     targets?: CoachExerciseTargetDTO[],
-    briefing?: CoachPreWorkoutBriefingDTO
+    briefing?: CoachPreWorkoutBriefingDTO,
+    opts?: { deload?: boolean }
   ) => void;
   onStartClimbing: (briefing?: CoachPreWorkoutBriefingDTO) => void;
 }
@@ -84,6 +85,7 @@ export function PreWorkoutBriefingCard({
   const [selection, setSelection] = useState<BriefingSelection>({ kind: 'auto' });
   const [showTargets, setShowTargets] = useState(false);
   const [showRoutinePreview, setShowRoutinePreview] = useState(false);
+  const [showAllFresh, setShowAllFresh] = useState(false);
 
   useEffect(() => {
     if (
@@ -420,6 +422,30 @@ export function PreWorkoutBriefingCard({
         </div>
       )}
 
+      {data.deloadSuggestion && !isClimbingSelected && matchedRoutine && (
+        <div className="rounded-xl bg-cyan-950/35 border border-cyan-500/35 px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 text-xs">
+          <div className="space-y-1 min-w-0">
+            <p className="font-semibold text-cyan-200">
+              {data.deloadSuggestion.level === 'recommended'
+                ? t('coach.pre.deloadRecommendedTitle')
+                : t('coach.pre.deloadConsiderTitle')}
+            </p>
+            <ul className="space-y-0.5 text-[11px] text-cyan-100/85 leading-snug">
+              {data.deloadSuggestion.reasons.map((reason, idx) => (
+                <li key={idx}>• {reason}</li>
+              ))}
+            </ul>
+          </div>
+          <button
+            type="button"
+            onClick={() => onStartRoutine(matchedRoutine, data.exerciseTargets, data, { deload: true })}
+            className="shrink-0 inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/45 text-cyan-100 text-xs font-semibold cursor-pointer whitespace-nowrap"
+          >
+            {t('coach.pre.startDeloadBtn')}
+          </button>
+        </div>
+      )}
+
       {data.recommendedRoutine && !isClimbingSelected && (
         <div className="space-y-2">
           <div className="rounded-xl bg-zinc-950/70 border border-zinc-800/70 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -477,42 +503,65 @@ export function PreWorkoutBriefingCard({
       )}
 
       {/* Frescura muscular */}
-      <div className="space-y-1.5">
-        <p className="text-[11px] font-medium text-zinc-400">
-          <TermTooltip termId="muscle_freshness">{t('coach.pre.muscleFreshness')}</TermTooltip>{' '}
-          {t('coach.pre.muscleFreshnessHint')}
-        </p>
-        <div className="flex flex-wrap gap-1.5">
-          {data.muscleFreshness.map((m) => {
-            const cls =
-              m.status === 'fresh'
-                ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/25'
-                : m.status === 'recovering'
-                  ? 'bg-amber-500/10 text-amber-300 border-amber-500/25'
-                  : 'bg-rose-500/10 text-rose-300 border-rose-500/25';
-            return (
-              <span
-                key={m.muscleGroup}
-                title={`${t('coach.pre.effectiveSets7d', { count: m.effectiveSets7d })}${
-                  m.lastTrainedDateIso
-                    ? ` · ${t('coach.pre.lastTrained', { date: m.lastTrainedDateIso })}`
-                    : ''
-                }`}
-                className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] tabular-nums ${cls}`}
-              >
-                <span>{getMuscleGroupLabel(m.muscleGroup as Parameters<typeof getMuscleGroupLabel>[0], locale)}</span>
-                <span className="font-semibold">{m.freshnessPct}%</span>
-                {m.recentSecondaryFromClimbing && (
-                  <Mountain
-                    className="w-3 h-3 text-cyan-300"
-                    aria-label={t('coach.pre.climbingOverlap48h')}
-                  />
-                )}
-              </span>
-            );
-          })}
-        </div>
-      </div>
+      {(() => {
+        const hasNonFresh = data.muscleFreshness.some((m) => m.freshnessPct < 85);
+        const freshCount = data.muscleFreshness.filter((m) => m.freshnessPct >= 85).length;
+        const canFoldFresh = hasNonFresh && freshCount > 0;
+        const visibleMuscles =
+          canFoldFresh && !showAllFresh
+            ? data.muscleFreshness.filter((m) => m.freshnessPct < 85)
+            : data.muscleFreshness;
+        return (
+          <div className="space-y-1.5">
+            <p className="text-[11px] font-medium text-zinc-400">
+              <TermTooltip termId="muscle_freshness">{t('coach.pre.muscleFreshness')}</TermTooltip>{' '}
+              {t('coach.pre.muscleFreshnessHint')}
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {visibleMuscles.map((m) => {
+                const cls =
+                  m.status === 'fresh'
+                    ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/25'
+                    : m.status === 'recovering'
+                      ? 'bg-amber-500/10 text-amber-300 border-amber-500/25'
+                      : 'bg-rose-500/10 text-rose-300 border-rose-500/25';
+                return (
+                  <span
+                    key={m.muscleGroup}
+                    title={`${t('coach.pre.effectiveSets7d', { count: m.effectiveSets7d })}${
+                      m.lastTrainedDateIso
+                        ? ` · ${t('coach.pre.lastTrained', { date: m.lastTrainedDateIso })}`
+                        : ''
+                    }`}
+                    className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] tabular-nums ${cls}`}
+                  >
+                    <span>{getMuscleGroupLabel(m.muscleGroup as Parameters<typeof getMuscleGroupLabel>[0], locale)}</span>
+                    <span className="font-semibold">{m.freshnessPct}%</span>
+                    {m.recentSecondaryFromClimbing && (
+                      <Mountain
+                        className="w-3 h-3 text-cyan-300"
+                        aria-label={t('coach.pre.climbingOverlap48h')}
+                      />
+                    )}
+                  </span>
+                );
+              })}
+              {canFoldFresh && (
+                <button
+                  type="button"
+                  aria-expanded={showAllFresh}
+                  onClick={() => setShowAllFresh((v) => !v)}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-zinc-700/80 bg-zinc-900/70 hover:bg-zinc-800 text-[11px] font-medium text-emerald-300 cursor-pointer transition-colors"
+                >
+                  {showAllFresh
+                    ? t('coach.pre.hideFresh')
+                    : t('coach.pre.moreFresh', { n: freshCount })}
+                </button>
+              )}
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Reglas activas del Playbook */}
       {data.activePlaybookRules.length > 0 && (

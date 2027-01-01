@@ -687,4 +687,37 @@ describe('FitnessBannerService & GET /api/fitness/banner', () => {
       ctx.dbCtx.sqlite.close();
     }
   });
+
+  it('incluye sesiones de cardio y RIR/grupo muscular en el ACWR del banner igual que el Motor Analítico', () => {
+    const ctx = createBannerTestContext();
+    try {
+      const todayIso = '2026-12-22';
+      // 3 sesiones de carrera (cardio, no walking) en semanas crónicas previas + 1 hoy
+      const dates = [
+        shiftDateIso(todayIso, -20),
+        shiftDateIso(todayIso, -14),
+        shiftDateIso(todayIso, -9),
+        todayIso,
+      ];
+      for (let i = 0; i < dates.length; i += 1) {
+        const d = dates[i]!;
+        const ts = Math.floor(new Date(`${d}T18:00:00Z`).getTime() / 1000);
+        ctx.dbCtx.sqlite
+          .prepare(
+            `INSERT INTO fitness_workouts
+             (name, date_iso, started_at, duration_minutes, source, exercise_type, avg_hr_bpm, created_at, updated_at)
+             VALUES (?, ?, ?, ?, 'google_health', 'RUNNING', 150, ?, ?)`
+          )
+          .run(`Carrera ${i + 1}`, d, ts, i === 3 ? 60 : 40, ts, ts);
+      }
+
+      const banner = ctx.fitnessBanner.getBanner(todayIso);
+      const acwrCard = [...banner.custom, ...banner.dynamic].find((c) => c.id === 'acwr');
+      expect(acwrCard).toBeDefined();
+      expect(typeof acwrCard?.value).toBe('number');
+      expect(Number(acwrCard?.value)).toBeGreaterThan(0);
+    } finally {
+      ctx.dbCtx.sqlite.close();
+    }
+  });
 });

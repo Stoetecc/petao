@@ -21,13 +21,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.rotary.onRotaryScrollEvent
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -37,12 +40,14 @@ import androidx.compose.ui.unit.sp
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.material.Text
+import app.petao.wear.R
 import app.petao.wear.model.DraftExerciseBlock
 import app.petao.wear.model.DraftSetRow
 import app.petao.wear.model.EquipmentLabels
 import app.petao.wear.model.LiveExerciseLite
 import app.petao.wear.model.WorkoutDomainLogic
 import app.petao.wear.ui.theme.PetaoColors
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -61,6 +66,7 @@ fun StrengthSetScreen(
     onCompleteSet: () -> Unit,
     onCycleRestAlert: () -> Unit
 ) {
+    val isEn = WorkoutDomainLogic.isEnglishLocale()
     val safeIdx = setIndex.coerceIn(0, (block.sets.size - 1).coerceAtLeast(0))
     val row = block.sets.getOrNull(safeIdx) ?: return
     val loadMode = exercise?.loadMode ?: "weight"
@@ -121,7 +127,7 @@ fun StrengthSetScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "‹ ${exercise?.name ?: "Ejercicio"}",
+                text = stringResource(R.string.common_back_fmt, exercise?.name ?: stringResource(R.string.common_exercise)),
                 color = PetaoColors.TextPrimary,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -151,7 +157,7 @@ fun StrengthSetScreen(
         ) {
             block.sets.forEachIndexed { idx, s ->
                 val active = idx == safeIdx
-                val short = WorkoutDomainLogic.setTypeShort(s.setType)
+                val short = WorkoutDomainLogic.setTypeShort(s.setType, isEnglish = isEn)
                 val badge = if (short.isNotEmpty()) "${idx + 1}$short" else "S${idx + 1}"
                 Box(
                     modifier = Modifier
@@ -211,7 +217,7 @@ fun StrengthSetScreen(
                     .padding(horizontal = 8.dp, vertical = 2.dp)
             ) {
                 Text(
-                    text = "Copiar ${WorkoutDomainLogic.formatKg(copyable)} kg",
+                    text = stringResource(R.string.strength_copy_kg_fmt, WorkoutDomainLogic.formatKg(copyable)),
                     color = PetaoColors.Amber,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.SemiBold
@@ -229,7 +235,7 @@ fun StrengthSetScreen(
                 loadUnit
             )
             Text(
-                text = "Ant: $prevLabel${if (!hintText.isNullOrBlank()) " · $hintText" else ""}",
+                text = "${stringResource(R.string.strength_prev_fmt, prevLabel)}${if (!hintText.isNullOrBlank()) " · $hintText" else ""}",
                 color = PetaoColors.TextMuted,
                 fontSize = 10.sp,
                 textAlign = TextAlign.Center,
@@ -253,7 +259,7 @@ fun StrengthSetScreen(
         when (loadMode) {
             "bodyweight" -> {
                 Text(
-                    text = "Peso corporal",
+                    text = stringResource(R.string.strength_bodyweight),
                     color = PetaoColors.TextMuted,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
@@ -288,7 +294,7 @@ fun StrengthSetScreen(
                 val longStep = if (loadMode == "custom_number") 5.0 else 10.0
                 val unit = when (loadMode) {
                     "custom_number" -> loadUnit.orEmpty()
-                    "assisted" -> "ay."
+                    "assisted" -> stringResource(R.string.strength_assisted_unit)
                     else -> "kg"
                 }
                 val displayVal = row.weightInput.ifBlank {
@@ -322,7 +328,7 @@ fun StrengthSetScreen(
                             ),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(text = if (step == 2.5) "-2,5" else "-1", color = PetaoColors.TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(text = if (step == 2.5) stringResource(R.string.strength_step_neg_2_5) else "-1", color = PetaoColors.TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                     ValueBox(displayVal, unit, Modifier.weight(1.3f))
                     Box(
@@ -348,7 +354,7 @@ fun StrengthSetScreen(
                             ),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(text = if (step == 2.5) "+2,5" else "+1", color = PetaoColors.Emerald, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(text = if (step == 2.5) stringResource(R.string.strength_step_pos_2_5) else "+1", color = PetaoColors.Emerald, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -442,7 +448,7 @@ fun StrengthSetScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = if (row.isCompleted) "✓ Hecha" else "✓ OK S${safeIdx + 1}",
+                    text = if (row.isCompleted) stringResource(R.string.strength_set_done) else stringResource(R.string.strength_set_ok_fmt, safeIdx + 1),
                     color = if (row.isCompleted) PetaoColors.Emerald else PetaoColors.Black,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold
@@ -462,14 +468,33 @@ private fun RestTimerChip(
     val nowSec by clockSec.collectAsState()
     val restSec = (nowSec - anchorCompletedAt).coerceAtLeast(0L)
     if (restSec > 900L) return
+
+    var showPreset by remember { mutableStateOf(false) }
+    var firstRender by remember { mutableStateOf(true) }
+    LaunchedEffect(restAlertSec) {
+        if (firstRender) {
+            firstRender = false
+            return@LaunchedEffect
+        }
+        showPreset = true
+        delay(1500L)
+        showPreset = false
+    }
+
+    val isEn = WorkoutDomainLogic.isEnglishLocale()
+    val display = WorkoutDomainLogic.formatRestTimerDisplay(restSec, restAlertSec)
+    val label = if (showPreset) WorkoutDomainLogic.formatRestAlertPreset(restAlertSec, isEnglish = isEn) else display.text
+    val isOverdueHighlighted = !showPreset && display.isOverdue
+
     Text(
-        text = WorkoutDomainLogic.formatDuration(restSec),
-        color = if (restAlertSec in 1..restSec.toInt()) PetaoColors.Amber else PetaoColors.Sky,
+        text = label,
+        color = if (isOverdueHighlighted) PetaoColors.Amber else PetaoColors.Sky,
         fontSize = 10.sp,
-        fontFamily = FontFamily.Monospace,
+        fontFamily = if (showPreset) FontFamily.Default else FontFamily.Monospace,
+        fontWeight = if (isOverdueHighlighted) FontWeight.Bold else FontWeight.Normal,
         modifier = Modifier
             .clip(RoundedCornerShape(6.dp))
-            .background(PetaoColors.SkyBg)
+            .background(if (isOverdueHighlighted) PetaoColors.AmberBg else PetaoColors.SkyBg)
             .clickable { onCycleRestAlert() }
             .padding(horizontal = 5.dp, vertical = 1.dp)
     )
@@ -531,6 +556,7 @@ fun EquipmentPickerScreen(
     onSelect: (String) -> Unit,
     onBack: () -> Unit
 ) {
+    val isEn = WorkoutDomainLogic.isEnglishLocale()
     ScalingLazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -540,7 +566,7 @@ fun EquipmentPickerScreen(
     ) {
         item {
             Text(
-                text = "‹ $exerciseName",
+                text = stringResource(R.string.common_back_fmt, exerciseName),
                 color = PetaoColors.Amber,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
@@ -549,7 +575,7 @@ fun EquipmentPickerScreen(
                 modifier = Modifier.clickable { onBack() }
             )
         }
-        items(EquipmentLabels.ORDER) { (key, label) ->
+        items(EquipmentLabels.order(isEn)) { (key, label) ->
             Box(
                 modifier = Modifier
                     .fillMaxWidth(0.86f)

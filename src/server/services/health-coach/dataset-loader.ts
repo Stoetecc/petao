@@ -211,6 +211,7 @@ export function loadCoachBaseDataset(deps: { sqlite: Database.Database; settings
       routine_id: number | null;
       routine_name: string | null;
       pre_workout: number;
+      is_deload: number;
       perceived_difficulty: string | null;
       notes: string | null;
       source: string;
@@ -240,7 +241,7 @@ export function loadCoachBaseDataset(deps: { sqlite: Database.Database; settings
     const windowWorkoutRows = deps.sqlite
       .prepare(
         `SELECT w.id, w.date_iso, w.started_at, w.duration_minutes, w.name,
-                w.routine_id, r.name AS routine_name, w.pre_workout, w.perceived_difficulty, w.notes, w.source, w.exercise_type, w.linked_source,
+                w.routine_id, r.name AS routine_name, w.pre_workout, w.is_deload, w.perceived_difficulty, w.notes, w.source, w.exercise_type, w.linked_source,
                 w.calories_kcal, w.avg_hr_bpm, w.distance_meters, w.pace_sec_per_km,
                 w.elevation_gain_meters, w.steps, w.active_zone_minutes,
                 w.has_gps, w.route_place_label, w.device_name, w.max_hr_bpm, w.cadence_avg_spm,
@@ -295,7 +296,7 @@ export function loadCoachBaseDataset(deps: { sqlite: Database.Database; settings
           const rows = deps.sqlite
             .prepare(
               `SELECT w.id, w.date_iso, w.started_at, w.duration_minutes, w.name,
-                      w.routine_id, r.name AS routine_name, w.pre_workout, w.perceived_difficulty, w.notes, w.source, w.exercise_type, w.linked_source,
+                      w.routine_id, r.name AS routine_name, w.pre_workout, w.is_deload, w.perceived_difficulty, w.notes, w.source, w.exercise_type, w.linked_source,
                       w.calories_kcal, w.avg_hr_bpm, w.distance_meters, w.pace_sec_per_km,
                       w.elevation_gain_meters, w.steps, w.active_zone_minutes,
                       w.has_gps, w.route_place_label, w.device_name, w.max_hr_bpm, w.cadence_avg_spm,
@@ -325,7 +326,7 @@ export function loadCoachBaseDataset(deps: { sqlite: Database.Database; settings
                   e.primary_subgroups_json, e.secondary_subgroups_json,
                   COALESCE(s.equipment, e.equipment) AS eff_equipment,
                   e.load_mode, e.load_unit, s.load_label,
-                  s.set_number, s.set_type, s.weight_kg, s.reps, s.rir, s.is_completed, s.is_pr
+                  s.set_number, s.set_type, s.weight_kg, s.reps, s.rir, s.is_completed, s.is_pr, s.completed_at
            FROM fitness_workout_sets s
            JOIN fitness_exercises e ON e.id = s.exercise_id
            WHERE s.workout_id IN (${wPlaceholders})
@@ -350,6 +351,7 @@ export function loadCoachBaseDataset(deps: { sqlite: Database.Database; settings
         rir: number | null;
         is_completed: number;
         is_pr: number;
+        completed_at: number | null;
       }>;
 
       for (const s of rawSets) {
@@ -378,6 +380,7 @@ export function loadCoachBaseDataset(deps: { sqlite: Database.Database; settings
           rir: s.rir,
           isCompleted: s.is_completed === 1,
           isPr: s.is_pr === 1,
+          completedAt: s.completed_at ?? null,
         });
         setsByWorkoutId.set(s.workout_id, list);
       }
@@ -438,6 +441,7 @@ export function loadCoachBaseDataset(deps: { sqlite: Database.Database; settings
         routineId: w.routine_id,
         routineName: w.routine_name,
         preWorkout: w.pre_workout === 1,
+        isDeload: w.is_deload === 1,
         perceivedDifficulty: (w.perceived_difficulty as WorkoutPerceivedDifficulty | null) ?? null,
         notes: w.notes,
         source: w.source,
@@ -493,7 +497,7 @@ export function loadCoachBaseDataset(deps: { sqlite: Database.Database; settings
     const climbHistoryRows = deps.sqlite
       .prepare(
         `SELECT w.id, w.date_iso, w.started_at, w.duration_minutes, w.name,
-                w.routine_id, r.name AS routine_name, w.pre_workout, w.perceived_difficulty, w.notes, w.source, w.exercise_type, w.linked_source,
+                w.routine_id, r.name AS routine_name, w.pre_workout, w.is_deload, w.perceived_difficulty, w.notes, w.source, w.exercise_type, w.linked_source,
                 w.calories_kcal, w.avg_hr_bpm, w.distance_meters, w.pace_sec_per_km,
                 w.elevation_gain_meters, w.steps, w.active_zone_minutes
          FROM fitness_workouts w
@@ -569,6 +573,7 @@ export function loadCoachBaseDataset(deps: { sqlite: Database.Database; settings
         routineId: w.routine_id,
         routineName: w.routine_name,
         preWorkout: w.pre_workout === 1,
+        isDeload: w.is_deload === 1,
         perceivedDifficulty: (w.perceived_difficulty as WorkoutPerceivedDifficulty | null) ?? null,
         notes: w.notes,
         source: w.source,

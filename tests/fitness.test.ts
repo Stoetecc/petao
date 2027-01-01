@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import Database from 'better-sqlite3';
 import { createPetaoApp, type PetaoContext } from '../src/server/app.js';
 import { ensureAssistedLoadModeV1, ensureMuscleTaxonomyV2, runMigrations } from '../src/server/db/migrate.js';
@@ -214,7 +214,7 @@ describe('M4 Fase 1 - Fitness (Ejercicios, Rutinas, Entrenos con Historial Previ
       expect(w1Res.status).toBe(201);
       const w1 = (await w1Res.json()) as FitnessWorkoutDTO;
       expect(w1.prCount).toBe(0);
-      expect(w1.totalVolumeKg).toBe(50 * 10 + 80 * 8 + 80 * 7);
+      expect(w1.totalVolumeKg).toBe(80 * 8 + 80 * 7);
 
       // Routine now exposes previousSession marks from Session 1!
       const routinesAfterW1 = (await (
@@ -586,6 +586,7 @@ describe('M4 Fase 1 - Fitness (Ejercicios, Rutinas, Entrenos con Historial Previ
   });
 
   it('supports custom load metrics (options, bodyweight, custom_number), isolates kg volume and 1RM, and tracks PRs by option variant', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-06-15T12:00:00+02:00') });
     const ctx = createFitnessTestContext();
     try {
       const cookie = await loginCookie(ctx);
@@ -748,6 +749,7 @@ describe('M4 Fase 1 - Fitness (Ejercicios, Rutinas, Entrenos con Historial Previ
       expect(rowHist.items[1]!.totalVolumeKg).toBe(0);
       expect(rowHist.items[1]!.estimated1RmKg).toBe(0);
     } finally {
+      vi.useRealTimers();
       ctx.dbCtx.close();
     }
   });

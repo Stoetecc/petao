@@ -1,3 +1,8 @@
+import {
+  getLocalizedMuscleGroupLabel,
+  getLocalizedMuscleSubgroupLabel,
+} from '../../../../shared/domain-i18n.js';
+import type { AppLocale } from '../../../../shared/i18n.js';
 import { clamp, round1, round2 } from '../../../../shared/math.js';
 import { getLibraryExercisesForSubgroup } from '../../../../shared/exercise-library.js';
 import {
@@ -41,6 +46,7 @@ export interface RoutineCoverageAnalysisInput {
   weeklyWorkoutGoal: number;
   preset: RoutineAuditPreset;
   ignoredSet: ReadonlySet<MuscleSubgroup>;
+  locale?: AppLocale;
 }
 
 export interface RoutineCoverageAnalysisResult {
@@ -414,40 +420,65 @@ export function analyzeRoutineCoverage(
       priorityScore = Math.max(5, priorityScore - 12);
     }
 
+    const locale: AppLocale = input.locale ?? 'es';
+    const en = locale === 'en';
+    const locSg = getLocalizedMuscleSubgroupLabel(def.id, locale);
     let diagnosticNote: string;
     if (isIgnored) {
-      diagnosticNote = 'Ignorado por tus preferencias (no es objetivo actual).';
+      diagnosticNote = en
+        ? 'Ignored by your preferences (not a current goal).'
+        : 'Ignorado por tus preferencias (no es objetivo actual).';
     } else if (status === 'covered') {
       diagnosticNote =
         climbImplicit >= def.mevWeeklySets && execDirect === 0
-          ? `Cubierto vía escalada (~${climbImplicit} series/sem implícitas).`
-          : `Cubierto (${execEffective} series efectivas/sem vs MEV ${def.mevWeeklySets}).`;
+          ? en
+            ? `Covered via climbing (~${climbImplicit} implicit sets/wk).`
+            : `Cubierto vía escalada (~${climbImplicit} series/sem implícitas).`
+          : en
+            ? `Covered (${execEffective} effective sets/wk vs MEV ${def.mevWeeklySets}).`
+            : `Cubierto (${execEffective} series efectivas/sem vs MEV ${def.mevWeeklySets}).`;
     } else if (status === 'synergy_covered') {
-      diagnosticNote = `Cubierto por sinergia (${execEffective} ser/sem efectivas vs MEV ${def.mevWeeklySets}).`;
+      diagnosticNote = en
+        ? `Covered through synergy (${execEffective} effective sets/wk vs MEV ${def.mevWeeklySets}).`
+        : `Cubierto por sinergia (${execEffective} ser/sem efectivas vs MEV ${def.mevWeeklySets}).`;
     } else if (status === 'structural_gap') {
       diagnosticNote =
         directCatalogCount === 0
-          ? '0 series en 28d, fuera de tus rutinas y sin ejercicio propio creado.'
-          : '0 series en 28d; ninguna rutina activa lo trabaja.';
+          ? en
+            ? '0 sets in 28d, not in any routine and no exercise created yet.'
+            : '0 series en 28d, fuera de tus rutinas y sin ejercicio propio creado.'
+          : en
+            ? '0 sets in 28d; no active routine targets it.'
+            : '0 series en 28d; ninguna rutina activa lo trabaja.';
     } else if (status === 'adherence_gap') {
-      diagnosticNote = `Planificado en ${containing.map((r) => r.routineName).join(', ')}, pero con 0 series ejecutadas en 28d.`;
+      diagnosticNote = en
+        ? `Planned in ${containing.map((r) => r.routineName).join(', ')}, but 0 sets logged in 28d.`
+        : `Planificado en ${containing.map((r) => r.routineName).join(', ')}, pero con 0 series ejecutadas en 28d.`;
     } else if (status === 'indirect_only') {
-      diagnosticNote = `Solo recibe estímulo indirecto/escalada (${execEffective} ser/sem), sin trabajo directo.`;
+      diagnosticNote = en
+        ? `Only receives indirect/climbing stimulus (${execEffective} sets/wk), no direct work.`
+        : `Solo recibe estímulo indirecto/escalada (${execEffective} ser/sem), sin trabajo directo.`;
     } else {
-      diagnosticNote = `Estímulo directo insuficiente (${execEffective}/${def.mevWeeklySets} ser/sem MEV).`;
+      diagnosticNote = en
+        ? `Insufficient direct stimulus (${execEffective}/${def.mevWeeklySets} sets/wk MEV).`
+        : `Estímulo directo insuficiente (${execEffective}/${def.mevWeeklySets} ser/sem MEV).`;
     }
 
     if (!isIgnored && isPriorityAntagonist && status !== 'covered' && status !== 'synergy_covered') {
-      diagnosticNote += ` Prioridad alta por tus ${climbingSessions28d} sesiones de escalada.`;
+      diagnosticNote += en
+        ? ` High priority due to your ${climbingSessions28d} climbing sessions.`
+        : ` Prioridad alta por tus ${climbingSessions28d} sesiones de escalada.`;
     }
 
     return {
       subgroup: def.id,
-      label: def.label,
-      shortLabel: def.shortLabel,
+      label: locSg.label,
+      shortLabel: locSg.shortLabel,
       parentGroup: def.parentGroup,
-      parentLabel: MUSCLE_GROUP_LABELS[def.parentGroup],
-      functionHint: def.functionHint,
+      parentLabel: en
+        ? getLocalizedMuscleGroupLabel(def.parentGroup, 'en')
+        : MUSCLE_GROUP_LABELS[def.parentGroup],
+      functionHint: locSg.functionHint,
       mevWeeklySets: def.mevWeeklySets,
       mavWeeklySets: def.mavWeeklySets,
       executedDirectWeeklySets: execDirect,

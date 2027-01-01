@@ -19,11 +19,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.material.Text
+import app.petao.wear.R
 import app.petao.wear.model.ActiveWorkoutDraft
 import app.petao.wear.model.PerceivedDifficultyOptions
 import app.petao.wear.model.WorkoutDomainLogic
@@ -41,13 +43,18 @@ fun FinishWorkoutScreen(
     var selectedDifficulty by remember { mutableStateOf(draft.perceivedDifficulty) }
     var includeDirty by remember { mutableStateOf(dirtyUnchecked > 0) }
 
+    val isEn = WorkoutDomainLogic.isEnglishLocale()
     val accent = if (isClimbing) PetaoColors.Amber else PetaoColors.Emerald
     val summary = if (isClimbing) {
-        "${draft.climbingRoutes.count { it.isCompleted }}/${draft.climbingRoutes.size} vías encadenadas"
+        stringResource(
+            R.string.finish_summary_climbing_fmt,
+            draft.climbingRoutes.count { it.isCompleted },
+            draft.climbingRoutes.size
+        )
     } else {
         val done = draft.blocks.sumOf { b -> b.sets.count { it.isCompleted } }
         val total = draft.blocks.sumOf { it.sets.size }
-        "$done/$total series marcadas"
+        stringResource(R.string.finish_summary_strength_fmt, done, total)
     }
 
     ScalingLazyColumn(
@@ -59,7 +66,7 @@ fun FinishWorkoutScreen(
     ) {
         item {
             Text(
-                text = "‹ Guardar sesión",
+                text = stringResource(R.string.finish_title),
                 color = accent,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
@@ -88,7 +95,11 @@ fun FinishWorkoutScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = if (includeDirty) "✓ Incluir $dirtyUnchecked editadas" else "Omitir $dirtyUnchecked sin marcar",
+                        text = if (includeDirty) {
+                            stringResource(R.string.finish_include_dirty_fmt, dirtyUnchecked)
+                        } else {
+                            stringResource(R.string.finish_skip_dirty_fmt, dirtyUnchecked)
+                        },
                         color = PetaoColors.Amber,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold
@@ -99,7 +110,7 @@ fun FinishWorkoutScreen(
 
         item {
             Text(
-                text = "¿Cómo la sentiste?",
+                text = stringResource(R.string.finish_how_did_it_feel),
                 color = PetaoColors.TextPrimary,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Medium
@@ -111,7 +122,7 @@ fun FinishWorkoutScreen(
                 modifier = Modifier.fillMaxWidth(0.92f),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                PerceivedDifficultyOptions.ORDER.chunked(2).forEach { pair ->
+                PerceivedDifficultyOptions.order(isEn).chunked(2).forEach { pair ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -160,7 +171,7 @@ fun FinishWorkoutScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = if (isBusy) "Guardando…" else "✓ Confirmar y guardar",
+                    text = if (isBusy) stringResource(R.string.finish_saving) else stringResource(R.string.finish_confirm),
                     color = PetaoColors.Black,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold

@@ -2,8 +2,10 @@ import { memo, useCallback, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowDown,
+  ArrowLeftRight,
   ArrowUp,
   Edit3,
+  Flame,
   MessageSquare,
   Plus,
   Trash2,
@@ -51,6 +53,9 @@ export interface StrengthExerciseBlockCardProps {
   cadenceEnabled: boolean;
   cycleSecondsByUid: Record<string, number | null>;
   onMoveBlock: (fromIdx: number, delta: -1 | 1) => void;
+  onRequestSubstituteBlock: (blockIdx: number) => void;
+  canSuggestWarmup: boolean;
+  onInsertWarmupSets: (blockIdx: number) => void;
   onRequestDeleteBlock: (blockIdx: number) => void;
   onDeleteBlockDirect: (blockIdx: number) => void;
   onSelectBlockEquipment: (
@@ -71,6 +76,9 @@ export const StrengthExerciseBlockCard = memo(function StrengthExerciseBlockCard
   cadenceEnabled,
   cycleSecondsByUid,
   onMoveBlock,
+  onRequestSubstituteBlock,
+  canSuggestWarmup,
+  onInsertWarmupSets,
   onRequestDeleteBlock,
   onDeleteBlockDirect,
   onSelectBlockEquipment,
@@ -368,6 +376,15 @@ export const StrengthExerciseBlockCard = memo(function StrengthExerciseBlockCard
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={() => onRequestSubstituteBlock(bIdx)}
+            aria-label={t('workout.substitute.btnAria', { name: ex?.name ?? fallbackName })}
+            title={t('workout.substitute.btnTitle')}
+            className="h-9 w-9 flex items-center justify-center rounded-lg text-zinc-400 hover:text-emerald-300 hover:bg-zinc-900 active:bg-zinc-800 touch-manipulation cursor-pointer"
+          >
+            <ArrowLeftRight className="w-3.5 h-3.5" />
+          </button>
           {totalBlocks > 1 && (
             <>
               <button
@@ -412,6 +429,18 @@ export const StrengthExerciseBlockCard = memo(function StrengthExerciseBlockCard
       </div>
 
       {/* Vertical mobile-optimized set cards */}
+      {canSuggestWarmup && (
+        <div className="flex items-center justify-start">
+          <button
+            type="button"
+            onClick={() => onInsertWarmupSets(bIdx)}
+            className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-[11px] font-medium text-amber-200 cursor-pointer touch-manipulation"
+          >
+            <Flame className="w-3 h-3 shrink-0" />
+            <span>{t('workout.warmup.insertBtn')}</span>
+          </button>
+        </div>
+      )}
       <div className="space-y-2">
         {block.sets.map((s, sIdx) => {
           const prevSet = prevSession?.sets[sIdx] ?? null;

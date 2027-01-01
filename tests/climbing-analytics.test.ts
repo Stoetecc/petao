@@ -242,7 +242,7 @@ describe('buildClimbingMonthlyEvolution', () => {
 });
 
 describe('computeClimbingStrengthInterference', () => {
-  it('marca insuficiente con n < 3 y respeta límites de 48h y 72h', () => {
+  it('marca insuficiente con n < 5 y respeta límites de 48h y 72h', () => {
     const workouts: WorkoutLogRow[] = [
       makeClimbingWorkout(1, '2026-12-01T18:00:00Z', { durationMinutes: 60 }), // termina 19:00
       makePullWorkout(2, '2026-12-03T11:00:00Z'), // Δ = 40h -> within48h
@@ -267,158 +267,183 @@ describe('computeClimbingStrengthInterference', () => {
     expect(e1rm.interpretation).toContain('Datos insuficientes');
   });
 
-  it('detecta interferencia de e1RM de tirón normalizado entre dominadas y curl, y proxies descriptivos', () => {
-    const workouts: WorkoutLogRow[] = [
-      // 3 sesiones de tirón SIN escalada previa (peso alto: 100kg dominadas / 40kg curl)
-      makePullWorkout(1, '2026-10-01T18:00:00Z', {
-        avgHrBpm: 115,
-        sets: [
-          {
-            exerciseId: 10,
-            exerciseName: 'Dominadas',
-            muscleGroup: 'back',
-            equipment: 'bodyweight',
-            loadMode: 'weight',
-            loadUnit: null,
-            loadLabel: null,
-            setNumber: 1,
-            setType: 'normal',
-            weightKg: 100,
-            reps: 5,
-            rir: 2,
-            isCompleted: true,
-            isPr: false,
-          },
-        ],
-      }),
-      makePullWorkout(2, '2026-10-06T18:00:00Z', {
-        avgHrBpm: 116,
-        sets: [
-          {
-            exerciseId: 20,
-            exerciseName: 'Curl barra',
-            muscleGroup: 'biceps',
-            equipment: 'barbell',
-            loadMode: 'weight',
-            loadUnit: null,
-            loadLabel: null,
-            setNumber: 1,
-            setType: 'normal',
-            weightKg: 40,
-            reps: 8,
-            rir: 2,
-            isCompleted: true,
-            isPr: false,
-          },
-        ],
-      }),
-      makePullWorkout(3, '2026-10-12T18:00:00Z', {
-        avgHrBpm: 114,
-        sets: [
-          {
-            exerciseId: 10,
-            exerciseName: 'Dominadas',
-            muscleGroup: 'back',
-            equipment: 'bodyweight',
-            loadMode: 'weight',
-            loadUnit: null,
-            loadLabel: null,
-            setNumber: 1,
-            setType: 'normal',
-            weightKg: 102,
-            reps: 5,
-            rir: 2,
-            isCompleted: true,
-            isPr: false,
-          },
-        ],
-      }),
-      // 3 pares escalada -> tirón en <= 48h con caída notable de rendimiento (~-15%)
-      makeClimbingWorkout(10, '2026-10-20T18:00:00Z', { durationMinutes: 90, avgHrBpm: 122 }),
-      makePullWorkout(11, '2026-10-21T18:00:00Z', {
-        avgHrBpm: 128,
-        sets: [
-          {
-            exerciseId: 10,
-            exerciseName: 'Dominadas',
-            muscleGroup: 'back',
-            equipment: 'bodyweight',
-            loadMode: 'weight',
-            loadUnit: null,
-            loadLabel: null,
-            setNumber: 1,
-            setType: 'normal',
-            weightKg: 84,
-            reps: 5,
-            rir: 1,
-            isCompleted: true,
-            isPr: false,
-          },
-        ],
-      }),
-      makeClimbingWorkout(12, '2026-10-27T18:00:00Z', { durationMinutes: 90, avgHrBpm: 124 }),
-      makePullWorkout(13, '2026-10-28T18:00:00Z', {
-        avgHrBpm: 127,
-        sets: [
-          {
-            exerciseId: 20,
-            exerciseName: 'Curl barra',
-            muscleGroup: 'biceps',
-            equipment: 'barbell',
-            loadMode: 'weight',
-            loadUnit: null,
-            loadLabel: null,
-            setNumber: 1,
-            setType: 'normal',
-            weightKg: 34,
-            reps: 8,
-            rir: 1,
-            isCompleted: true,
-            isPr: false,
-          },
-        ],
-      }),
-      makeClimbingWorkout(14, '2026-11-04T18:00:00Z', { durationMinutes: 90, avgHrBpm: 125 }),
-      makePullWorkout(15, '2026-11-05T18:00:00Z', {
-        avgHrBpm: 130,
-        sets: [
-          {
-            exerciseId: 10,
-            exerciseName: 'Dominadas',
-            muscleGroup: 'back',
-            equipment: 'bodyweight',
-            loadMode: 'weight',
-            loadUnit: null,
-            loadLabel: null,
-            setNumber: 1,
-            setType: 'normal',
-            weightKg: 85,
-            reps: 5,
-            rir: 1,
-            isCompleted: true,
-            isPr: false,
-          },
-        ],
-      }),
-    ];
+  it('detecta interferencia de capacidad de tirón (n>=5, medianas, |Cliff d|>=0.28) y proxies descriptivos', () => {
+    const workouts: WorkoutLogRow[] = [];
+    // 5 sesiones de tirón SIN escalada previa (peso alto)
+    for (let i = 0; i < 5; i += 1) {
+      const day = String(1 + i * 3).padStart(2, '0');
+      workouts.push(
+        makePullWorkout(i + 1, `2026-10-${day}T18:00:00Z`, {
+          avgHrBpm: 114 + (i % 3),
+          sets: [
+            {
+              exerciseId: i % 2 === 0 ? 10 : 20,
+              exerciseName: i % 2 === 0 ? 'Dominadas' : 'Curl barra',
+              muscleGroup: i % 2 === 0 ? 'back' : 'biceps',
+              equipment: i % 2 === 0 ? 'bodyweight' : 'barbell',
+              loadMode: 'weight',
+              loadUnit: null,
+              loadLabel: null,
+              setNumber: 1,
+              setType: 'normal',
+              weightKg: i % 2 === 0 ? 100 + i : 40 + i,
+              reps: i % 2 === 0 ? 5 : 8,
+              rir: 2,
+              isCompleted: true,
+              isPr: false,
+            },
+          ],
+        })
+      );
+    }
+    // 5 pares escalada -> tirón en <= 48h con caída notable de rendimiento (~-15%)
+    for (let i = 0; i < 5; i += 1) {
+      const climbDay = String(1 + i * 4).padStart(2, '0');
+      const pullDay = String(2 + i * 4).padStart(2, '0');
+      workouts.push(
+        makeClimbingWorkout(20 + i * 2, `2026-11-${climbDay}T18:00:00Z`, {
+          durationMinutes: 90,
+          avgHrBpm: 123,
+        }),
+        makePullWorkout(21 + i * 2, `2026-11-${pullDay}T18:00:00Z`, {
+          avgHrBpm: 128 + (i % 3),
+          sets: [
+            {
+              exerciseId: i % 2 === 0 ? 10 : 20,
+              exerciseName: i % 2 === 0 ? 'Dominadas' : 'Curl barra',
+              muscleGroup: i % 2 === 0 ? 'back' : 'biceps',
+              equipment: i % 2 === 0 ? 'bodyweight' : 'barbell',
+              loadMode: 'weight',
+              loadUnit: null,
+              loadLabel: null,
+              setNumber: 1,
+              setType: 'normal',
+              weightKg: i % 2 === 0 ? 84 : 34,
+              reps: i % 2 === 0 ? 5 : 8,
+              rir: 1,
+              isCompleted: true,
+              isPr: false,
+            },
+          ],
+        })
+      );
+    }
 
     const res = computeClimbingStrengthInterference({
       workouts,
-      rangeEnd: '2026-11-10',
+      rangeEnd: '2026-11-25',
       windowDays: 120,
     });
 
     const e1rm = res.find((r) => r.id === 'climb_to_pull_e1rm')!;
-    expect(e1rm.withN).toBe(3);
-    expect(e1rm.withoutN).toBe(3);
+    expect(e1rm.withN).toBe(5);
+    expect(e1rm.withoutN).toBe(5);
     expect(e1rm.verdict).toBe('interferencia');
     expect(e1rm.delta!).toBeLessThan(-5);
 
     const proxy = res.find((r) => r.id === 'climb_to_strength_proxy')!;
     expect(proxy.verdict).toBe('descriptivo');
-    expect(proxy.withN).toBe(3);
-    expect(proxy.withoutN).toBe(3);
+    expect(proxy.withN).toBe(5);
+    expect(proxy.withoutN).toBe(5);
     expect(proxy.withMean!).toBeGreaterThan(proxy.withoutMean!);
+  });
+
+  it('soporta ejercicios de tirón bodyweight/assisted y antebrazo en interferencia', () => {
+    const workouts: WorkoutLogRow[] = [];
+    for (let i = 0; i < 5; i += 1) {
+      const day = String(1 + i * 3).padStart(2, '0');
+      workouts.push(
+        makePullWorkout(i + 1, `2026-10-${day}T18:00:00Z`, {
+          sets: [
+            {
+              exerciseId: 30,
+              exerciseName: 'Dominadas libres',
+              muscleGroup: 'back',
+              equipment: 'bodyweight',
+              loadMode: 'bodyweight',
+              loadUnit: null,
+              loadLabel: null,
+              setNumber: 1,
+              setType: 'normal',
+              weightKg: 0,
+              reps: 12,
+              rir: 1,
+              isCompleted: true,
+              isPr: false,
+            },
+            {
+              exerciseId: 31,
+              exerciseName: 'Curl muñeca',
+              muscleGroup: 'forearms',
+              equipment: 'dumbbell',
+              loadMode: 'weight',
+              loadUnit: null,
+              loadLabel: null,
+              setNumber: 1,
+              setType: 'normal',
+              weightKg: 14,
+              reps: 12,
+              rir: 1,
+              isCompleted: true,
+              isPr: false,
+            },
+          ],
+        })
+      );
+    }
+    for (let i = 0; i < 5; i += 1) {
+      const climbDay = String(1 + i * 4).padStart(2, '0');
+      const pullDay = String(2 + i * 4).padStart(2, '0');
+      workouts.push(
+        makeClimbingWorkout(40 + i * 2, `2026-11-${climbDay}T18:00:00Z`, { durationMinutes: 90 }),
+        makePullWorkout(41 + i * 2, `2026-11-${pullDay}T18:00:00Z`, {
+          sets: [
+            {
+              exerciseId: 30,
+              exerciseName: 'Dominadas libres',
+              muscleGroup: 'back',
+              equipment: 'bodyweight',
+              loadMode: 'bodyweight',
+              loadUnit: null,
+              loadLabel: null,
+              setNumber: 1,
+              setType: 'normal',
+              weightKg: 0,
+              reps: 8,
+              rir: 0,
+              isCompleted: true,
+              isPr: false,
+            },
+            {
+              exerciseId: 31,
+              exerciseName: 'Curl muñeca',
+              muscleGroup: 'forearms',
+              equipment: 'dumbbell',
+              loadMode: 'weight',
+              loadUnit: null,
+              loadLabel: null,
+              setNumber: 1,
+              setType: 'normal',
+              weightKg: 10,
+              reps: 10,
+              rir: 0,
+              isCompleted: true,
+              isPr: false,
+            },
+          ],
+        })
+      );
+    }
+
+    const res = computeClimbingStrengthInterference({
+      workouts,
+      rangeEnd: '2026-11-25',
+      windowDays: 120,
+    });
+    const e1rm = res.find((r) => r.id === 'climb_to_pull_e1rm')!;
+    expect(e1rm.withN).toBe(5);
+    expect(e1rm.withoutN).toBe(5);
+    expect(e1rm.verdict).toBe('interferencia');
   });
 
   it('mapea V-scale estándar a Fontainebleau y formatea grados > 8A sin truncar', () => {

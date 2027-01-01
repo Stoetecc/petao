@@ -14,7 +14,8 @@ import type { AnnualWrappedPayloadDTO } from '../../../shared/types.js';
 import type { AppLocale } from '../../../shared/i18n.js';
 import { formatNumber } from '../../lib/format.js';
 import { t } from '../../i18n/index.js';
-import { WrappedRpgCard } from './WrappedRpgCard.js';
+import { WrappedAthleticCard } from './WrappedAthleticCard.js';
+import { WrappedCheckinCalendar } from './WrappedCheckinCalendar.js';
 
 export interface StorySlide {
   id: string;
@@ -29,7 +30,7 @@ export const SLIDE_GLOW: Record<StorySlide['accent'], string> = {
   amber: 'from-amber-500/20 via-zinc-950 to-zinc-950',
   sky: 'from-sky-500/20 via-zinc-950 to-zinc-950',
   cyan: 'from-cyan-500/20 via-zinc-950 to-zinc-950',
-  violet: 'from-violet-500/25 via-zinc-950 to-zinc-950',
+  violet: 'from-teal-500/20 via-zinc-950 to-zinc-950',
   teal: 'from-teal-500/20 via-zinc-950 to-zinc-950',
 };
 
@@ -39,7 +40,7 @@ export const ACCENT_TEXT: Record<StorySlide['accent'], string> = {
   amber: 'text-amber-400',
   sky: 'text-sky-400',
   cyan: 'text-cyan-400',
-  violet: 'text-violet-400',
+  violet: 'text-teal-400',
   teal: 'text-teal-400',
 };
 
@@ -79,22 +80,24 @@ export function buildLifestyleAndFinaleSlides(
   posterUrl: string | null,
   onDownloadPoster: () => void,
   onSharePoster: () => void,
-  onRerollCharacter: () => void,
-  isRerollingCharacter: boolean,
-  locale: AppLocale
+  onRegenerateProfile: () => void,
+  isRegeneratingProfile: boolean,
+  locale: AppLocale,
+  onExportMode?: (mode: 'poster' | 'radar' | 'chronicle' | 'audit', share: boolean) => void,
+  isExportingStudio = false
 ): StorySlide[] {
   const slides: StorySlide[] = [];
   const tr = (key: Parameters<typeof t>[0], params?: Parameters<typeof t>[1]) =>
     t(key, params, locale);
 
-  // 6. Banda Sonora del Hierro (Traza Music)
+  // 6. Banda Sonora del Entreno (Traza Music)
   if (data.music.hasData) {
     slides.push({
       id: 'music',
       accent: 'amber',
       kicker: tr('wrapped.musicKicker'),
       render: () => (
-        <div className="space-y-5">
+        <div className="space-y-4">
           <div className="space-y-2">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-semibold">
               <Music className="w-3.5 h-3.5" />
@@ -129,11 +132,6 @@ export function buildLifestyleAndFinaleSlides(
                 {data.music.dominantMacroGenre}
               </span>
             )}
-            {data.music.dominantMood && (
-              <span className="px-3 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-violet-200 capitalize">
-                {data.music.dominantMood}
-              </span>
-            )}
           </div>
 
           {data.music.topTracks.length > 0 && (
@@ -142,33 +140,19 @@ export function buildLifestyleAndFinaleSlides(
                 {tr('wrapped.topTracks')}
               </p>
               <div className="space-y-1.5">
-                {data.music.topTracks.slice(0, 4).map((t, i) => (
+                {data.music.topTracks.slice(0, 4).map((track, i) => (
                   <div
-                    key={`${t.artistName}-${t.title}`}
+                    key={`${track.artistName}-${track.title}`}
                     className="flex items-center justify-between gap-2 text-xs"
                   >
                     <span className="text-zinc-100 truncate">
                       <span className="text-amber-400 font-bold mr-1.5">#{i + 1}</span>
-                      {t.artistName} — {t.title}
+                      {track.artistName} — {track.title}
                     </span>
-                    <span className="text-zinc-400 tabular-nums shrink-0">{t.listeningMin}m</span>
+                    <span className="text-zinc-400 tabular-nums shrink-0">{track.listeningMin}m</span>
                   </div>
                 ))}
               </div>
-            </div>
-          )}
-
-          {data.music.topArtists.length > 0 && (
-            <div className="flex flex-wrap gap-1.5 text-[11px] tabular-nums">
-              {data.music.topArtists.slice(0, 3).map((ar, idx) => (
-                <span
-                  key={ar.artistName}
-                  className="px-2.5 py-1 rounded-full bg-zinc-900/90 border border-zinc-800 text-zinc-200"
-                >
-                  <span className="text-amber-400 font-semibold mr-1">#{idx + 1}</span>
-                  {ar.artistName} · {ar.listeningMin}m
-                </span>
-              ))}
             </div>
           )}
 
@@ -199,10 +183,9 @@ export function buildLifestyleAndFinaleSlides(
                     ? `${data.music.bestHrvNightMusic.avgBpm} BPM`
                     : null,
                   data.music.bestHrvNightMusic.calmShare !== null
-                    ? tr('wrapped.calmPct', { pct: Math.round(data.music.bestHrvNightMusic.calmShare * 100) })
-                    : null,
-                  data.music.bestHrvNightMusic.avgEnergy !== null
-                    ? tr('wrapped.energyLowerPct', { pct: Math.round(data.music.bestHrvNightMusic.avgEnergy * 100) })
+                    ? tr('wrapped.calmPct', {
+                        pct: Math.round(data.music.bestHrvNightMusic.calmShare * 100),
+                      })
                     : null,
                   data.music.bestHrvNightMusic.dominantMood,
                 ]
@@ -218,12 +201,13 @@ export function buildLifestyleAndFinaleSlides(
 
   // 7. Motor Invisible — Salud y Sueño
   if (data.health.loggedDays > 0) {
+    const showQ1Q4 = data.health.q1VsQ4.q1Hrv !== null && data.health.q1VsQ4.q4Hrv !== null;
     slides.push({
       id: 'health',
       accent: 'sky',
       kicker: tr('wrapped.healthKicker'),
       render: () => (
-        <div className="space-y-5">
+        <div className="space-y-4">
           <div className="space-y-2">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-500/15 border border-sky-500/30 text-sky-300 text-xs font-semibold">
               <HeartPulse className="w-3.5 h-3.5" />
@@ -268,14 +252,13 @@ export function buildLifestyleAndFinaleSlides(
           </div>
 
           {data.health.bestRecoveryNight && (
-            <div className="rounded-2xl bg-zinc-900/80 border border-sky-500/30 p-4 space-y-1">
+            <div className="rounded-2xl bg-zinc-900/80 border border-sky-500/30 p-3.5 space-y-1">
               <p className="text-[11px] uppercase tracking-wider text-sky-300 flex items-center gap-1.5">
                 <Moon className="w-3.5 h-3.5" />
                 {tr('wrapped.bestNight')}
               </p>
               <p className="text-sm font-bold text-white tabular-nums">
-                {data.health.bestRecoveryNight.dateIso} · HRV {data.health.bestRecoveryNight.hrvMs}{' '}
-                ms
+                {data.health.bestRecoveryNight.dateIso} · HRV {data.health.bestRecoveryNight.hrvMs} ms
                 {data.health.bestRecoveryNight.sleepMinutes
                   ? ` · ${(data.health.bestRecoveryNight.sleepMinutes / 60).toFixed(1)} h`
                   : ''}
@@ -283,20 +266,19 @@ export function buildLifestyleAndFinaleSlides(
             </div>
           )}
 
-          {(data.health.q1VsQ4.q1Hrv !== null || data.health.q1VsQ4.q4Hrv !== null) && (
-            <div className="rounded-2xl bg-zinc-900/80 border border-zinc-800 p-3.5 text-xs text-zinc-300 tabular-nums flex items-center justify-between">
+          {showQ1Q4 && (
+            <div className="rounded-2xl bg-zinc-900/80 border border-zinc-800 p-3 text-xs text-zinc-300 tabular-nums flex items-center justify-between">
               <span>{tr('wrapped.q1q4')}</span>
               <span>
-                HRV {data.health.q1VsQ4.q1Hrv ?? '—'} → {data.health.q1VsQ4.q4Hrv ?? '—'} ms · RHR{' '}
-                {data.health.q1VsQ4.q1Rhr ?? '—'} → {data.health.q1VsQ4.q4Rhr ?? '—'} {tr('wrapped.bpmUnit')}
+                HRV {data.health.q1VsQ4.q1Hrv} → {data.health.q1VsQ4.q4Hrv} ms
+                {data.health.q1VsQ4.q1Rhr !== null && data.health.q1VsQ4.q4Rhr !== null
+                  ? ` · RHR ${data.health.q1VsQ4.q1Rhr} → ${data.health.q1VsQ4.q4Rhr} ${tr('wrapped.bpmUnit')}`
+                  : ''}
               </span>
             </div>
           )}
 
-          {(data.health.chronotypeLabel ||
-            (data.health.deepSleepHours ?? 0) > 0 ||
-            (data.health.totalActiveCaloriesKcal ?? 0) > 0 ||
-            data.health.minRestingHrBpm != null) && (
+          {(data.health.chronotypeLabel || data.health.minRestingHrBpm != null) && (
             <div className="flex flex-wrap gap-1.5 text-[11px] tabular-nums">
               {data.health.chronotypeLabel && (
                 <span className="px-2.5 py-1 rounded-full bg-zinc-900 border border-sky-500/30 text-sky-200">
@@ -304,24 +286,6 @@ export function buildLifestyleAndFinaleSlides(
                   {data.health.medianBedtime
                     ? ` · ${data.health.medianBedtime} → ${data.health.medianWakeTime ?? '—'}`
                     : ''}
-                </span>
-              )}
-              {((data.health.deepSleepHours ?? 0) > 0 || (data.health.remSleepHours ?? 0) > 0) && (
-                <span className="px-2.5 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-zinc-200">
-                  {tr('wrapped.sleepStagesChip', {
-                    deep: data.health.deepSleepHours ?? 0,
-                    rem: data.health.remSleepHours ?? 0,
-                  })}
-                </span>
-              )}
-              {(data.health.totalActiveCaloriesKcal ?? 0) > 0 && (
-                <span className="px-2.5 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-amber-200">
-                  {tr('wrapped.activeKcalChip', {
-                    kcal:
-                      data.health.totalActiveCaloriesKcal != null
-                        ? formatNumber(data.health.totalActiveCaloriesKcal)
-                        : '',
-                  })}
                 </span>
               )}
               {data.health.minRestingHrBpm != null && (
@@ -336,29 +300,47 @@ export function buildLifestyleAndFinaleSlides(
     });
   }
 
-  // 8. Hábitos, Cuerpo y Plot Twist
+  // 8. Hábitos, Composición y Ciencia del Año (Playbook + Brújula)
   if (
     data.habitsAndBody.checkinDays > 0 ||
     data.habitsAndBody.topCorrelation ||
-    data.habitsAndBody.weightEndKg !== null
+    data.habitsAndBody.weightEndKg !== null ||
+    data.coach.playbookLaws.length > 0
   ) {
+    const bodySub = (() => {
+      const hb = data.habitsAndBody;
+      if (hb.bodyArcKind === 'recomp_cycle' && hb.weightMinEmaKg != null && hb.weightMaxEmaKg != null) {
+        return tr('wrapped.bodyCycleSub', { min: hb.weightMinEmaKg, max: hb.weightMaxEmaKg });
+      }
+      if (hb.bodyArcKind === 'insufficient_span') {
+        return tr('wrapped.bodyShortSpan');
+      }
+      if (hb.weightDeltaKg !== null) {
+        return tr('wrapped.weightInYear', {
+          d: `${hb.weightDeltaKg > 0 ? '+' : ''}${hb.weightDeltaKg}`,
+          year: data.year,
+        });
+      }
+      return undefined;
+    })();
+
     slides.push({
       id: 'habits',
       accent: 'cyan',
       kicker: tr('wrapped.habitsKicker'),
       render: () => (
-        <div className="space-y-5">
-          <div className="space-y-1.5">
+        <div className="space-y-4">
+          <div className="space-y-1">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-xs font-semibold">
               <Activity className="w-3.5 h-3.5" />
               <span>{tr('wrapped.habitsBadge')}</span>
             </div>
-            <h2 className="text-3xl sm:text-4xl font-black text-white tabular-nums">
+            <h2 className="text-3xl font-black text-white tabular-nums">
               {tr('wrapped.daysLogged', { n: data.habitsAndBody.checkinDays })}
             </h2>
           </div>
 
-          <div className="grid grid-cols-2 gap-3 tabular-nums">
+          <div className="grid grid-cols-2 gap-2.5 tabular-nums">
             <MetricTile
               label={tr('wrapped.bestEnergyMonth')}
               value={data.habitsAndBody.bestEnergyMonth?.monthLabel ?? '—'}
@@ -376,213 +358,99 @@ export function buildLifestyleAndFinaleSlides(
                   ? `${data.habitsAndBody.weightEndKg} kg`
                   : '—'
               }
-              sub={
-                data.habitsAndBody.weightDeltaKg !== null
-                  ? tr('wrapped.weightInYear', {
-                      d: `${data.habitsAndBody.weightDeltaKg > 0 ? '+' : ''}${data.habitsAndBody.weightDeltaKg}`,
-                      year: data.year,
-                    })
-                  : undefined
-              }
+              sub={bodySub}
               accent="cyan"
             />
           </div>
 
-          {data.habitsAndBody.topTags.length > 0 && (
-            <div className="flex flex-wrap gap-1.5">
-              {data.habitsAndBody.topTags.map((t) => (
-                <span
-                  key={t.slug}
-                  className="px-2.5 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-xs text-zinc-200 tabular-nums"
-                >
-                  {t.label} · {t.count}×
-                </span>
-              ))}
-            </div>
-          )}
-
           {data.habitsAndBody.topCorrelation && (
-            <div className="rounded-2xl bg-cyan-500/10 border border-cyan-500/30 p-4 space-y-1">
+            <div className="rounded-2xl bg-cyan-500/10 border border-cyan-500/30 p-3.5 space-y-1">
               <p className="text-[10px] uppercase tracking-wider text-cyan-300 font-semibold">
                 {tr('wrapped.plotTwist')}
               </p>
               <p className="text-sm font-bold text-white">
                 {data.habitsAndBody.topCorrelation.label}
               </p>
-              <p className="text-xs text-cyan-200/80 tabular-nums">
-                Spearman ρ = {data.habitsAndBody.topCorrelation.rho} (n ={' '}
-                {data.habitsAndBody.topCorrelation.n})
-              </p>
+              {data.habitsAndBody.topCorrelation.effectText && (
+                <p className="text-[11px] text-cyan-100/85">
+                  {data.habitsAndBody.topCorrelation.effectText}
+                </p>
+              )}
             </div>
           )}
 
-          {(data.habitsAndBody.avgEnergyScore != null ||
-            data.habitsAndBody.avgStressScore != null ||
-            (data.habitsAndBody.disciplinedLowEnergyWorkouts ?? 0) > 0 ||
-            data.habitsAndBody.topDiscomfort ||
-            data.habitsAndBody.bodyFatDeltaPct != null ||
-            data.habitsAndBody.muscleMassDeltaKg != null) && (
-            <div className="flex flex-wrap gap-1.5 text-[11px] tabular-nums">
-              {(data.habitsAndBody.avgEnergyScore != null ||
-                data.habitsAndBody.avgStressScore != null) && (
-                <span className="px-2.5 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-cyan-200">
-                  {tr('wrapped.energyStressChip', {
-                    energy: data.habitsAndBody.avgEnergyScore ?? '—',
-                    stress: data.habitsAndBody.avgStressScore ?? '—',
-                  })}
-                </span>
-              )}
-              {(data.habitsAndBody.disciplinedLowEnergyWorkouts ?? 0) > 0 && (
-                <span className="px-2.5 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-emerald-200">
-                  {tr('wrapped.disciplinedDays', { n: data.habitsAndBody.disciplinedLowEnergyWorkouts ?? 0 })}
-                </span>
-              )}
-              {data.habitsAndBody.topDiscomfort && (
-                <span className="px-2.5 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-orange-200">
-                  {tr('wrapped.discomfortChip', {
-                    label: data.habitsAndBody.topDiscomfort.label,
-                    days: data.habitsAndBody.topDiscomfort.daysCount,
-                  })}
-                </span>
-              )}
-              {data.habitsAndBody.bodyFatDeltaPct != null && (
-                <span className="px-2.5 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-zinc-200">
-                  {tr('wrapped.fatDeltaChip', {
-                    delta: `${data.habitsAndBody.bodyFatDeltaPct > 0 ? '+' : ''}${data.habitsAndBody.bodyFatDeltaPct}`,
-                  })}
-                </span>
-              )}
-              {data.habitsAndBody.muscleMassDeltaKg != null && (
-                <span className="px-2.5 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-zinc-200">
-                  {tr('wrapped.muscleDeltaChip', {
-                    delta: `${data.habitsAndBody.muscleMassDeltaKg > 0 ? '+' : ''}${data.habitsAndBody.muscleMassDeltaKg}`,
-                  })}
-                </span>
-              )}
+          {data.coach.playbookLaws.length > 0 && (
+            <div className="space-y-1.5">
+              <p className="text-[10px] uppercase tracking-wider text-cyan-300 font-semibold flex items-center gap-1.5">
+                <BookOpen className="w-3 h-3" />
+                {tr('wrapped.provenLaws')}
+              </p>
+              {data.coach.playbookLaws.slice(0, 2).map((law, i) => {
+                const { main } = splitLawSummary(law.summary);
+                return (
+                  <div
+                    key={i}
+                    className="rounded-xl bg-zinc-900/85 border border-zinc-800 px-3 py-2 text-xs space-y-0.5"
+                  >
+                    <p className="font-semibold text-white">{law.title}</p>
+                    <p className="text-zinc-400 leading-snug">{main}</p>
+                  </div>
+                );
+              })}
             </div>
           )}
+
+          <div className="rounded-2xl bg-zinc-900/80 border border-cyan-500/25 p-3.5 space-y-1.5">
+            <p className="text-[10px] uppercase tracking-wider text-cyan-300 font-semibold flex items-center gap-1.5">
+              <Compass className="w-3.5 h-3.5" />
+              {tr('wrapped.compassTitle', { nextYear: data.year + 1 })}
+            </p>
+            <ul className="space-y-1 text-xs text-zinc-200 list-disc list-inside">
+              {data.coach.narrative.compassHighlights.slice(0, 3).map((h, i) => (
+                <li key={i}>{h}</li>
+              ))}
+            </ul>
+          </div>
         </div>
       ),
     });
   }
 
-  // 9. Playbook y Brújula
+  // 8b. Calendario anual de energía y estrés percibidos
+  if (data.habitsAndBody.checkinCalendar && data.habitsAndBody.checkinCalendar.length > 0) {
+    const calEntries = data.habitsAndBody.checkinCalendar;
+    slides.push({
+      id: 'checkin-calendar',
+      accent: 'cyan',
+      kicker: tr('wrapped.calendar.kicker'),
+      render: () => (
+        <WrappedCheckinCalendar
+          year={data.year}
+          entries={calEntries}
+          avgEnergy={data.habitsAndBody.avgEnergyScore}
+          avgStress={data.habitsAndBody.avgStressScore}
+        />
+      ),
+    });
+  }
+
+  // 9. Identidad Atlética Pura (Radar Hexagonal + Pilares + Crónica / Auditoría)
   slides.push({
-    id: 'playbook',
-    accent: 'cyan',
-    kicker: tr('wrapped.playbookKicker'),
+    id: 'identity',
+    accent: 'teal',
+    kicker: tr('wrapped.identity.kicker'),
     render: () => (
-      <div className="space-y-4">
-        <div className="space-y-1.5">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/15 border border-cyan-500/30 text-cyan-200 text-xs font-semibold">
-            <BookOpen className="w-3.5 h-3.5" />
-            <span>{tr('wrapped.scienceOfYear', { year: data.year })}</span>
-          </div>
-          <h2 className="text-2xl sm:text-3xl font-black text-white">
-            {tr('wrapped.lawsTitle', { nextYear: data.year + 1 })}
-          </h2>
-          <p className="text-xs text-zinc-300">{data.coach.narrative.headline}</p>
-        </div>
-
-        {data.coach.playbookLaws.length > 0 ? (
-          <div className="space-y-2.5">
-            <p className="text-[10px] uppercase tracking-wider text-cyan-300 font-semibold">
-              {tr('wrapped.provenLaws')}
-            </p>
-            {data.coach.playbookLaws.map((law, i) => {
-              const { main, stats } = splitLawSummary(law.summary);
-              return (
-                <div
-                  key={i}
-                  className="rounded-2xl bg-zinc-900/85 border border-cyan-500/25 p-3.5 space-y-1"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs font-bold text-white">{law.title}</p>
-                    <span className="px-2 py-0.5 rounded-full bg-zinc-950 border border-zinc-800 text-[10px] text-cyan-300 shrink-0">
-                      {law.confidence}
-                    </span>
-                  </div>
-                  <p className="text-xs text-zinc-200 leading-snug">{main}</p>
-                  {stats && (
-                    <p className="text-[11px] text-zinc-400 tabular-nums leading-snug">{stats}</p>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        ) : (
-          <div className="rounded-2xl bg-zinc-900/75 border border-zinc-800 p-4 text-xs text-zinc-300">
-            {tr('wrapped.noLawsYet')}
-          </div>
-        )}
-
-        <div className="rounded-2xl bg-cyan-500/10 border border-cyan-500/30 p-4 space-y-2">
-          <p className="text-[10px] uppercase tracking-wider text-cyan-300 font-semibold flex items-center gap-1.5">
-            <Compass className="w-3.5 h-3.5" />
-            {tr('wrapped.compassTitle', { nextYear: data.year + 1 })}
-          </p>
-          <ul className="space-y-1.5 text-xs text-zinc-100 list-disc list-inside">
-            {data.coach.narrative.compassHighlights.map((h, i) => (
-              <li key={i}>{h}</li>
-            ))}
-          </ul>
-        </div>
-
-        {(data.coach.coachChatCount ?? 0) > 0 && (
-          <p className="text-[11px] text-zinc-400 text-center tabular-nums">
-            {tr('wrapped.coachChats', { n: data.coach.coachChatCount ?? 0, year: data.year })}
-          </p>
-        )}
-      </div>
-    ),
-  });
-
-  // 10. Ficha RPG
-  const characterCard = data.coach.characterCard ?? {
-    source: 'deterministic' as const,
-    model: null,
-    characterClass: tr('wrapped.fallbackClass'),
-    title: data.coach.archetypeTitle,
-    rarity: 'epico' as const,
-    battleCry: data.coach.narrative.archetypeTagline,
-    weaponName: data.strength.topExercise?.name ?? tr('wrapped.fallbackWeapon'),
-    weaponNote: tr('wrapped.fallbackWeaponNote', { tons: data.strength.volumeTons }),
-    relicName: data.music.topArtists[0]?.artistName ?? tr('wrapped.fallbackRelic'),
-    relicNote: tr('wrapped.fallbackRelicNote', { wks: data.overview.bestWeeklyStreak }),
-    passiveBuffTitle: tr('wrapped.fallbackBuffTitle'),
-    passiveBuffText: data.coach.narrative.headline,
-    kryptoniteTitle: data.anatomy.neglectedGroup?.label ?? tr('wrapped.fallbackKryptoniteTitle'),
-    kryptoniteText: data.anatomy.neglectedGroup
-      ? tr('wrapped.fallbackKryptoniteSets', { n: data.anatomy.neglectedGroup.effectiveSets })
-      : tr('wrapped.fallbackKryptoniteDefault'),
-    epicLore: data.coach.archetypeReason,
-    dmRoast: data.coach.narrative.archetypeTagline,
-  };
-  const rpgStats = data.coach.rpgStats ?? {
-    str: 55,
-    dex: 45,
-    con: 55,
-    sta: 55,
-    wis: 50,
-    brd: 45,
-  };
-
-  slides.push({
-    id: 'character',
-    accent: 'violet',
-    kicker: tr('wrapped.rpgKicker'),
-    render: () => (
-      <WrappedRpgCard
-        card={characterCard}
-        stats={rpgStats}
+      <WrappedAthleticCard
+        profile={data.coach.athleticProfile}
+        radar={data.coach.athleticRadar}
         year={data.year}
-        onReroll={onRerollCharacter}
-        isRerolling={isRerollingCharacter}
+        onRegenerate={onRegenerateProfile}
+        isRegenerating={isRegeneratingProfile}
       />
     ),
   });
 
-  // 11. Póster 9:16 descargable
+  // 10. Estudio de Exportación PNG
   slides.push({
     id: 'poster',
     accent: 'emerald',
@@ -598,38 +466,64 @@ export function buildLifestyleAndFinaleSlides(
           <img
             src={posterUrl}
             alt={tr('wrapped.posterAlt', { year: data.year })}
-            className="w-full max-w-[260px] rounded-2xl border border-zinc-800 shadow-2xl"
+            className="w-full max-w-[240px] rounded-2xl border border-zinc-800 shadow-2xl"
           />
         ) : (
-          <div className="w-[240px] aspect-[9/16] rounded-2xl bg-zinc-900 border border-zinc-800 flex items-center justify-center text-xs text-zinc-400">
+          <div className="w-[220px] aspect-[9/16] rounded-2xl bg-zinc-900 border border-zinc-800 flex items-center justify-center text-xs text-zinc-400">
             {tr('wrapped.posterRendering')}
           </div>
         )}
 
-        <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+        <div className="flex flex-wrap items-center justify-center gap-2">
           <button
             type="button"
+            disabled={isExportingStudio}
             onClick={(e) => {
               e.stopPropagation();
               onDownloadPoster();
             }}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-semibold text-xs cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-semibold text-xs cursor-pointer disabled:opacity-50"
           >
             <Download className="w-4 h-4" />
             <span>{tr('wrapped.downloadPng')}</span>
           </button>
           <button
             type="button"
+            disabled={isExportingStudio}
             onClick={(e) => {
               e.stopPropagation();
               onSharePoster();
             }}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-zinc-700 bg-zinc-900 hover:bg-zinc-800 text-zinc-100 font-semibold text-xs cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-zinc-700 bg-zinc-900 hover:bg-zinc-800 text-zinc-100 font-semibold text-xs cursor-pointer disabled:opacity-50"
           >
             <Share2 className="w-4 h-4" />
             <span>{tr('wrapped.share')}</span>
           </button>
         </div>
+
+        {onExportMode && (
+          <div className="w-full pt-2 border-t border-zinc-800/80 space-y-2">
+            <p className="text-[10px] uppercase tracking-wider text-zinc-400 text-center">
+              {tr('wrapped.studio.moreExports')}
+            </p>
+            <div className="grid grid-cols-3 gap-1.5">
+              {(['radar', 'chronicle', 'audit'] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  disabled={isExportingStudio}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onExportMode(m, false);
+                  }}
+                  className="px-2 py-2 rounded-xl bg-zinc-900/90 hover:bg-zinc-800 border border-zinc-800 text-[11px] font-medium text-zinc-200 cursor-pointer disabled:opacity-50"
+                >
+                  {tr(`wrapped.studio.${m}` as Parameters<typeof t>[0])}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     ),
   });

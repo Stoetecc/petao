@@ -40,6 +40,14 @@ export function createHealthCoachRoutes(
   const resolveLocaleHeader = (raw: string | undefined): AppLocale | undefined =>
     raw ? normalizeAppLocale(raw) ?? undefined : undefined;
 
+  app.use('*', async (c, next) => {
+    await next();
+    const contentType = c.res.headers.get('content-type') ?? '';
+    if (contentType.includes('application/json')) {
+      c.header('Vary', 'X-Petao-Locale', { append: true });
+    }
+  });
+
   app.get('/status', async (c) => {
     const rawServer = c.req.query('server');
     const server = rawServer === 'primary' || rawServer === 'alt' ? rawServer : undefined;
@@ -154,7 +162,11 @@ export function createHealthCoachRoutes(
     if (!Number.isInteger(id) || id <= 0) {
       return c.json({ error: 'ID inválido' }, 400);
     }
-    const run = healthCoach.getRun(id);
+    const run = healthCoach.getRun(
+      id,
+      undefined,
+      resolveLocaleHeader(c.req.header('x-petao-locale'))
+    );
     if (!run) {
       return c.json({ error: 'Resumen no encontrado' }, 404);
     }
@@ -223,7 +235,12 @@ export function createHealthCoachRoutes(
       return c.json({ error: 'Ventana inválida (usa 30d o 90d)' }, 400);
     }
     return c.json(
-      await healthCoach.getAnalyticsAsync(parsedPeriod.data, rawStart || undefined, parsedWindow.data)
+      await healthCoach.getAnalyticsAsync(
+        parsedPeriod.data,
+        rawStart || undefined,
+        parsedWindow.data,
+        resolveLocaleHeader(c.req.header('x-petao-locale'))
+      )
     );
   });
 
@@ -257,7 +274,10 @@ export function createHealthCoachRoutes(
     if (rawStatus && !validStatuses.has(rawStatus)) {
       return c.json({ error: 'Estado inválido' }, 400);
     }
-    const items = healthCoach.listHypotheses(rawStatus as CoachHypothesisStatus | undefined);
+    const items = healthCoach.listHypotheses(
+      rawStatus as CoachHypothesisStatus | undefined,
+      resolveLocaleHeader(c.req.header('x-petao-locale')) ?? healthCoach.getConfiguredLocale()
+    );
     return c.json({ items });
   });
 
@@ -276,14 +296,16 @@ export function createHealthCoachRoutes(
 
   app.get('/playbook', (c) => {
     const rawStatus = c.req.query('status');
+    const locale =
+      resolveLocaleHeader(c.req.header('x-petao-locale')) ?? healthCoach.getConfiguredLocale();
     if (rawStatus) {
       const parsed = coachPlaybookStatusSchema.safeParse(rawStatus);
       if (!parsed.success) {
         return c.json({ error: 'Estado de playbook inválido' }, 400);
       }
-      return c.json({ items: healthCoach.listPlaybook(parsed.data as CoachPlaybookStatus) });
+      return c.json({ items: healthCoach.listPlaybook(parsed.data as CoachPlaybookStatus, locale) });
     }
-    return c.json({ items: healthCoach.listPlaybook() });
+    return c.json({ items: healthCoach.listPlaybook(undefined, locale) });
   });
 
   app.patch('/playbook/:id', zJsonValidator(updatePlaybookStatusSchema), (c) => {
@@ -471,7 +493,10 @@ export function createHealthCoachRoutes(
     if (!Number.isInteger(id) || id <= 0) {
       return c.json({ error: 'ID inválido' }, 400);
     }
-    const detail = healthCoach.getChatThread(id);
+    const detail = healthCoach.getChatThread(
+      id,
+      resolveLocaleHeader(c.req.header('x-petao-locale'))
+    );
     if (!detail) {
       return c.json({ error: 'Hilo de chat no encontrado' }, 404);
     }

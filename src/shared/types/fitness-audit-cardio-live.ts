@@ -367,6 +367,10 @@ export interface SharedActiveWorkoutDraft {
   perceivedDifficulty?: WorkoutPerceivedDifficulty | null;
   alreadySyncedToHevy?: boolean;
   preWorkout: boolean;
+  /** Si es true, la sesión se registra como descarga autorregulada (sin pisar marcas normales). */
+  isDeload?: boolean;
+  /** Snapshot reversible de series previas por uid de bloque al activar Modo Descarga en vivo. */
+  preDeloadSetsByBlockUid?: Record<string, { targetHint: string | null; sets: SharedDraftSetRow[] }>;
   /** Si es false, descarta atómicamente los timestamps individuales completedAt al guardar la sesión. */
   recordItemTimestamps?: boolean;
   /** Preset de descanso (segundos) sincronizado entre móvil y Wear OS (`0` = desactivado). */

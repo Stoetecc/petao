@@ -15,7 +15,8 @@ export function detectCoachSignals(params: DetectCoachSignalsParams): CoachSigna
     anchorIso,
     params.tagLabels,
     params.workouts,
-    params.timeZone
+    params.timeZone,
+    params.locale ?? 'es'
   );
 
   const { maxAcwr } = appendRecoveryAndSleepSignals(params, signals, anchorIso, confounderNote);

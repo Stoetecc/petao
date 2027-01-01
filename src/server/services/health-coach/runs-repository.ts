@@ -2,7 +2,7 @@ import type Database from 'better-sqlite3';
 import { eq } from 'drizzle-orm';
 import type { DrizzleDb } from '../../db/index.js';
 import { coachHypotheses, coachRuns } from '../../db/schema.js';
-import { normalizeAppLocale } from '../../../shared/i18n.js';
+import { normalizeAppLocale, type AppLocale } from '../../../shared/i18n.js';
 import { safeJsonParse } from '../../../shared/math.js';
 import type {
   CoachAnalyticsResponseDTO,
@@ -122,7 +122,8 @@ export interface CoachRunsRepoDeps {
   getAnalytics: (
     period: CoachPeriod,
     rawRangeStart?: string,
-    window?: CoachTrendWindow
+    window?: CoachTrendWindow,
+    locale?: AppLocale
   ) => CoachAnalyticsResponseDTO;
 }
 
@@ -167,7 +168,8 @@ export function rowToSummaryDto(r: CoachRunSummaryRow | CoachRunRow): CoachRunSu
 export function rowToDetailDto(
   deps: CoachRunsRepoDeps,
   r: CoachRunRow,
-  precomputedAnalytics?: CoachAnalyticsResponseDTO
+  precomputedAnalytics?: CoachAnalyticsResponseDTO,
+  locale?: AppLocale
 ): CoachRunDetailDTO {
     const trace = safeJsonParse<CoachTraceEventDTO[]>(r.trace_json, []);
     let evidenceCatalog: CoachEvidenceCatalogDTO | null = null;
@@ -178,7 +180,7 @@ export function rowToDetailDto(
           precomputedAnalytics.period === r.period &&
           precomputedAnalytics.rangeStart === r.range_start
             ? precomputedAnalytics
-            : deps.getAnalytics(r.period as CoachPeriod, r.range_start, '30d');
+            : deps.getAnalytics(r.period as CoachPeriod, r.range_start, '30d', locale);
         const baseCatalog = analytics.v2?.evidenceCatalog ?? null;
         if (baseCatalog) {
           const items = [...baseCatalog.items];
@@ -278,12 +280,13 @@ export function listCoachRuns(
 export function getCoachRun(
   deps: CoachRunsRepoDeps,
   id: number,
-  precomputedAnalytics?: CoachAnalyticsResponseDTO
+  precomputedAnalytics?: CoachAnalyticsResponseDTO,
+  locale?: AppLocale
 ): CoachRunDetailDTO | null {
   const row = deps.sqlite
     .prepare('SELECT * FROM coach_runs WHERE id = ? LIMIT 1')
     .get(id) as CoachRunRow | undefined;
-  return row ? rowToDetailDto(deps, row, precomputedAnalytics) : null;
+  return row ? rowToDetailDto(deps, row, precomputedAnalytics, locale) : null;
 }
 
 export function rateCoachRun(

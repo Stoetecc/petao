@@ -70,7 +70,7 @@ test.describe.serial('E2E PWA sobre build real de producción (360×800)', () =>
     const guard = await attachGuards(page);
     await login(page);
 
-    const routes = ['/', '/routines', '/routes', '/body', '/coach', '/settings'];
+    const routes = ['/', '/routines', '/routes', '/body', '/coach', '/wrapped', '/settings'];
     for (const route of routes) {
       await page.goto(route, { waitUntil: 'networkidle' });
       await page.waitForTimeout(250);
@@ -224,6 +224,52 @@ test.describe.serial('E2E PWA sobre build real de producción (360×800)', () =>
     // Restaurar idioma a español para dejar estado limpio
     await page.locator('#settings-locale').selectOption('es');
     await expect(page.getByRole('link', { name: 'Ajustes' })).toBeVisible({ timeout: 10_000 });
+
+    const csp = await collectCspViolations(page, guard);
+    expect(csp).toEqual([]);
+    expect(guard.pageErrors).toEqual([]);
+  });
+
+  test('5. Importación GPX en /routes y vista /wrapped a 360×800 sin errores', async ({
+    page,
+  }) => {
+    const guard = await attachGuards(page);
+    await login(page);
+
+    await page.goto('/routes', { waitUntil: 'networkidle' });
+    const gpxSample = [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      '<gpx version="1.1" creator="E2E">',
+      '  <trk><name>Parque E2E</name><type>running</type><trkseg>',
+      '    <trkpt lat="40.4168" lon="-3.7038"><ele>650</ele><time>2026-12-28T08:00:00Z</time><extensions><gpxtpx:TrackPointExtension><gpxtpx:hr>140</gpxtpx:hr></gpxtpx:TrackPointExtension></extensions></trkpt>',
+      '    <trkpt lat="40.4190" lon="-3.7020"><ele>658</ele><time>2026-12-28T08:03:00Z</time><extensions><gpxtpx:TrackPointExtension><gpxtpx:hr>148</gpxtpx:hr></gpxtpx:TrackPointExtension></extensions></trkpt>',
+      '    <trkpt lat="40.4220" lon="-3.7000"><ele>665</ele><time>2026-12-28T08:06:00Z</time><extensions><gpxtpx:TrackPointExtension><gpxtpx:hr>152</gpxtpx:hr></gpxtpx:TrackPointExtension></extensions></trkpt>',
+      '  </trkseg></trk>',
+      '</gpx>',
+    ].join('\n');
+
+    const fileInput = page.locator('input[type="file"][accept*=".gpx"]');
+    await fileInput.setInputFiles({
+      name: 'parque-e2e.gpx',
+      mimeType: 'application/gpx+xml',
+      buffer: Buffer.from(gpxSample, 'utf-8'),
+    });
+
+    await expect(page.getByText(/Ruta importada: Parque E2E/i)).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText('Parque E2E').first()).toBeVisible({ timeout: 10_000 });
+
+    const overflowRoutes = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+    }));
+    expect(overflowRoutes.scrollWidth).toBeLessThanOrEqual(overflowRoutes.innerWidth);
+
+    await page.goto('/wrapped', { waitUntil: 'networkidle' });
+    const overflowWrapped = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+    }));
+    expect(overflowWrapped.scrollWidth).toBeLessThanOrEqual(overflowWrapped.innerWidth);
 
     const csp = await collectCspViolations(page, guard);
     expect(csp).toEqual([]);

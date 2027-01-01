@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3';
+import type { AppLocale } from '../../../shared/i18n.js';
 import { mean, round2, safeJsonParse } from '../../../shared/math.js';
 import type {
   AnnualWrappedPayloadDTO,
@@ -40,12 +41,10 @@ export interface WrappedCardioWorkoutInput {
 export function aggregateAnnualCardioRoutes(
   sqlite: Database.Database,
   year: number,
-  workouts: WrappedCardioWorkoutInput[]
+  workouts: WrappedCardioWorkoutInput[],
+  locale: AppLocale = 'es'
 ): NonNullable<AnnualWrappedPayloadDTO['cardioRoutes']> | null {
-  const telemetryMap = new Map<
-    number,
-    { hasGps: boolean; seriesJson: string; summaryJson: string | null }
-  >();
+  const telemetryMap = new Map<number, { hasGps: boolean; summaryJson: string | null }>();
   // Pre-filtrar IDs candidatos potenciales (los que no tienen series de fuerza ni vías)
   const potentialIds = workouts
     .filter((w) => w.setsCount === 0 && w.routesCount === 0)
@@ -55,24 +54,25 @@ export function aggregateAnnualCardioRoutes(
     const placeholders = slice.map(() => '?').join(',');
     const rows = sqlite
       .prepare(
-        `SELECT workout_id, has_gps_track, series_json, summary_json
+        `SELECT workout_id, has_gps_track, summary_json
          FROM fitness_workout_telemetry
          WHERE workout_id IN (${placeholders})`
       )
       .all(...slice) as Array<{
       workout_id: number;
       has_gps_track: number;
-      series_json: string;
       summary_json: string | null;
     }>;
     for (const r of rows) {
       telemetryMap.set(r.workout_id, {
         hasGps: r.has_gps_track === 1,
-        seriesJson: r.series_json,
         summaryJson: r.summary_json,
       });
     }
   }
+  const selectSeriesByIdStmt = sqlite.prepare(
+    'SELECT series_json FROM fitness_workout_telemetry WHERE workout_id = ? LIMIT 1'
+  );
 
   const candidates = workouts.filter((w) =>
     isCardioOrRouteWorkout({
@@ -120,7 +120,7 @@ export function aggregateAnnualCardioRoutes(
   const h1End = `${year}-06-30`;
 
   for (const w of candidates) {
-    const { subtype, label } = classifyCardioSubtype(w.exercise_type, w.name, w.activityKind);
+    const { subtype, label } = classifyCardioSubtype(w.exercise_type, w.name, w.activityKind, locale);
     const tel = telemetryMap.get(w.id);
     if (tel?.hasGps) gpsRoutesCount += 1;
 
@@ -160,10 +160,13 @@ export function aggregateAnnualCardioRoutes(
           efforts = parsedSummary.bestEfforts;
         }
       }
-      if (!efforts && tel.seriesJson) {
-        const series = safeJsonParse<WorkoutTelemetryPointDTO[]>(tel.seriesJson, []);
-        if (Array.isArray(series) && series.length >= 2) {
-          efforts = computeBestEffortsFromSeries(series);
+      if (!efforts) {
+        const seriesRow = selectSeriesByIdStmt.get(w.id) as { series_json: string } | undefined;
+        if (seriesRow?.series_json) {
+          const series = safeJsonParse<WorkoutTelemetryPointDTO[]>(seriesRow.series_json, []);
+          if (Array.isArray(series) && series.length >= 2) {
+            efforts = computeBestEffortsFromSeries(series);
+          }
         }
       }
       if (efforts) {
@@ -215,9 +218,14 @@ export function aggregateAnnualCardioRoutes(
   const bestEfforts = CARDIO_BEST_EFFORT_TARGETS.map((t) => {
     const hit = bestEffortMap.get(t.id);
     if (!hit) return null;
+    const localizedLabel =
+      locale === 'en' && t.id === 'hm'
+        ? 'Half marathon (21.1 km)'
+        : hit.label;
     return {
       distanceId: t.id,
       ...hit,
+      label: localizedLabel,
     };
   }).filter((x): x is NonNullable<typeof x> => x !== null);
 

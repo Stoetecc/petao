@@ -182,11 +182,11 @@ export class EpisodeMemoryService {
       .prepare(
         `SELECT id, date_iso, name, notes
          FROM fitness_workouts
-         WHERE notes IS NOT NULL AND TRIM(notes) != ''
+         WHERE notes IS NOT NULL AND TRIM(notes) != '' AND date_iso <= ?
          ORDER BY date_iso DESC
          LIMIT 60`
       )
-      .all() as Array<{ id: number; date_iso: string; name: string; notes: string }>;
+      .all(params.rangeEnd) as Array<{ id: number; date_iso: string; name: string; notes: string }>;
     for (const w of wNoteRows) {
       docs.push({
         docKey: `workout:${w.id}`,
@@ -203,11 +203,11 @@ export class EpisodeMemoryService {
       .prepare(
         `SELECT id, date_iso, weight_kg, notes
          FROM body_metrics
-         WHERE notes IS NOT NULL AND TRIM(notes) != ''
+         WHERE notes IS NOT NULL AND TRIM(notes) != '' AND date_iso <= ?
          ORDER BY date_iso DESC
          LIMIT 40`
       )
-      .all() as Array<{ id: number; date_iso: string; weight_kg: number | null; notes: string }>;
+      .all(params.rangeEnd) as Array<{ id: number; date_iso: string; weight_kg: number | null; notes: string }>;
     for (const b of bNoteRows) {
       docs.push({
         docKey: `body:${b.id}`,
@@ -225,10 +225,11 @@ export class EpisodeMemoryService {
         `SELECT id, period, range_start, output_json
          FROM coach_runs
          WHERE rating = 1 AND status = 'done' AND edition IN ('final', 'morning') AND kind = 'report' AND output_json IS NOT NULL
+           AND range_start <= ?
          ORDER BY updated_at DESC
          LIMIT 20`
       )
-      .all() as Array<{ id: number; period: string; range_start: string; output_json: string }>;
+      .all(params.rangeEnd) as Array<{ id: number; period: string; range_start: string; output_json: string }>;
     for (const r of likedRows) {
       try {
         const out = JSON.parse(r.output_json) as CoachOutputDTO;
@@ -332,6 +333,7 @@ export class EpisodeMemoryService {
       limit?: number;
       minScore?: number;
       excludeDateIso?: string;
+      maxDateIso?: string;
     } = {}
   ): Promise<EmbeddingSearchHit[]> {
     const model = this.getEmbeddingModel();

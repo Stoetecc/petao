@@ -109,24 +109,26 @@ export function FitnessSectionHeader({
 
       <div className="flex flex-wrap items-center gap-2">
         {!draft ? (
-          <>
-            <button
-              type="button"
-              onClick={onStartEmptyWorkout}
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-semibold text-xs transition-colors cursor-pointer"
-            >
-              <Play className="w-3.5 h-3.5 fill-current" />
-              <span>{t('fitness.freeWorkout')}</span>
-            </button>
-            <button
-              type="button"
-              onClick={onStartClimbingWorkout}
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-200 font-semibold text-xs transition-colors cursor-pointer"
-            >
-              <Mountain className="w-3.5 h-3.5 text-amber-400" />
-              <span>{t('fitness.climbingSession')}</span>
-            </button>
-          </>
+          section === 'sessions' ? (
+            <>
+              <button
+                type="button"
+                onClick={onStartEmptyWorkout}
+                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-semibold text-xs transition-colors cursor-pointer"
+              >
+                <Play className="w-3.5 h-3.5 fill-current" />
+                <span>{t('fitness.freeWorkout')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={onStartClimbingWorkout}
+                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-200 font-semibold text-xs transition-colors cursor-pointer"
+              >
+                <Mountain className="w-3.5 h-3.5 text-amber-400" />
+                <span>{t('fitness.climbingSession')}</span>
+              </button>
+            </>
+          ) : null
         ) : (
           <button
             type="button"

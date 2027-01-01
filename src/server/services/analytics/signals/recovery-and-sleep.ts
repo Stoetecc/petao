@@ -17,6 +17,7 @@ export function appendRecoveryAndSleepSignals(
   confounderNote: string
 ): { maxAcwr: number } {
   const { input, assimilation, sleepAutonomic, strengthVolume, conditioned } = params;
+  const en = params.locale === 'en';
   const cov = input.dataQuality.coverageByMetric;
 
   // 1. Autonomic drop / peak (|z| >= 1.5 in HRV or RHR)
@@ -29,7 +30,11 @@ export function appendRecoveryAndSleepSignals(
       parts.push(`HRV ${assimilation.hrvBaseline30d.current ?? '—'} ms (z ${hrvZ}, base ${assimilation.hrvBaseline30d.mean ?? '—'} ms)`);
     }
     if (rhrZ !== null && rhrZ >= 1.5) {
-      parts.push(`FC reposo ${assimilation.rhrBaseline30d.current ?? '—'} ppm (z +${rhrZ}, base ${assimilation.rhrBaseline30d.mean ?? '—'} ppm)`);
+      parts.push(
+        en
+          ? `Resting HR ${assimilation.rhrBaseline30d.current ?? '—'} bpm (z +${rhrZ}, base ${assimilation.rhrBaseline30d.mean ?? '—'} bpm)`
+          : `FC reposo ${assimilation.rhrBaseline30d.current ?? '—'} ppm (z +${rhrZ}, base ${assimilation.rhrBaseline30d.mean ?? '—'} ppm)`
+      );
     }
     signals.push({
       id: 'autonomic_drop',
@@ -37,12 +42,12 @@ export function appendRecoveryAndSleepSignals(
       preset: 'assimilation',
       severity: isStrong ? 'alert' : 'warning',
       direction: 'down',
-      title: 'Fatiga autonómica detectada',
+      title: en ? 'Autonomic fatigue detected' : 'Fatiga autonómica detectada',
       summary: `${parts.join(' · ')}${confounderNote}`,
       metricLabels: ['hrvMs', 'restingHrBpm'],
       value: hrvZ !== null && hrvZ <= -1.5 ? assimilation.hrvBaseline30d.current : assimilation.rhrBaseline30d.current,
       baseline: hrvZ !== null && hrvZ <= -1.5 ? assimilation.hrvBaseline30d.mean : assimilation.rhrBaseline30d.mean,
-      unit: hrvZ !== null && hrvZ <= -1.5 ? 'ms' : 'ppm',
+      unit: hrvZ !== null && hrvZ <= -1.5 ? 'ms' : en ? 'bpm' : 'ppm',
       confidence: resolveConfidence(['hrvMs', 'restingHrBpm'], cov),
       score: isStrong ? 95 : 85,
     });
@@ -52,7 +57,11 @@ export function appendRecoveryAndSleepSignals(
       parts.push(`HRV ${assimilation.hrvBaseline30d.current ?? '—'} ms (z +${hrvZ}, base ${assimilation.hrvBaseline30d.mean ?? '—'} ms)`);
     }
     if (rhrZ !== null && rhrZ <= -1.5) {
-      parts.push(`FC reposo ${assimilation.rhrBaseline30d.current ?? '—'} ppm (z ${rhrZ}, base ${assimilation.rhrBaseline30d.mean ?? '—'} ppm)`);
+      parts.push(
+        en
+          ? `Resting HR ${assimilation.rhrBaseline30d.current ?? '—'} bpm (z ${rhrZ}, base ${assimilation.rhrBaseline30d.mean ?? '—'} bpm)`
+          : `FC reposo ${assimilation.rhrBaseline30d.current ?? '—'} ppm (z ${rhrZ}, base ${assimilation.rhrBaseline30d.mean ?? '—'} ppm)`
+      );
     }
     signals.push({
       id: 'autonomic_peak',
@@ -60,12 +69,12 @@ export function appendRecoveryAndSleepSignals(
       preset: 'assimilation',
       severity: 'positive',
       direction: 'up',
-      title: 'Pico de recuperación autonómica',
+      title: en ? 'Autonomic recovery peak' : 'Pico de recuperación autonómica',
       summary: parts.join(' · '),
       metricLabels: ['hrvMs', 'restingHrBpm'],
       value: hrvZ !== null && hrvZ >= 1.5 ? assimilation.hrvBaseline30d.current : assimilation.rhrBaseline30d.current,
       baseline: hrvZ !== null && hrvZ >= 1.5 ? assimilation.hrvBaseline30d.mean : assimilation.rhrBaseline30d.mean,
-      unit: hrvZ !== null && hrvZ >= 1.5 ? 'ms' : 'ppm',
+      unit: hrvZ !== null && hrvZ >= 1.5 ? 'ms' : en ? 'bpm' : 'ppm',
       confidence: resolveConfidence(['hrvMs', 'restingHrBpm'], cov),
       score: 72,
     });
@@ -88,7 +97,11 @@ export function appendRecoveryAndSleepSignals(
   if (rrHit) {
     triggeredMetrics.push('respiratoryRateBrpm');
     const baseTxt = rr.baseline30d != null ? `, base ${rr.baseline30d}` : '';
-    strainParts.push(`FR ${rr.current ?? '—'} rpm (z +${rr.zScore30d}${baseTxt})`);
+    strainParts.push(
+      en
+        ? `RR ${rr.current ?? '—'} brpm (z +${rr.zScore30d}${baseTxt})`
+        : `FR ${rr.current ?? '—'} rpm (z +${rr.zScore30d}${baseTxt})`
+    );
   }
   if (tempHit) {
     triggeredMetrics.push('skinTempDeviationC');
@@ -114,7 +127,7 @@ export function appendRecoveryAndSleepSignals(
       : tempHit
         ? skinTemp.baseline30d
         : spo2.baseline30d;
-    const primaryUnit = rrHit ? 'rpm' : tempHit ? '°C' : '%';
+    const primaryUnit = rrHit ? (en ? 'brpm' : 'rpm') : tempHit ? '°C' : '%';
 
     signals.push({
       id: 'nocturnal_strain',
@@ -122,7 +135,7 @@ export function appendRecoveryAndSleepSignals(
       preset: 'sleep_autonomic',
       severity: isAlert ? 'alert' : 'warning',
       direction: 'down',
-      title: 'Posible enfermedad o estrés nocturno',
+      title: en ? 'Possible illness or nocturnal strain' : 'Posible enfermedad o estrés nocturno',
       summary: `${strainParts.join(' · ')}${confounderNote}`,
       metricLabels: ['respiratoryRateBrpm', 'skinTempDeviationC', 'spo2AvgPct'],
       value: primaryVal,
@@ -149,10 +162,20 @@ export function appendRecoveryAndSleepSignals(
       preset: 'assimilation',
       severity: ratio >= 1.5 ? 'alert' : 'warning',
       direction: 'up',
-      title: isTrainingLead ? 'Pico de carga de entreno (ACWR)' : 'Pico de carga activa (ACWR)',
-      summary: isTrainingLead
-        ? `ACWR entreno ${ratio} (7d ${assimilation.trainingAcwr.acute7dLoad} vs base semanal ${assimilation.trainingAcwr.chronic28dWeeklyLoad})`
-        : `ACWR actividad ${ratio} (7d ${assimilation.activityAcwr.acute7dAvgMin} min/d vs 28d ${assimilation.activityAcwr.chronic28dAvgMin} min/d)`,
+      title: en
+        ? isTrainingLead
+          ? 'Training load spike (ACWR)'
+          : 'Active load spike (ACWR)'
+        : isTrainingLead
+          ? 'Pico de carga de entreno (ACWR)'
+          : 'Pico de carga activa (ACWR)',
+      summary: en
+        ? isTrainingLead
+          ? `Training ACWR ${ratio} (7d ${assimilation.trainingAcwr.acute7dLoad} vs weekly base ${assimilation.trainingAcwr.chronic28dWeeklyLoad})`
+          : `Activity ACWR ${ratio} (7d ${assimilation.activityAcwr.acute7dAvgMin} min/d vs 28d ${assimilation.activityAcwr.chronic28dAvgMin} min/d)`
+        : isTrainingLead
+          ? `ACWR entreno ${ratio} (7d ${assimilation.trainingAcwr.acute7dLoad} vs base semanal ${assimilation.trainingAcwr.chronic28dWeeklyLoad})`
+          : `ACWR actividad ${ratio} (7d ${assimilation.activityAcwr.acute7dAvgMin} min/d vs 28d ${assimilation.activityAcwr.chronic28dAvgMin} min/d)`,
       metricLabels: isTrainingLead ? ['trainingAcwr'] : ['activeMinutes'],
       value: ratio,
       baseline: 1.0,
@@ -171,7 +194,9 @@ export function appendRecoveryAndSleepSignals(
         trainAcwr !== null && trainAcwr < 0.8 && (actAcwr === null || trainAcwr <= actAcwr);
       const ratio = isTrainingLow ? trainAcwr! : actAcwr!;
       const deloadNote = hasDeload
-        ? ` Coincide con semana de descarga (${strengthVolume.deloadWeeks[0]!.weekStartIso}, ${strengthVolume.deloadWeeks[0]!.effectiveSets} series).`
+        ? en
+          ? ` Matches deload week (${strengthVolume.deloadWeeks[0]!.weekStartIso}, ${strengthVolume.deloadWeeks[0]!.effectiveSets} sets).`
+          : ` Coincide con semana de descarga (${strengthVolume.deloadWeeks[0]!.weekStartIso}, ${strengthVolume.deloadWeeks[0]!.effectiveSets} series).`
         : '';
       signals.push({
         id: 'underload_deload',
@@ -179,12 +204,20 @@ export function appendRecoveryAndSleepSignals(
         preset: 'assimilation',
         severity: 'info',
         direction: 'down',
-        title: isTrainingLow
-          ? 'Carga de entreno por debajo de tu base (ACWR)'
-          : 'Carga activa por debajo de tu base (ACWR)',
-        summary: isTrainingLow
-          ? `ACWR entreno en ${ratio} (< 0.8), periodo de descarga o menor estímulo.${deloadNote}`
-          : `ACWR actividad en ${ratio} (< 0.8), periodo de descarga o menor estímulo.${deloadNote}`,
+        title: en
+          ? isTrainingLow
+            ? 'Training load below baseline (ACWR)'
+            : 'Active load below baseline (ACWR)'
+          : isTrainingLow
+            ? 'Carga de entreno por debajo de tu base (ACWR)'
+            : 'Carga activa por debajo de tu base (ACWR)',
+        summary: en
+          ? isTrainingLow
+            ? `Training ACWR at ${ratio} (< 0.8), deload phase or lower stimulus.${deloadNote}`
+            : `Activity ACWR at ${ratio} (< 0.8), deload phase or lower stimulus.${deloadNote}`
+          : isTrainingLow
+            ? `ACWR entreno en ${ratio} (< 0.8), periodo de descarga o menor estímulo.${deloadNote}`
+            : `ACWR actividad en ${ratio} (< 0.8), periodo de descarga o menor estímulo.${deloadNote}`,
         metricLabels: isTrainingLow ? ['trainingAcwr'] : ['activeMinutes'],
         value: ratio,
         baseline: 1.0,
@@ -200,12 +233,14 @@ export function appendRecoveryAndSleepSignals(
         preset: 'assimilation',
         severity: 'info',
         direction: 'down',
-        title: 'Semana de descarga detectada',
-        summary: `Semana del ${dw.weekStartIso} con bajada marcada de series (${dw.effectiveSets}).`,
+        title: en ? 'Deload week detected' : 'Semana de descarga detectada',
+        summary: en
+          ? `Week of ${dw.weekStartIso} with a marked drop in sets (${dw.effectiveSets}).`
+          : `Semana del ${dw.weekStartIso} con bajada marcada de series (${dw.effectiveSets}).`,
         metricLabels: ['effectiveSets'],
         value: dw.effectiveSets,
         baseline: null,
-        unit: 'series',
+        unit: en ? 'sets' : 'series',
         confidence: 'alta',
         score: 56,
       });
@@ -281,8 +316,10 @@ export function appendRecoveryAndSleepSignals(
       preset: 'sleep_autonomic',
       severity: debt7d >= 300 ? 'alert' : 'warning',
       direction: 'down',
-      title: 'Deuda acumulada de sueño (7 días)',
-      summary: `${debt7d} min acumulados por debajo de tu objetivo de ${sleepAutonomic.kpis.goalMinutes} min/noche.`,
+      title: en ? 'Accumulated sleep debt (7 days)' : 'Deuda acumulada de sueño (7 días)',
+      summary: en
+        ? `${debt7d} min accumulated below your ${sleepAutonomic.kpis.goalMinutes} min/night target.`
+        : `${debt7d} min acumulados por debajo de tu objetivo de ${sleepAutonomic.kpis.goalMinutes} min/noche.`,
       metricLabels: ['sleepMinutes'],
       value: debt7d,
       baseline: 0,
@@ -298,17 +335,27 @@ export function appendRecoveryAndSleepSignals(
   ) {
     const reasons: string[] = [];
     if (bedtimeStd !== null && bedtimeStd >= 55) {
-      reasons.push(`desviación al acostarse de ±${bedtimeStd} min`);
+      reasons.push(
+        en
+          ? `bedtime spread ±${bedtimeStd} min`
+          : `desviación al acostarse de ±${bedtimeStd} min`
+      );
     }
     if (weekendDelta !== null && Math.abs(weekendDelta) >= 75) {
-      reasons.push(`diferencia fin de semana vs entre semana de ${weekendDelta > 0 ? `+${weekendDelta}` : weekendDelta} min`);
+      reasons.push(
+        en
+          ? `weekend vs weekday shift ${weekendDelta > 0 ? `+${weekendDelta}` : weekendDelta} min`
+          : `diferencia fin de semana vs entre semana de ${weekendDelta > 0 ? `+${weekendDelta}` : weekendDelta} min`
+      );
     }
     let circScore = 68;
     if (input.period === 'day') {
       if (todayBedtimeDiffMin !== null && todayBedtimeDiffMin >= 60 && todayBedtimeClock) {
         circScore = 72;
         reasons.push(
-          `anoche a las ${todayBedtimeClock} (+${todayBedtimeDiffMin} min sobre tu media reciente${prev6AvgBedtimeClock ? ` de ${prev6AvgBedtimeClock}` : ''})`
+          en
+            ? `last night at ${todayBedtimeClock} (+${todayBedtimeDiffMin} min vs recent avg${prev6AvgBedtimeClock ? ` of ${prev6AvgBedtimeClock}` : ''})`
+            : `anoche a las ${todayBedtimeClock} (+${todayBedtimeDiffMin} min sobre tu media reciente${prev6AvgBedtimeClock ? ` de ${prev6AvgBedtimeClock}` : ''})`
         );
       } else if (sleepImprovedToday) {
         circScore = 52;
@@ -322,7 +369,7 @@ export function appendRecoveryAndSleepSignals(
       preset: 'sleep_autonomic',
       severity: 'warning',
       direction: 'neutral',
-      title: 'Irregularidad horaria de sueño',
+      title: en ? 'Irregular sleep schedule' : 'Irregularidad horaria de sueño',
       summary: reasons.join(' · '),
       metricLabels: ['sleepTiming', 'sleepMinutes'],
       value: bedtimeStd ?? (weekendDelta !== null ? Math.abs(weekendDelta) : null),
@@ -349,7 +396,9 @@ export function appendRecoveryAndSleepSignals(
       preset: 'sleep_autonomic',
       severity: 'warning',
       direction: top.id === 'preworkout_bedtime' ? 'up' : 'down',
-      title: 'Impacto repetido del pre-entreno en el sueño',
+      title: en
+        ? 'Repeated pre-workout impact on sleep'
+        : 'Impacto repetido del pre-entreno en el sueño',
       summary: top.interpretation,
       metricLabels: ['preWorkout', 'sleepMinutes', 'sleepTiming'],
       value: top.delta,

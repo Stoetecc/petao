@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
@@ -23,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -91,16 +93,24 @@ class MainActivity : ComponentActivity() {
                 val ui by vm.ui.collectAsState()
                 val ambient by isAmbient.collectAsState()
                 val draft = ui.appState.localDraft
+                val parentScreen = if (ambient) null else resolveParentScreen(ui.screen, draft?.sessionKind)
+                BackHandler(enabled = parentScreen != null) {
+                    parentScreen?.let(vm::navigate)
+                }
 
                 if (ambient && draft != null) {
                     val nowSec by vm.clockSec.collectAsState()
                     val elapsedMin = ((nowSec - draft.startedAt).coerceAtLeast(0L)) / 60L
                     val subtitle = if (draft.sessionKind == "indoor_climbing") {
-                        "${draft.climbingRoutes.count { it.isCompleted }}/${draft.climbingRoutes.size} vías"
+                        stringResource(
+                            R.string.common_routes_progress_fmt,
+                            draft.climbingRoutes.count { it.isCompleted },
+                            draft.climbingRoutes.size
+                        )
                     } else {
                         val done = draft.blocks.sumOf { b -> b.sets.count { it.isCompleted } }
                         val total = draft.blocks.sumOf { it.sets.size }
-                        "$done/$total series"
+                        stringResource(R.string.common_sets_progress_fmt, done, total)
                     }
                     Column(
                         modifier = Modifier
@@ -111,14 +121,14 @@ class MainActivity : ComponentActivity() {
                     ) {
                         TimeText()
                         Text(
-                            text = draft.name.ifBlank { "Petao" },
+                            text = draft.name.ifBlank { stringResource(R.string.app_name) },
                             color = PetaoColors.TextMuted,
                             fontSize = 14.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "$subtitle · ${elapsedMin}m",
+                            text = stringResource(R.string.common_ambient_summary_fmt, subtitle, elapsedMin),
                             color = PetaoColors.TextPrimary,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Normal
@@ -171,7 +181,7 @@ class MainActivity : ComponentActivity() {
                         if (draft != null && block != null) {
                             val ex = ui.appState.cachedExercises.firstOrNull { it.id == block.exerciseId }
                             EquipmentPickerScreen(
-                                exerciseName = ex?.name ?: "Equipamiento",
+                                exerciseName = ex?.name ?: stringResource(R.string.common_equipment),
                                 onSelect = { eq -> vm.selectBlockEquipment(screen.blockIndex, eq) },
                                 onBack = { vm.navigate(WearScreen.StrengthOverview) }
                             )
@@ -254,11 +264,7 @@ class MainActivity : ComponentActivity() {
                             draft = draft,
                             isBusy = ui.isBusy,
                             onBack = {
-                                if (draft.sessionKind == "indoor_climbing") {
-                                    vm.navigate(WearScreen.ClimbingSession)
-                                } else {
-                                    vm.navigate(WearScreen.StrengthOverview)
-                                }
+                                vm.navigate(resolveParentScreen(screen, draft.sessionKind) ?: WearScreen.Home)
                             },
                             onConfirmFinish = vm::finishWorkout
                         )

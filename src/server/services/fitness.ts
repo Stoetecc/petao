@@ -1,6 +1,7 @@
 import type Database from 'better-sqlite3';
 import type { DrizzleDb } from '../db/index.js';
 import { normalizeDiscomfortMap } from '../../shared/checkins.js';
+import type { AppLocale } from '../../shared/i18n.js';
 import type {
   BodyMetricDTO,
   BodyTelemetryDTO,
@@ -31,6 +32,7 @@ import {
 } from './fitness/body-metrics.js';
 import type { ClimbingRouteInput } from './fitness/climbing.js';
 import {
+  buildExercisePrecomputedMaps,
   createExercise,
   createExercisesFromLibrary,
   deleteExercise,
@@ -39,6 +41,7 @@ import {
   listExercises,
   updateExercise,
   type CreateExerciseInput,
+  type FitnessExercisePrecomputedMaps,
   type UpdateExerciseInput,
 } from './fitness/exercises.js';
 import {
@@ -77,6 +80,10 @@ import {
   type BodyTelemetrySettingsSnapshot,
 } from './fitness/body-telemetry.js';
 import { buildCardioRoutesOverview } from './fitness/cardio-overview.js';
+import {
+  importWorkoutTrack,
+  type ImportTrackResult,
+} from './fitness/track-import.js';
 import {
   countWorkouts,
   createWorkout,
@@ -142,8 +149,11 @@ export class FitnessService {
   }
 
   // Exercises
-  listExercises(includeArchived = false): FitnessExerciseDTO[] {
-    return listExercises(this.ctx, includeArchived);
+  listExercises(
+    includeArchived = false,
+    opts?: { exerciseIds?: number[]; precomputed?: FitnessExercisePrecomputedMaps }
+  ): FitnessExerciseDTO[] {
+    return listExercises(this.ctx, includeArchived, opts);
   }
 
   createExercise(input: CreateExerciseInput): FitnessExerciseDTO {
@@ -159,9 +169,10 @@ export class FitnessService {
   }
 
   createExercisesFromLibrary(
-    slugs: readonly string[]
+    slugs: readonly string[],
+    locale: AppLocale = 'es'
   ): { inserted: number; unarchived: number; createdIds: number[]; exercises: FitnessExerciseDTO[] } {
-    return createExercisesFromLibrary(this.ctx, slugs);
+    return createExercisesFromLibrary(this.ctx, slugs, locale);
   }
 
   getExerciseHistory(exerciseId: number, equipment?: string): ExerciseHistoryPointDTO[] {
@@ -173,8 +184,11 @@ export class FitnessService {
   }
 
   // Routines
-  listRoutines(includeArchived = false): FitnessRoutineDTO[] {
-    return listRoutines(this.ctx, includeArchived);
+  listRoutines(
+    includeArchived = false,
+    opts?: { routineId?: number; precomputed?: FitnessExercisePrecomputedMaps }
+  ): FitnessRoutineDTO[] {
+    return listRoutines(this.ctx, includeArchived, opts);
   }
 
   createRoutine(input: CreateRoutineInput): FitnessRoutineDTO {
@@ -199,14 +213,22 @@ export class FitnessService {
   getRoutineAudit(
     weeklyWorkoutGoal = 4,
     preset: RoutineAuditPreset = 'essential',
-    ignoredSubgroups: ReadonlyArray<MuscleSubgroup> = []
+    ignoredSubgroups: ReadonlyArray<MuscleSubgroup> = [],
+    locale: AppLocale = 'es'
   ): FitnessRoutineAuditDTO {
     const todayIso = getTodayIsoMadrid(new Date(), this.ctx.timeZone);
     const lookbackStart = shiftDateIso(todayIso, -90);
     const checkinStart = shiftDateIso(todayIso, -6);
 
-    const exercises = this.listExercises(false);
-    const routines = this.listRoutines(false);
+    const activeExerciseRows = this.ctx.sqlite
+      .prepare('SELECT id FROM fitness_exercises WHERE archived = 0')
+      .all() as Array<{ id: number }>;
+    const precomputed = buildExercisePrecomputedMaps(
+      this.ctx.sqlite,
+      activeExerciseRows.map((r) => r.id)
+    );
+    const exercises = this.listExercises(false, { precomputed });
+    const routines = this.listRoutines(false, { precomputed });
     const workouts = this.listWorkouts({ limit: 200, from: lookbackStart, to: todayIso });
 
     const checkinRows = this.ctx.sqlite
@@ -265,6 +287,7 @@ export class FitnessService {
       weeklyWorkoutGoal,
       preset,
       ignoredSubgroups,
+      locale,
     });
   }
 
@@ -352,12 +375,19 @@ export class FitnessService {
 
   getBodyTelemetry(
     settingsSnapshot: BodyTelemetrySettingsSnapshot,
-    options?: { todayIso?: string }
+    options?: { todayIso?: string; locale?: AppLocale }
   ): BodyTelemetryDTO {
     return buildBodyTelemetry(this.ctx, settingsSnapshot, options);
   }
 
-  getCardioOverview(window: CardioOverviewWindow = '90d'): CardioRoutesOverviewDTO {
-    return buildCardioRoutesOverview(this.ctx, window);
+  getCardioOverview(
+    window: CardioOverviewWindow = '90d',
+    locale: AppLocale = 'es'
+  ): CardioRoutesOverviewDTO {
+    return buildCardioRoutesOverview(this.ctx, window, locale);
+  }
+
+  importTrack(input: { filename?: string; content: string }, birthDateIso?: string | null): ImportTrackResult {
+    return importWorkoutTrack(this.ctx, input, birthDateIso);
   }
 }

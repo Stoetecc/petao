@@ -44,11 +44,23 @@ npm run coach:bench     # benchmark del Coach IA contra un servidor OpenAI /v1 l
 
 ---
 
-## 3. Flujo de Trabajo Git e Higiene del Repositorio
+## 3. Flujo de Trabajo Git, Releases e Higiene del Repositorio
 
 - **Ramas por tarea**: trabajar en ramas descriptivas (`feat/<slug>`, `fix/<slug>`, `refactor/<slug>`, `docs/<slug>`) o *worktrees* aislados en lugar de commitear a ciegas sobre `main` sin pasar antes `typecheck`, `test` y `build`.
 - **Commits atómicos**: usar *Conventional Commits* claros y concisos.
 - **Higiene Git**: no versionar nunca secretos ni artefactos locales (`.env`, `.env.*`, `AGENTS.local.md`, `docker-compose.override.yml`, bases de datos SQLite `*.db*`, `data/`, `dist/`, `node_modules/`, `wear/local.properties`, `*.apk`, `*.aab`, `*.jks`, `*.keystore`).
+
+### Formato obligatorio de notas de versión (GitHub Releases)
+
+Toda nota de versión publicada en GitHub Releases debe estructurarse siempre en **dos niveles** (primero impacto real para el usuario, después ingeniería interna):
+
+1. **Bloque principal para cualquier usuario (`## Qué cambia para ti en Petao vX.Y.Z`)**:
+   - Siempre al inicio, agrupado por áreas de uso real (p. ej. *Entrenamiento, rutinas y reloj (Wear OS)*, *Coach IA e informes diarios*, *Cuerpo y salud*).
+   - Escrito en **lenguaje claro y cotidiano**, centrándose en qué cambia, qué problema corrige o cómo mejora la experiencia al usar la aplicación.
+   - **Sin jerga interna**: no incluir en este bloque nombres de ficheros, funciones, tablas, esquemas (`*Schema`), identificadores internos ni siglas estadísticas/técnicas (`SSE`, `WAL`, `FDR`, `AR(1)`, `CSP`, etc.). Los cambios puramente internos (refactors, tests o CI) no se listan aquí.
+2. **Bloque técnico plegable al final (`<details>`)**:
+   - Separado con `---` y envuelto en un desplegable `<details><summary><strong>Detalles técnicos, arquitectura y CI (para desarrolladores y self-hosters)</strong></summary> ... </details>`.
+   - Reúne el detalle técnico riguroso: algoritmos y modelos estadísticos, contratos TypeScript/Kotlin, migraciones SQLite, rendimiento/bundling, nuevas suites de tests y cambios en Docker o CI/CD.
 
 ---
 

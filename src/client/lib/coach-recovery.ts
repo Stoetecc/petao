@@ -1,11 +1,39 @@
 /**
  * Notifica al Service Worker que invalide la caché de datos API (preservando /api/auth/status)
- * tras completar mutaciones IA que no pasan por el interceptor `fetch` del SW.
+ * tras completar mutaciones IA o cambios de idioma. Confirma el borrado vía MessageChannel con
+ * un timeout corto de 250 ms para no bloquear la interfaz si el SW está ocupado.
  */
-export function invalidateSwApiDataCache(): void {
-  if (typeof navigator !== 'undefined' && navigator.serviceWorker?.controller) {
-    navigator.serviceWorker.controller.postMessage({ type: 'INVALIDATE_API_DATA_CACHE' });
+export function invalidateSwApiDataCache(): Promise<void> {
+  if (typeof navigator === 'undefined' || !navigator.serviceWorker?.controller) {
+    return Promise.resolve();
   }
+  const controller = navigator.serviceWorker.controller;
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(finish, 250);
+    if (typeof MessageChannel !== 'function') {
+      try {
+        controller.postMessage({ type: 'INVALIDATE_API_DATA_CACHE' });
+      } catch {
+        // Ignorar fallo al enviar mensaje al SW
+      }
+      finish();
+      return;
+    }
+    try {
+      const channel = new MessageChannel();
+      channel.port1.onmessage = () => finish();
+      controller.postMessage({ type: 'INVALIDATE_API_DATA_CACHE' }, [channel.port2]);
+    } catch {
+      finish();
+    }
+  });
 }
 
 export interface PollRecoveredOptions<T> {

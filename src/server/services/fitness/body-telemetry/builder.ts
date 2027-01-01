@@ -18,6 +18,7 @@ import {
   DEFAULT_PERIMETER_REMINDER_EVE_TIME,
   DEFAULT_PERIMETER_REMINDER_INTERVAL_DAYS,
 } from '../../../../shared/defaults.js';
+import type { AppLocale } from '../../../../shared/i18n.js';
 import type {
   BodyPerimeterReminderDTO,
   BodyTelemetryDTO,
@@ -48,8 +49,10 @@ import {
 export function buildBodyTelemetry(
   ctx: FitnessDbContext,
   settingsSnapshot: BodyTelemetrySettingsSnapshot,
-  options?: { todayIso?: string }
+  options?: { todayIso?: string; locale?: AppLocale }
 ): BodyTelemetryDTO {
+  const locale: AppLocale = options?.locale ?? 'es';
+  const en = locale === 'en';
   const todayIso = options?.todayIso ?? getTodayIsoMadrid(new Date(), ctx.timeZone);
   const birthDate = settingsSnapshot.birthDate;
   const sex = settingsSnapshot.sex;
@@ -241,11 +244,11 @@ export function buildBodyTelemetry(
       : null;
 
   // Perimeters & Morphology
-  const waistStat = buildPerimeterStat('waist', 'Cintura', series, heightCm, sex, (p) => p.waistCm);
-  const chestStat = buildPerimeterStat('chest', 'Pecho', series, heightCm, sex, (p) => p.chestCm);
-  const hipStat = buildPerimeterStat('hip', 'Cadera', series, heightCm, sex, (p) => p.hipCm);
-  const armStat = buildPerimeterStat('arm', 'Brazo', series, heightCm, sex, (p) => p.armCm);
-  const thighStat = buildPerimeterStat('thigh', 'Muslo', series, heightCm, sex, (p) => p.thighCm);
+  const waistStat = buildPerimeterStat('waist', en ? 'Waist' : 'Cintura', series, heightCm, sex, (p) => p.waistCm);
+  const chestStat = buildPerimeterStat('chest', en ? 'Chest' : 'Pecho', series, heightCm, sex, (p) => p.chestCm);
+  const hipStat = buildPerimeterStat('hip', en ? 'Hip' : 'Cadera', series, heightCm, sex, (p) => p.hipCm);
+  const armStat = buildPerimeterStat('arm', en ? 'Arm' : 'Brazo', series, heightCm, sex, (p) => p.armCm);
+  const thighStat = buildPerimeterStat('thigh', en ? 'Thigh' : 'Muslo', series, heightCm, sex, (p) => p.thighCm);
 
   const whtrRes =
     waistStat.latestCm !== null && heightCm !== null
@@ -274,11 +277,11 @@ export function buildBodyTelemetry(
 
   // Tissue partition across 5 windows
   const tissuePartitionByWindow: Record<BodyTelemetryWindow, BodyTissuePartitionWindowDTO> = {
-    '30d': computeTissuePartitionForWindow(series, '30d', todayIso),
-    '90d': computeTissuePartitionForWindow(series, '90d', todayIso),
-    '180d': computeTissuePartitionForWindow(series, '180d', todayIso),
-    '365d': computeTissuePartitionForWindow(series, '365d', todayIso),
-    all: computeTissuePartitionForWindow(series, 'all', todayIso),
+    '30d': computeTissuePartitionForWindow(series, '30d', todayIso, locale),
+    '90d': computeTissuePartitionForWindow(series, '90d', todayIso, locale),
+    '180d': computeTissuePartitionForWindow(series, '180d', todayIso, locale),
+    '365d': computeTissuePartitionForWindow(series, '365d', todayIso, locale),
+    all: computeTissuePartitionForWindow(series, 'all', todayIso, locale),
   };
 
   const energyFlux28d = computeEnergyFlux28d(ctx.sqlite, todayIso, emaSeries, bmrKcal);
@@ -287,7 +290,8 @@ export function buildBodyTelemetry(
     todayIso,
     refWeight,
     emaSeries,
-    emaByDate
+    emaByDate,
+    locale
   );
 
   const perimeterReminder: BodyPerimeterReminderDTO =

@@ -15,8 +15,14 @@ import { AddStrengthExerciseModal } from '../src/client/components/fitness/sessi
 import { StrengthWorkoutConfirmModals } from '../src/client/components/fitness/sessions/StrengthWorkoutConfirmModals.js';
 import { LiveRestTimerBar } from '../src/client/components/fitness/sessions/LiveRestTimerBar.js';
 import { StrengthExerciseBlockCard } from '../src/client/components/fitness/sessions/StrengthExerciseBlockCard.js';
+import { FitnessSectionHeader } from '../src/client/components/fitness/FitnessSectionHeader.js';
+import { PreWorkoutBriefingCard } from '../src/client/components/health-coach/PreWorkoutBriefingCard.js';
+import { ExerciseCatalogSection } from '../src/client/components/fitness/routines/ExerciseCatalogSection.js';
+import { RoutinesSection } from '../src/client/components/fitness/routines/RoutinesSection.js';
+import { ToastProvider } from '../src/client/components/Toast.js';
 import { DateInput } from '../src/client/components/DateInput.js';
 import { ModalDialog } from '../src/client/components/ModalDialog.js';
+import type { CoachPreWorkoutBriefingDTO, FitnessExerciseDTO } from '../src/shared/types.js';
 
 function makeDraft(): ActiveWorkoutDraft {
   return {
@@ -177,6 +183,9 @@ describe('PR 6 — Mobile UX, A11y y Rendimiento React', () => {
           cadenceEnabled={false}
           cycleSecondsByUid={{}}
           onMoveBlock={() => {}}
+          onRequestSubstituteBlock={() => {}}
+          canSuggestWarmup={false}
+          onInsertWarmupSets={() => {}}
           onRequestDeleteBlock={() => {}}
           onDeleteBlockDirect={() => {}}
           onSelectBlockEquipment={() => {}}
@@ -217,5 +226,185 @@ describe('PR 6 — Mobile UX, A11y y Rendimiento React', () => {
     fireEvent.click(calBtn);
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(onCloseDialog).not.toHaveBeenCalled();
+  });
+
+  it('FitnessSectionHeader solo muestra Entreno libre y Escalar en section="sessions"', () => {
+    const { rerender } = render(
+      wrap(
+        <FitnessSectionHeader
+          section="routines"
+          onStartEmptyWorkout={() => {}}
+          onStartClimbingWorkout={() => {}}
+        />
+      )
+    );
+    expect(screen.queryByRole('button', { name: /Entreno libre/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Sesión de escalada/i })).toBeNull();
+
+    rerender(
+      wrap(
+        <FitnessSectionHeader
+          section="sessions"
+          onStartEmptyWorkout={() => {}}
+          onStartClimbingWorkout={() => {}}
+        />
+      )
+    );
+    expect(screen.getByRole('button', { name: /Entreno libre/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Sesión de escalada/i })).toBeTruthy();
+  });
+
+  it('PreWorkoutBriefingCard pliega grupos >= 85% detrás de +N frescos cuando hay grupos < 85%', () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    const mockBriefing: CoachPreWorkoutBriefingDTO = {
+      dateIso: '2026-12-30',
+      trafficLight: 'green',
+      trafficReason: 'OK',
+      hrvMs: null,
+      hrvZ: null,
+      restingHrBpm: null,
+      restingHrZ: null,
+      sleepMinutes: null,
+      acwr: 1.0,
+      monotony: null,
+      respiratoryRateBrpm: null,
+      respiratoryRateZ: null,
+      skinTempDeviationC: null,
+      spo2AvgPct: null,
+      sessionKind: 'strength',
+      recommendedRoutine: null,
+      selectedRoutine: null,
+      muscleFreshness: [
+        {
+          muscleGroup: 'chest',
+          label: 'Pecho',
+          freshnessPct: 60,
+          status: 'recovering',
+          effectiveSets7d: 8,
+          lastTrainedDateIso: '2026-12-28',
+          hoursSinceLast: 48,
+          recentSecondaryFromClimbing: false,
+        },
+        {
+          muscleGroup: 'quads',
+          label: 'Cuádriceps',
+          freshnessPct: 95,
+          status: 'fresh',
+          effectiveSets7d: 2,
+          lastTrainedDateIso: '2026-12-22',
+          hoursSinceLast: 192,
+          recentSecondaryFromClimbing: false,
+        },
+        {
+          muscleGroup: 'calves',
+          label: 'Gemelos',
+          freshnessPct: 100,
+          status: 'fresh',
+          effectiveSets7d: 0,
+          lastTrainedDateIso: null,
+          hoursSinceLast: null,
+          recentSecondaryFromClimbing: false,
+        },
+      ],
+      exerciseTargets: [],
+      activePlaybookRules: [],
+      discomfortAlerts: [],
+      climbingContext: null,
+      llmAdvice: null,
+      llmCached: false,
+      llmModel: null,
+      llmMs: null,
+      llmRunId: null,
+    };
+    qc.setQueryData(['coach-pre-workout', 'auto', 'es'], mockBriefing);
+
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <ToastProvider>
+            <PreWorkoutBriefingCard
+              routines={[]}
+              onStartRoutine={() => {}}
+              onStartClimbing={() => {}}
+            />
+          </ToastProvider>
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+
+    expect(screen.getByText(/60%/)).toBeTruthy();
+    expect(screen.queryByText(/95%/)).toBeNull();
+    const toggleBtn = screen.getByRole('button', { name: '+2 frescos' });
+    fireEvent.click(toggleBtn);
+    expect(screen.getByText(/95%/)).toBeTruthy();
+    expect(screen.getByText(/100%/)).toBeTruthy();
+  });
+
+  it('ExerciseCatalogSection limita a 12 ejercicios sin filtro y despliega con Mostrar todos (N)', () => {
+    const manyExercises: FitnessExerciseDTO[] = Array.from({ length: 15 }, (_, i) => ({
+      id: i + 1,
+      name: `Ejercicio ${i + 1}`,
+      muscleGroup: 'chest',
+      secondaryMuscles: [],
+      primarySubgroups: [],
+      secondarySubgroups: [],
+      equipment: 'barbell',
+      loadMode: 'weight',
+      loadUnit: null,
+      loadOptions: [],
+      notes: null,
+      archived: false,
+      workoutCount: 0,
+      bestWeightKg: null,
+      best1RmKg: null,
+      previousSession: null,
+      byEquipment: [],
+      createdAt: 0,
+      updatedAt: 0,
+    }));
+
+    render(
+      wrap(
+        <ToastProvider>
+          <ExerciseCatalogSection exercises={manyExercises} />
+        </ToastProvider>
+      )
+    );
+
+    expect(screen.getByText('Ejercicio 12')).toBeTruthy();
+    expect(screen.queryByText('Ejercicio 13')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Mostrar todos (15)' }));
+    expect(screen.getByText('Ejercicio 15')).toBeTruthy();
+  });
+
+  it('RoutinesSection abre RoutineEditorCard dentro de ModalDialog', () => {
+    if (typeof HTMLDialogElement !== 'undefined' && !HTMLDialogElement.prototype.showModal) {
+      HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
+        this.setAttribute('open', '');
+      };
+      HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
+        this.removeAttribute('open');
+      };
+    }
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    qc.setQueryData(['fitness-routines-archived'], []);
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <ToastProvider>
+            <RoutinesSection
+              routines={[]}
+              exercises={[]}
+              exerciseMap={new Map()}
+              onStartRoutine={() => {}}
+            />
+          </ToastProvider>
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Nueva rutina/i }));
+    expect(screen.getByRole('dialog')).toBeTruthy();
   });
 });

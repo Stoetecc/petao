@@ -5,6 +5,7 @@ import {
   FitnessPageSkeleton,
   FitnessSectionHeader,
 } from '../components/fitness/FitnessSectionHeader.js';
+import { FitnessQueryErrorCard } from '../components/FitnessQueryErrorCard.js';
 import { ExerciseCatalogSection } from '../components/fitness/routines/ExerciseCatalogSection.js';
 import { RoutineSequenceSection } from '../components/fitness/routines/RoutineSequenceSection.js';
 import { RoutinesSection } from '../components/fitness/routines/RoutinesSection.js';
@@ -24,7 +25,7 @@ export function RoutinesPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const { selectedYear } = useFitnessViewPreferences();
-  const { data, isLoading } = useFitnessOverview(selectedYear);
+  const { data, isLoading, isError, isFetching, refetch } = useFitnessOverview(selectedYear);
   const {
     exerciseMap,
     startEmptyWorkout,
@@ -38,7 +39,30 @@ export function RoutinesPage() {
     navigate(SECTION_PATHS.routines, { replace: true, state: null });
   }, [navigate]);
 
-  if (isLoading || !data) {
+  if (isLoading && !data) {
+    return <FitnessPageSkeleton />;
+  }
+
+  if (isError && !data) {
+    return (
+      <div className="space-y-5">
+        <FitnessSectionHeader
+          section="routines"
+          onStartEmptyWorkout={startEmptyWorkout}
+          onStartClimbingWorkout={() => {
+            void startClimbingWorkout();
+          }}
+        />
+        <FitnessQueryErrorCard
+          accent="orange"
+          isRetrying={isFetching}
+          onRetry={() => void refetch()}
+        />
+      </div>
+    );
+  }
+
+  if (!data) {
     return <FitnessPageSkeleton />;
   }
 
@@ -66,13 +90,13 @@ export function RoutinesPage() {
           }}
         />
 
+        <RoutineSequenceSection routines={routines} />
+
         <ExerciseCatalogSection
           exercises={exercises}
           openNewTrigger={Boolean(navState?.openNewExercise)}
           onConsumeOpenNewTrigger={consumeNavTrigger}
         />
-
-        <RoutineSequenceSection routines={routines} />
 
         <SubgroupRoutineStudioSection exercises={exercises} />
       </div>

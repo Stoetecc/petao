@@ -11,7 +11,8 @@ object DraftMutations {
         restAlertSec: Int,
         nowMs: Long,
         makeSetUid: () -> String,
-        makeBlockUid: () -> String = { "blk_${java.util.UUID.randomUUID().toString().replace("-", "").take(10)}" }
+        makeBlockUid: () -> String = { "blk_${java.util.UUID.randomUUID().toString().replace("-", "").take(10)}" },
+        exerciseFallbackPrefix: String = "Ejercicio"
     ): Pair<ActiveWorkoutDraft, List<LiveExerciseLite>> {
         val blocks = routine.items.map { item ->
             val defaultReps = WorkoutDomainLogic.computeDefaultReps(item.targetRepsMin, item.targetRepsMax)
@@ -42,7 +43,7 @@ object DraftMutations {
         val offlineExercises = routine.items.map { item ->
             LiveExerciseLite(
                 id = item.exerciseId,
-                name = item.exerciseName.ifBlank { "Ejercicio #${item.exerciseId}" },
+                name = item.exerciseName.ifBlank { "$exerciseFallbackPrefix #${item.exerciseId}" },
                 equipment = item.equipment,
                 loadMode = item.loadMode,
                 loadUnit = item.loadUnit,
@@ -70,12 +71,13 @@ object DraftMutations {
         dateIso: String,
         startedAtSec: Long,
         restAlertSec: Int,
-        nowMs: Long
+        nowMs: Long,
+        defaultName: String = "Escalada indoor"
     ): ActiveWorkoutDraft {
         return ActiveWorkoutDraft(
             clientRequestId = clientRequestId,
             sessionKind = "indoor_climbing",
-            name = "Escalada indoor",
+            name = defaultName,
             dateIso = dateIso,
             startedAt = startedAtSec,
             restAlertSec = restAlertSec,
@@ -166,6 +168,7 @@ object DraftMutations {
         draft: ActiveWorkoutDraft,
         warmupColors: List<String>,
         nowMs: Long,
+        warmupNote: String = "Calentamiento",
         makeRouteUid: () -> String
     ): ActiveWorkoutDraft {
         val warmups = warmupColors.map { colorId ->
@@ -174,7 +177,7 @@ object DraftMutations {
                 colors = listOf(colorId),
                 attempts = 1,
                 isCompleted = false,
-                notes = "Calentamiento",
+                notes = warmupNote,
                 updatedAtMs = nowMs
             )
         }
@@ -262,17 +265,17 @@ object DraftMutations {
         return updatedDraft to nextPendingIdx
     }
 
-    fun validateDraftForFinish(draft: ActiveWorkoutDraft): String? {
+    fun validateDraftForFinish(draft: ActiveWorkoutDraft, isEnglish: Boolean = false): String? {
         if (draft.sessionKind == "indoor_climbing") {
             if (draft.climbingRoutes.isEmpty()) {
-                return "Añade al menos una vía antes de guardar"
+                return if (isEnglish) "Add at least one route before saving" else "Añade al menos una vía antes de guardar"
             }
         } else {
             val hasValidSet = draft.blocks.any { b ->
                 b.sets.any { WorkoutDomainLogic.parseReps(it.repsInput) > 0.0 || it.isCompleted }
             }
             if (!hasValidSet) {
-                return "Añade al menos una serie válida antes de guardar"
+                return if (isEnglish) "Add at least one valid set before saving" else "Añade al menos una serie válida antes de guardar"
             }
         }
         return null

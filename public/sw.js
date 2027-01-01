@@ -60,7 +60,9 @@ function isSwrApiPath(pathname) {
     pathname.startsWith('/api/checkins/') ||
     pathname === '/api/health-coach/pre-workout' ||
     pathname === '/api/health-coach/playbook' ||
-    pathname === '/api/health-coach/analytics'
+    pathname === '/api/health-coach/analytics' ||
+    pathname === '/api/wrapped' ||
+    /^\/api\/wrapped\/\d{4}$/.test(pathname)
   ) {
     return true;
   }
@@ -89,8 +91,19 @@ function isLongRunningApiMutation(pathname) {
     /^\/api\/health-coach\/post-workout\/\d+\/generate$/.test(pathname) ||
     pathname.startsWith('/api/health-coach/chat/') ||
     /^\/api\/wrapped\/[^/]+\/generate$/.test(pathname) ||
+    /^\/api\/wrapped\/[^/]+\/regenerate-profile$/.test(pathname) ||
     /^\/api\/wrapped\/[^/]+\/reroll-character$/.test(pathname)
   );
+}
+
+function offlineText(request, kind) {
+  const isEn = request && request.headers && request.headers.get('X-Petao-Locale') === 'en';
+  if (kind === 'no_cache') {
+    return isEn
+      ? 'Offline and no local cached data'
+      : 'Sin conexión y sin datos en caché local';
+  }
+  return isEn ? 'Offline' : 'Sin conexión';
 }
 
 function fetchWithTimeout(request, timeoutMs) {
@@ -180,9 +193,17 @@ self.addEventListener('message', (event) => {
   if (data.type === 'CLEAR_API_CACHE') {
     bumpApiCacheGeneration();
     revalidationCooldownUntil.clear();
-    event.waitUntil(caches.delete(API_CACHE));
+    event.waitUntil(
+      caches.delete(API_CACHE).finally(() => {
+        event.ports?.[0]?.postMessage({ ok: true });
+      })
+    );
   } else if (data.type === 'INVALIDATE_API_DATA_CACHE') {
-    event.waitUntil(invalidateApiDataCache());
+    event.waitUntil(
+      invalidateApiDataCache().finally(() => {
+        event.ports?.[0]?.postMessage({ ok: true });
+      })
+    );
   } else if (data.type === 'SKIP_WAITING') {
     event.waitUntil(self.skipWaiting());
   }
@@ -258,7 +279,7 @@ self.addEventListener('fetch', (event) => {
           const cached = await cache.match(request);
           return (
             cached ||
-            new Response(JSON.stringify({ error: 'Sin conexión' }), {
+            new Response(JSON.stringify({ error: offlineText(request, 'offline') }), {
               status: 503,
               headers: { 'Content-Type': 'application/json; charset=utf-8' },
             })
@@ -333,7 +354,7 @@ self.addEventListener('fetch', (event) => {
       event.respondWith(
         revalidateAndStore(null, false).catch(
           () =>
-            new Response(JSON.stringify({ error: 'Sin conexión' }), {
+            new Response(JSON.stringify({ error: offlineText(request, 'offline') }), {
               status: 503,
               headers: { 'Content-Type': 'application/json; charset=utf-8' },
             })
@@ -357,7 +378,7 @@ self.addEventListener('fetch', (event) => {
           return await revalidateAndStore(null, false);
         } catch {
           return new Response(
-            JSON.stringify({ error: 'Sin conexión y sin datos en caché local' }),
+            JSON.stringify({ error: offlineText(request, 'no_cache') }),
             {
               status: 503,
               headers: { 'Content-Type': 'application/json; charset=utf-8' },
@@ -414,7 +435,7 @@ self.addEventListener('fetch', (event) => {
           const cached = (await cache.match(request)) || (await cache.match(fallbackUrl));
           return (
             cached ||
-            new Response('Sin conexión', {
+            new Response(offlineText(request, 'offline'), {
               status: 503,
               headers: { 'Content-Type': 'text/plain; charset=utf-8' },
             })

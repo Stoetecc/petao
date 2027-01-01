@@ -1,3 +1,4 @@
+import type { AppLocale } from '../../../shared/i18n.js';
 import { round1, round2 } from '../../../shared/math.js';
 import type {
   CoachExerciseTargetDTO,
@@ -65,7 +66,9 @@ export function buildExerciseTargetsForRoutine(params: {
   systemicRed?: boolean;
   freshnessByMuscle: Map<string, CoachMuscleFreshnessDTO>;
   discomfortByMuscle?: Map<MuscleGroup, { severity: DiscomfortSeverity; labels: string[] }>;
+  locale?: AppLocale;
 }): CoachExerciseTargetDTO[] {
+  const en = params.locale === 'en';
   interface LatestExerciseSnapshot {
     dateIso: string;
     bestWeightKg: number;
@@ -88,13 +91,68 @@ export function buildExerciseTargetsForRoutine(params: {
 
   // Track last 2 difficulties per exercise (within 21 days of todayIso), 1 entry max per workout
   const recentDifficultiesByExercise = new Map<number, WorkoutPerceivedDifficulty[]>();
+  const recentDeloadDateByExercise = new Map<number, string>();
+  const fallbackDeloadByExAndEquip = new Map<string, LatestExerciseSnapshot>();
+  const fallbackDeloadByEx = new Map<number, LatestExerciseSnapshot>();
   const cutoff21 = params.todayIso ? shiftDateIso(params.todayIso, -21) : null;
+  const cutoff14 = params.todayIso ? shiftDateIso(params.todayIso, -14) : null;
 
   // Workouts are sorted ASC, so iterate backwards to inspect most recent manual session first
   for (let i = params.workouts.length - 1; i >= 0; i--) {
     const w = params.workouts[i]!;
     if (params.todayIso && w.dateIso > params.todayIso) continue;
     if (w.source !== 'manual') continue;
+    if (w.isDeload) {
+      if (!cutoff14 || w.dateIso >= cutoff14) {
+        for (const s of w.sets) {
+          if (s.isCompleted && s.setType !== 'warmup' && !recentDeloadDateByExercise.has(s.exerciseId)) {
+            recentDeloadDateByExercise.set(s.exerciseId, w.dateIso);
+          }
+        }
+      }
+      // Guardar fallback solo por si un ejercicio no tiene ninguna sesión normal previa
+      const deloadEffByKey = new Map<string, WorkoutSetRow[]>();
+      for (const s of w.sets) {
+        if (!s.isCompleted || s.setType === 'warmup') continue;
+        const key = `${s.exerciseId}::${s.equipment ?? ''}`;
+        if (fallbackDeloadByExAndEquip.has(key)) continue;
+        const arr = deloadEffByKey.get(key);
+        if (arr) arr.push(s);
+        else deloadEffByKey.set(key, [s]);
+      }
+      for (const [key, sets] of deloadEffByKey.entries()) {
+        const firstSet = sets[0]!;
+        let bestSet = firstSet;
+        for (const s of sets) {
+          if (
+            firstSet.loadMode === 'assisted'
+              ? s.weightKg < bestSet.weightKg
+              : s.weightKg > bestSet.weightKg || (s.weightKg === bestSet.weightKg && s.reps > bestSet.reps)
+          ) {
+            bestSet = s;
+          }
+        }
+        const snap: LatestExerciseSnapshot = {
+          dateIso: w.dateIso,
+          bestWeightKg: bestSet.weightKg,
+          bestReps: bestSet.reps,
+          e1RmKg:
+            firstSet.loadMode === 'weight' && bestSet.weightKg > 0 && bestSet.reps > 0
+              ? round1(computeEstimated1Rm(bestSet.weightKg, bestSet.reps))
+              : null,
+          avgRir: null,
+          repDropPct: null,
+          lastEquipment: bestSet.equipment ?? null,
+          hadFailureSet: false,
+          setsAtCeiling: 0,
+        };
+        fallbackDeloadByExAndEquip.set(key, snap);
+        if (!fallbackDeloadByEx.has(firstSet.exerciseId)) {
+          fallbackDeloadByEx.set(firstSet.exerciseId, snap);
+        }
+      }
+      continue;
+    }
     const effByExAndEquip = new Map<string, WorkoutSetRow[]>();
     const seenDifficultyInWorkout = new Set<number>();
     for (const s of w.sets) {
@@ -202,8 +260,11 @@ export function buildExerciseTargetsForRoutine(params: {
     const equipKey = `${it.exercise_id}::${it.equipment ?? ''}`;
     const prevBase =
       it.equipment != null
-        ? latestByExerciseAndEquip.get(equipKey)
-        : latestByExercise.get(it.exercise_id);
+        ? (latestByExerciseAndEquip.get(equipKey) ?? fallbackDeloadByExAndEquip.get(equipKey))
+        : (latestByExercise.get(it.exercise_id) ?? fallbackDeloadByEx.get(it.exercise_id));
+    const recentDeloadDate = recentDeloadDateByExercise.get(it.exercise_id) ?? null;
+    const isReentryAfterDeload =
+      recentDeloadDate != null && prevBase != null && recentDeloadDate > prevBase.dateIso;
     const recentDiffs = recentDifficultiesByExercise.get(it.exercise_id) ?? [];
     const prev = prevBase
       ? {
@@ -252,8 +313,11 @@ export function buildExerciseTargetsForRoutine(params: {
         recommendedReps: it.target_reps_min,
         recommendedRir: discomfortSeverity && discomfortSeverity >= 2 ? 3 : 2,
         progressionAction: 'new',
-        rationale:
-          discomfortSeverity && discomfortSeverity >= 2
+        rationale: en
+          ? discomfortSeverity && discomfortSeverity >= 2
+            ? `No prior history; discomfort in ${discomfortLabelStr}: start very light (RIR 3+).`
+            : `No prior history; aim for RIR 2-3 at ${it.target_reps_min} reps.`
+          : discomfortSeverity && discomfortSeverity >= 2
             ? `Sin historial previo; hay molestia en ${discomfortLabelStr}: empieza muy suave (RIR 3+).`
             : `Sin historial previo; arranca buscando RIR 2-3 en ${it.target_reps_min} reps.`,
       };
@@ -283,11 +347,17 @@ export function buildExerciseTargetsForRoutine(params: {
           recommendedReps: it.target_reps_min,
           recommendedRir: 3,
           progressionAction: 'deload',
-          rationale: severeDiscomfort
-            ? `Molestia alta en ${discomfortLabelStr}: descarga preventiva (+5 kg de ayuda).`
-            : isSystemicRed
-              ? 'Descarga preventiva por semáforo rojo (+5 kg de ayuda para descargar).'
-              : `${freshness?.label ?? it.muscle_group} aún fatigado (${freshness?.freshnessPct ?? 0}%): descarga controlada (+5 kg de ayuda).`,
+          rationale: en
+            ? severeDiscomfort
+              ? `High discomfort in ${discomfortLabelStr}: preventive deload (+5 kg assist).`
+              : isSystemicRed
+                ? 'Preventive deload due to red light (+5 kg assist).'
+                : `${freshness?.label ?? it.muscle_group} still fatigued (${freshness?.freshnessPct ?? 0}%): controlled deload (+5 kg assist).`
+            : severeDiscomfort
+              ? `Molestia alta en ${discomfortLabelStr}: descarga preventiva (+5 kg de ayuda).`
+              : isSystemicRed
+                ? 'Descarga preventiva por semáforo rojo (+5 kg de ayuda para descargar).'
+                : `${freshness?.label ?? it.muscle_group} aún fatigado (${freshness?.freshnessPct ?? 0}%): descarga controlada (+5 kg de ayuda).`,
         };
       }
       if (isCustomNumber) {
@@ -305,11 +375,17 @@ export function buildExerciseTargetsForRoutine(params: {
           recommendedReps: Math.max(1, Math.round(nextFullRep * 0.85)),
           recommendedRir: 3,
           progressionAction: 'deload',
-          rationale: severeDiscomfort
-            ? `Molestia alta en ${discomfortLabelStr}: descarga preventiva bajando intensidad.`
-            : isSystemicRed
-              ? 'Descarga preventiva por semáforo rojo: reduce nivel/repeticiones con margen RIR 3.'
-              : `${freshness?.label ?? it.muscle_group} aún fatigado (${freshness?.freshnessPct ?? 0}%): descarga controlada.`,
+          rationale: en
+            ? severeDiscomfort
+              ? `High discomfort in ${discomfortLabelStr}: preventive deload, lower intensity.`
+              : isSystemicRed
+                ? 'Preventive deload due to red light: lower level/reps with RIR 3 margin.'
+                : `${freshness?.label ?? it.muscle_group} still fatigued (${freshness?.freshnessPct ?? 0}%): controlled deload.`
+            : severeDiscomfort
+              ? `Molestia alta en ${discomfortLabelStr}: descarga preventiva bajando intensidad.`
+              : isSystemicRed
+                ? 'Descarga preventiva por semáforo rojo: reduce nivel/repeticiones con margen RIR 3.'
+                : `${freshness?.label ?? it.muscle_group} aún fatigado (${freshness?.freshnessPct ?? 0}%): descarga controlada.`,
         };
       }
       if (isOptionsOrBodyweight || prev.bestWeightKg <= 0) {
@@ -327,11 +403,17 @@ export function buildExerciseTargetsForRoutine(params: {
           recommendedReps: deloadReps,
           recommendedRir: 3,
           progressionAction: 'deload',
-          rationale: severeDiscomfort
-            ? `Molestia alta en ${discomfortLabelStr}: descarga preventiva (-15% reps con margen RIR 3).`
-            : isSystemicRed
-              ? 'Descarga preventiva por semáforo rojo (-15% reps con margen RIR 3).'
-              : `${freshness?.label ?? it.muscle_group} aún fatigado (${freshness?.freshnessPct ?? 0}%): descarga controlada (-15% reps).`,
+          rationale: en
+            ? severeDiscomfort
+              ? `High discomfort in ${discomfortLabelStr}: preventive deload (-15% reps, RIR 3 margin).`
+              : isSystemicRed
+                ? 'Preventive deload due to red light (-15% reps, RIR 3 margin).'
+                : `${freshness?.label ?? it.muscle_group} still fatigued (${freshness?.freshnessPct ?? 0}%): controlled deload (-15% reps).`
+            : severeDiscomfort
+              ? `Molestia alta en ${discomfortLabelStr}: descarga preventiva (-15% reps con margen RIR 3).`
+              : isSystemicRed
+                ? 'Descarga preventiva por semáforo rojo (-15% reps con margen RIR 3).'
+                : `${freshness?.label ?? it.muscle_group} aún fatigado (${freshness?.freshnessPct ?? 0}%): descarga controlada (-15% reps).`,
         };
       }
       const rawDeload = roundToIncrement(prev.bestWeightKg * 0.9, 1.25);
@@ -350,11 +432,17 @@ export function buildExerciseTargetsForRoutine(params: {
         recommendedReps: it.target_reps_min,
         recommendedRir: 3,
         progressionAction: 'deload',
-        rationale: severeDiscomfort
-          ? `Molestia alta en ${discomfortLabelStr}: descarga preventiva (-10% carga).`
-          : isSystemicRed
-            ? 'Descarga preventiva por semáforo rojo (-10% carga).'
-            : `${freshness?.label ?? it.muscle_group} aún fatigado (${freshness?.freshnessPct ?? 0}%): descarga controlada.`,
+        rationale: en
+          ? severeDiscomfort
+            ? `High discomfort in ${discomfortLabelStr}: preventive deload (-10% load).`
+            : isSystemicRed
+              ? 'Preventive deload due to red light (-10% load).'
+              : `${freshness?.label ?? it.muscle_group} still fatigued (${freshness?.freshnessPct ?? 0}%): controlled deload.`
+          : severeDiscomfort
+            ? `Molestia alta en ${discomfortLabelStr}: descarga preventiva (-10% carga).`
+            : isSystemicRed
+              ? 'Descarga preventiva por semáforo rojo (-10% carga).'
+              : `${freshness?.label ?? it.muscle_group} aún fatigado (${freshness?.freshnessPct ?? 0}%): descarga controlada.`,
       };
     }
 
@@ -396,8 +484,11 @@ export function buildExerciseTargetsForRoutine(params: {
           recommendedReps: it.target_reps_min,
           recommendedRir: 2,
           progressionAction: 'push',
-          rationale:
-            nextAssist === 0
+          rationale: en
+            ? nextAssist === 0
+              ? `Reached ${repsCeiling}-rep ceiling with low fatigue: try unassisted (${it.target_reps_min} reps).`
+              : `Reached ${repsCeiling}-rep ceiling with low fatigue: remove -${step} kg assist.`
+            : nextAssist === 0
               ? `Techo de ${repsCeiling} reps alcanzado con baja fatiga: prueba sin ayuda (${it.target_reps_min} reps).`
               : `Techo de ${repsCeiling} reps alcanzado con baja fatiga: quita -${step} kg de ayuda.`,
         };
@@ -417,10 +508,31 @@ export function buildExerciseTargetsForRoutine(params: {
           recommendedReps: it.target_reps_min,
           recommendedRir: 2,
           progressionAction: 'push',
-          rationale: `Techo de ${repsCeiling} reps alcanzado con baja fatiga: sube +1 nivel/unidad.`,
+          rationale: en
+            ? `Reached ${repsCeiling}-rep ceiling with low fatigue: bump +1 level/unit.`
+            : `Techo de ${repsCeiling} reps alcanzado con baja fatiga: sube +1 nivel/unidad.`,
         };
       }
       if (loadMode === 'weight' && prev.bestWeightKg > 0 && completedReps >= repsCeiling) {
+        if (isReentryAfterDeload) {
+          return {
+            exerciseId: it.exercise_id,
+            exerciseName: it.exercise_name,
+            muscleGroup: it.muscle_group,
+            lastDateIso: prev.dateIso,
+            lastWeightKg: prev.bestWeightKg,
+            lastReps: prev.bestReps,
+            lastEstimated1RmKg: prev.e1RmKg,
+            lastEquipment: prev.lastEquipment,
+            recommendedWeightKg: prev.bestWeightKg,
+            recommendedReps: hasPartialRep ? nextFullRep : prev.bestReps,
+            recommendedRir: 2,
+            progressionAction: 'hold',
+            rationale: en
+              ? 'Re-entry after deload: consolidate your previous working load before progressing.'
+              : 'Reentrada tras descarga: consolida tu carga de trabajo previa antes de subir.',
+          };
+        }
         const step = prev.bestWeightKg >= 40 ? 2.5 : 1.25;
         const nextWeight = round2(prev.bestWeightKg + step);
         return {
@@ -436,11 +548,36 @@ export function buildExerciseTargetsForRoutine(params: {
           recommendedReps: it.target_reps_min,
           recommendedRir: 2,
           progressionAction: 'push',
-          rationale: `Techo de ${repsCeiling} reps alcanzado con baja fatiga: sube +${step} kg.`,
+          rationale: en
+            ? `Reached ${repsCeiling}-rep ceiling with low fatigue: add +${step} kg.`
+            : `Techo de ${repsCeiling} reps alcanzado con baja fatiga: sube +${step} kg.`,
         };
       }
       const targetReps = hasPartialRep ? nextFullRep : prev.bestReps + 1;
       const pushRir = prev.avgRir != null && prev.avgRir >= 3 ? 2 : 1;
+      if (isReentryAfterDeload) {
+        return {
+          exerciseId: it.exercise_id,
+          exerciseName: it.exercise_name,
+          muscleGroup: it.muscle_group,
+          lastDateIso: prev.dateIso,
+          lastWeightKg: prev.bestWeightKg,
+          lastReps: prev.bestReps,
+          lastEstimated1RmKg: prev.e1RmKg,
+          lastEquipment: prev.lastEquipment,
+          recommendedWeightKg: isAssisted
+            ? Math.max(0, prev.bestWeightKg)
+            : prev.bestWeightKg > 0
+              ? prev.bestWeightKg
+              : null,
+          recommendedReps: hasPartialRep ? nextFullRep : prev.bestReps,
+          recommendedRir: 2,
+          progressionAction: 'hold',
+          rationale: en
+            ? 'Re-entry after deload: consolidate your previous working load before progressing.'
+            : 'Reentrada tras descarga: consolida tu carga de trabajo previa antes de subir.',
+        };
+      }
       return {
         exerciseId: it.exercise_id,
         exerciseName: it.exercise_name,
@@ -458,9 +595,13 @@ export function buildExerciseTargetsForRoutine(params: {
         recommendedReps: targetReps,
         recommendedRir: pushRir,
         progressionAction: 'push',
-        rationale: hasPartialRep
-          ? `Semáforo verde: completa la rep pendiente hasta ${targetReps} reps limpias (últ. ${prev.bestReps}) con ${isAssisted ? 'la misma ayuda' : 'el mismo peso'}.`
-          : `Semáforo verde: busca +1 rep respecto a ${prev.bestReps} reps con ${isAssisted ? 'la misma ayuda' : 'el mismo peso'}.`,
+        rationale: en
+          ? hasPartialRep
+            ? `Green light: finish the partial rep up to ${targetReps} clean reps (last ${prev.bestReps}) with ${isAssisted ? 'the same assist' : 'the same weight'}.`
+            : `Green light: aim for +1 rep over ${prev.bestReps} reps with ${isAssisted ? 'the same assist' : 'the same weight'}.`
+          : hasPartialRep
+            ? `Semáforo verde: completa la rep pendiente hasta ${targetReps} reps limpias (últ. ${prev.bestReps}) con ${isAssisted ? 'la misma ayuda' : 'el mismo peso'}.`
+            : `Semáforo verde: busca +1 rep respecto a ${prev.bestReps} reps con ${isAssisted ? 'la misma ayuda' : 'el mismo peso'}.`,
       };
     }
 
@@ -482,15 +623,25 @@ export function buildExerciseTargetsForRoutine(params: {
       recommendedReps: targetReps,
       recommendedRir: moderateDiscomfort ? 3 : 2,
       progressionAction: 'hold',
-      rationale: moderateDiscomfort
-        ? `Molestia moderada en ${discomfortLabelStr}: mantén carga controlada sin forzar (RIR 2-3).`
-        : lastWasMaxEffort
-          ? 'Última sesión marcada al límite: consolidamos antes de subir.'
-          : hasPartialRep
-            ? `Consolida carga y técnica completando la rep pendiente (${targetReps} reps limpias).`
-            : isAssisted
-              ? 'Consolida ayuda y técnica de la última sesión antes de progresar.'
-              : 'Consolida carga y técnica de la última sesión antes de subir.',
+      rationale: en
+        ? moderateDiscomfort
+          ? `Moderate discomfort in ${discomfortLabelStr}: keep load controlled without forcing (RIR 2-3).`
+          : lastWasMaxEffort
+            ? 'Last session logged at max effort: consolidate before progressing.'
+            : hasPartialRep
+              ? `Consolidate load and form by completing the partial rep (${targetReps} clean reps).`
+              : isAssisted
+                ? 'Consolidate assistance and form from last session before progressing.'
+                : 'Consolidate load and form from last session before adding weight.'
+        : moderateDiscomfort
+          ? `Molestia moderada en ${discomfortLabelStr}: mantén carga controlada sin forzar (RIR 2-3).`
+          : lastWasMaxEffort
+            ? 'Última sesión marcada al límite: consolidamos antes de subir.'
+            : hasPartialRep
+              ? `Consolida carga y técnica completando la rep pendiente (${targetReps} reps limpias).`
+              : isAssisted
+                ? 'Consolida ayuda y técnica de la última sesión antes de progresar.'
+                : 'Consolida carga y técnica de la última sesión antes de subir.',
     };
   });
 }

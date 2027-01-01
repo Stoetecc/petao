@@ -8,6 +8,7 @@ import type {
   UiRegionalPrefs,
 } from '../../../shared/types.js';
 import { apiFetch } from '../../lib/api.js';
+import { invalidateSwApiDataCache } from '../../lib/coach-recovery.js';
 import { formatDateIso, formatNumber, formatTimeDisplay } from '../../lib/format.js';
 import { useI18n } from '../../i18n/index.js';
 import { useToast } from '../Toast.js';
@@ -35,6 +36,11 @@ export function RegionalSettingsSection({ settings }: { settings?: SettingsDTO }
 
   const handleChange = (patch: Partial<UiRegionalPrefs>) => {
     setUiPrefs(patch);
+    if (patch.locale && patch.locale !== locale) {
+      void invalidateSwApiDataCache().finally(() => {
+        void qc.invalidateQueries();
+      });
+    }
     if (settings) {
       saveMut.mutate(patch);
     }

@@ -1,3 +1,4 @@
+import type { AppLocale } from '../../../../shared/i18n.js';
 import { mean, round2 } from '../../../../shared/math.js';
 import type {
   CardioOverviewWindow,
@@ -28,7 +29,8 @@ import {
 
 export function buildCardioRoutesOverview(
   ctx: FitnessDbContext,
-  window: CardioOverviewWindow = '90d'
+  window: CardioOverviewWindow = '90d',
+  locale: AppLocale = 'es'
 ): CardioRoutesOverviewDTO {
   const todayIso = getTodayIsoMadrid(new Date(), ctx.timeZone);
   const windowDays =
@@ -137,7 +139,8 @@ export function buildCardioRoutesOverview(
     const { subtype, label: subtypeLabel } = classifyCardioSubtype(
       w.exerciseType,
       w.name,
-      w.activityKind
+      w.activityKind,
+      locale
     );
     const hasGpsTrack = r.tel_has_gps_track != null ? r.tel_has_gps_track === 1 : w.gpsImported;
 
@@ -197,19 +200,20 @@ export function buildCardioRoutesOverview(
       ? allItems.filter((w) => w.dateIso >= prevWindowStartIso && w.dateIso <= prevWindowEndIso)
       : null;
 
-  // Hydrate miniTrack only for sessions inside the current window
+  // Hydrate miniTrack only for sessions inside the current window, streaming row by row
   const gpsWindowIds = windowItems.filter((w) => w.hasGpsTrack).map((w) => w.id);
   if (gpsWindowIds.length > 0) {
     const placeholders = gpsWindowIds.map(() => '?').join(',');
-    const seriesRows = ctx.sqlite
-      .prepare(
-        `SELECT workout_id, series_json
-         FROM fitness_workout_telemetry
-         WHERE workout_id IN (${placeholders}) AND has_gps_track = 1`
-      )
-      .all(...gpsWindowIds) as Array<{ workout_id: number; series_json: string }>;
+    const stmt = ctx.sqlite.prepare(
+      `SELECT workout_id, series_json
+       FROM fitness_workout_telemetry
+       WHERE workout_id IN (${placeholders}) AND has_gps_track = 1`
+    );
     const trackById = new Map<number, Array<[number, number]>>();
-    for (const sr of seriesRows) {
+    for (const sr of stmt.iterate(...gpsWindowIds) as Iterable<{
+      workout_id: number;
+      series_json: string;
+    }>) {
       trackById.set(sr.workout_id, extractMiniTrack(sr.series_json, 48));
     }
     for (const item of windowItems) {
@@ -255,7 +259,7 @@ export function buildCardioRoutesOverview(
 
   const windowIdSet = new Set(windowItems.map((w) => w.id));
   const places = computeCardioPlaces(windowItems);
-  const records = computeCardioRecords(allItems, windowIdSet);
+  const records = computeCardioRecords(allItems, windowIdSet, locale);
   const weeklySeries = computeCardioWeeklySeries(
     allItems,
     windowItems,
@@ -279,7 +283,12 @@ export function buildCardioRoutesOverview(
     : null;
 
   const bestEfforts = computeCardioBestEfforts(ctx.sqlite, allItems, mappedWorkouts, windowIdSet);
-  const aerobicEfficiencyTrend = computeAerobicEfficiencyTrend(windowItems, todayIso, window);
+  const aerobicEfficiencyTrend = computeAerobicEfficiencyTrend(
+    windowItems,
+    todayIso,
+    window,
+    locale
+  );
 
   return {
     todayIso,

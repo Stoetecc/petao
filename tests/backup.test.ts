@@ -179,6 +179,7 @@ describe('SQLite Hot Backup', () => {
         musicObsessionDeleted: 1,
         musicOtherDeleted: 1,
         coachRunsDeleted: 1,
+        coachBlobsPruned: 0,
       });
 
       const primaryRem = dbCtx.sqlite

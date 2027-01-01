@@ -1,3 +1,4 @@
+import type { AppLocale } from '../../../../shared/i18n.js';
 import type {
   HealthBiometricVectorDTO,
   HealthTelemetryWindowDays,
@@ -12,6 +13,7 @@ export interface HealthTelemetryOptions {
   stepsWeeklyGoal: number;
   birthDateIso: string | null;
   todayIso?: string;
+  locale?: AppLocale;
 }
 
 export interface RawHealthLogRow {

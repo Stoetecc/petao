@@ -1,3 +1,4 @@
+import type { AppDateFormat, AppLocale } from '../../shared/i18n.js';
 import type { CoachPostPeriodWakeupDTO, CoachRunDetailDTO } from '../../shared/types.js';
 import { getTodayIsoMadrid, shiftDateIso } from '../utils/time.js';
 import type { SettingsService } from './settings.js';
@@ -28,6 +29,8 @@ export interface PerimeterReminderMessageParams {
   intervalDays: number;
   lastMeasuredDateIso: string | null;
   daysSinceLast: number | null;
+  locale?: AppLocale;
+  dateFormat?: AppDateFormat;
 }
 
 export interface NtfySendResult {
@@ -46,10 +49,10 @@ function truncateCodePoints(str: string, max: number): string {
   return Array.from(str).slice(0, max).join('');
 }
 
-function formatShortDdMm(iso: string): string {
+function formatShortDate(iso: string, dateFormat: AppDateFormat = 'dd/mm/yyyy'): string {
   const match = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (!match) return iso;
-  return `${match[3]}/${match[2]}`;
+  return dateFormat === 'mm/dd/yyyy' ? `${match[2]}/${match[3]}` : `${match[3]}/${match[2]}`;
 }
 
 export function resolveBodyPerimetersClickUrl(rawClickUrl: string): string {
@@ -65,13 +68,31 @@ export function resolveBodyPerimetersClickUrl(rawClickUrl: string): string {
 }
 
 export function buildPerimeterEveMessage(params: PerimeterReminderMessageParams): string {
-  const targetShort = formatShortDdMm(params.targetDateIso);
+  const en = params.locale === 'en';
+  const targetShort = formatShortDate(params.targetDateIso, params.dateFormat);
+  if (en) {
+    const lines: string[] = [
+      `Tomorrow (${targetShort}) is your body perimeter check-in (every ${params.intervalDays} days).`,
+    ];
+    if (params.lastMeasuredDateIso && params.daysSinceLast !== null) {
+      lines.push(
+        `Last measurement: ${formatShortDate(params.lastMeasuredDateIso, params.dateFormat)} (${params.daysSinceLast} days ago).`
+      );
+    } else {
+      lines.push('This will be your baseline measurement to track waist and proportions.');
+    }
+    lines.push('');
+    lines.push(
+      'Prep: keep the tape measure handy tonight so you can measure right after waking, fasted, after the bathroom and before training.'
+    );
+    return lines.join('\n');
+  }
   const lines: string[] = [
     `Mañana (${targetShort}) toca registrar tus perímetros corporales (cadencia cada ${params.intervalDays} días).`,
   ];
   if (params.lastMeasuredDateIso && params.daysSinceLast !== null) {
     lines.push(
-      `Última medición: ${formatShortDdMm(params.lastMeasuredDateIso)} (hace ${params.daysSinceLast} días).`
+      `Última medición: ${formatShortDate(params.lastMeasuredDateIso, params.dateFormat)} (hace ${params.daysSinceLast} días).`
     );
   } else {
     lines.push('Será tu medición base inicial para seguir la evolución de cintura y proporciones.');
@@ -84,13 +105,31 @@ export function buildPerimeterEveMessage(params: PerimeterReminderMessageParams)
 }
 
 export function buildPerimeterDayMessage(params: PerimeterReminderMessageParams): string {
-  const targetShort = formatShortDdMm(params.targetDateIso);
+  const en = params.locale === 'en';
+  const targetShort = formatShortDate(params.targetDateIso, params.dateFormat);
+  if (en) {
+    const lines: string[] = [
+      `Today (${targetShort}) is your body perimeter check-in (every ${params.intervalDays} days).`,
+    ];
+    if (params.lastMeasuredDateIso && params.daysSinceLast !== null) {
+      lines.push(
+        `Last reference: ${formatShortDate(params.lastMeasuredDateIso, params.dateFormat)} (${params.daysSinceLast} days ago).`
+      );
+    }
+    lines.push('');
+    lines.push('Quick protocol for a reliable measurement:');
+    lines.push('• Fasted, after the bathroom and before training or coffee.');
+    lines.push('• Waist: at navel level, relaxed core, end of a normal exhale.');
+    lines.push('• Chest, hip, arm and thigh: level tape snug to skin without compressing.');
+    lines.push('• In a rush: measuring waist alone already updates WHtR and RFM body fat %.');
+    return lines.join('\n');
+  }
   const lines: string[] = [
     `Hoy (${targetShort}) toca medir perímetros (cadencia cada ${params.intervalDays} días).`,
   ];
   if (params.lastMeasuredDateIso && params.daysSinceLast !== null) {
     lines.push(
-      `Última referencia: ${formatShortDdMm(params.lastMeasuredDateIso)} (hace ${params.daysSinceLast} días).`
+      `Última referencia: ${formatShortDate(params.lastMeasuredDateIso, params.dateFormat)} (hace ${params.daysSinceLast} días).`
     );
   }
   lines.push('');
@@ -163,7 +202,8 @@ export class NtfyService {
       try {
         const parsedClick = new URL(clickUrl);
         if (parsedClick.protocol === 'http:' || parsedClick.protocol === 'https:') {
-          const actionLabel = params.actionLabel?.trim() || 'Abrir Coach IA';
+          const defaultLabel = cfg.locale === 'en' ? 'Open AI Coach' : 'Abrir Coach IA';
+          const actionLabel = params.actionLabel?.trim() || defaultLabel;
           payload.click = clickUrl;
           payload.actions = [{ action: 'view', label: actionLabel, url: clickUrl }];
         }
@@ -194,19 +234,32 @@ export class NtfyService {
     lastMeasuredDateIso: string | null;
     daysSinceLast: number | null;
     isTest?: boolean;
+    locale?: AppLocale;
     overrides?: NtfyNotificationOverrides;
   }): Promise<NtfySendResult> {
     const cfg = this.settings.getInternal();
+    const locale: AppLocale = params.locale ?? cfg.locale;
+    const en = locale === 'en';
     const rawClick = params.overrides?.ntfyClickUrl ?? cfg.ntfyClickUrl ?? '';
     const clickUrl = resolveBodyPerimetersClickUrl(rawClick);
 
-    const baseTitle =
-      params.phase === 'eve' ? 'Mañana toca medir perímetros' : 'Hoy toca medir perímetros';
-    const title = params.isTest ? `${baseTitle} · Prueba` : baseTitle;
+    const baseTitle = en
+      ? params.phase === 'eve'
+        ? 'Tomorrow: measure body perimeters'
+        : 'Today: measure body perimeters'
+      : params.phase === 'eve'
+        ? 'Mañana toca medir perímetros'
+        : 'Hoy toca medir perímetros';
+    const title = params.isTest ? `${baseTitle} · ${en ? 'Test' : 'Prueba'}` : baseTitle;
+    const msgParams: PerimeterReminderMessageParams = {
+      ...params,
+      locale,
+      dateFormat: cfg.dateFormat,
+    };
     const message =
       params.phase === 'eve'
-        ? buildPerimeterEveMessage(params)
-        : buildPerimeterDayMessage(params);
+        ? buildPerimeterEveMessage(msgParams)
+        : buildPerimeterDayMessage(msgParams);
     const tags =
       params.phase === 'eve'
         ? ['straight_ruler', 'calendar']
@@ -218,7 +271,7 @@ export class NtfyService {
       tags,
       priority: 3,
       clickUrl,
-      actionLabel: 'Registrar perímetros',
+      actionLabel: en ? 'Log perimeters' : 'Registrar perímetros',
       baseUrlOverride: params.overrides?.ntfyBaseUrl,
       topicOverride: params.overrides?.ntfyTopic,
       tokenOverride: params.overrides?.ntfyToken,
@@ -226,11 +279,13 @@ export class NtfyService {
   }
 
   async sendTestNotification(
-    overrides?: NtfyNotificationOverrides & { kind?: NtfyTestKind }
+    overrides?: NtfyNotificationOverrides & { kind?: NtfyTestKind; locale?: AppLocale }
   ): Promise<NtfySendResult> {
+    const cfg = this.settings.getInternal();
+    const locale: AppLocale = overrides?.locale ?? cfg.locale;
+    const en = locale === 'en';
     const kind = overrides?.kind ?? 'coach';
     if (kind === 'perimeter_eve' || kind === 'perimeter_day') {
-      const cfg = this.settings.getInternal();
       const todayIso = getTodayIsoMadrid(new Date(), this.timeZone);
       const targetDateIso = kind === 'perimeter_eve' ? shiftDateIso(todayIso, 1) : todayIso;
       return this.sendPerimeterReminderNotification({
@@ -240,14 +295,16 @@ export class NtfyService {
         lastMeasuredDateIso: null,
         daysSinceLast: null,
         isTest: true,
+        locale,
         overrides,
       });
     }
 
     return this.send({
-      title: 'Petao Coach IA · Prueba de ntfy',
-      message:
-        'Notificación de prueba desde Petao Coach IA. Recibirás aquí tu Informe Ejecutivo al despertar.',
+      title: en ? 'Petao AI Coach · ntfy test' : 'Petao Coach IA · Prueba de ntfy',
+      message: en
+        ? 'Test notification from Petao AI Coach. You will receive your wake-up Executive Report here.'
+        : 'Notificación de prueba desde Petao Coach IA. Recibirás aquí tu Informe Ejecutivo al despertar.',
       tags: ['white_check_mark', 'brain'],
       priority: 3,
       baseUrlOverride: overrides?.ntfyBaseUrl,
@@ -301,9 +358,10 @@ export class NtfyService {
 
   async notifyCoachRunCompleted(
     run: CoachRunDetailDTO,
-    opts: { isWakeupUpdate?: boolean; isEveningClose?: boolean } = {}
+    opts: { isWakeupUpdate?: boolean; isEveningClose?: boolean; locale?: AppLocale } = {}
   ): Promise<boolean> {
     const cfg = this.settings.getInternal();
+    const en = (opts.locale ?? cfg.locale) === 'en';
     if (!cfg.ntfyEnabled || !cfg.ntfyBaseUrl || !cfg.ntfyTopic) {
       return false;
     }
@@ -311,8 +369,17 @@ export class NtfyService {
       return false;
     }
 
-    const periodPrefix =
-      run.period === 'day'
+    const periodPrefix = en
+      ? run.period === 'day'
+        ? run.edition === 'morning'
+          ? `Morning AI Report (${run.rangeStart})`
+          : run.edition === 'evening' || opts.isEveningClose
+            ? `Evening AI Report (${run.rangeStart})`
+            : `AI Report (${run.rangeStart})`
+        : run.period === 'week'
+          ? `Weekly AI Report (${run.rangeStart} → ${run.rangeEnd})`
+          : `Monthly AI Report (${run.rangeStart.slice(0, 7)})`
+      : run.period === 'day'
         ? run.edition === 'morning'
           ? `Informe IA matinal (${run.rangeStart})`
           : run.edition === 'evening' || opts.isEveningClose
@@ -323,7 +390,7 @@ export class NtfyService {
           : `Informe Mensual IA (${run.rangeStart.slice(0, 7)})`;
 
     const title = opts.isWakeupUpdate
-      ? `${periodPrefix} (actualizado): ${run.output.titular}`
+      ? `${periodPrefix} (${en ? 'updated' : 'actualizado'}): ${run.output.titular}`
       : `${periodPrefix}: ${run.output.titular}`;
     const lines: string[] = [];
 
@@ -339,7 +406,7 @@ export class NtfyService {
     const wakeup = inputObj?.postPeriodWakeup;
     if (wakeup && typeof wakeup.sleepMinutes === 'number') {
       const wakeupParts = [
-        `Despertar ${wakeup.dateIso}: ${formatMinutesHm(wakeup.sleepMinutes)}`,
+        `${en ? 'Wake-up' : 'Despertar'} ${wakeup.dateIso}: ${formatMinutesHm(wakeup.sleepMinutes)}`,
         wakeup.hrvMs != null ? `HRV ${wakeup.hrvMs} ms` : null,
         wakeup.readiness?.score != null ? `Readiness ${wakeup.readiness.score}` : null,
       ].filter(Boolean);
@@ -350,7 +417,7 @@ export class NtfyService {
       const readinessScore = inputObj?.readiness?.score ?? run.readiness?.score;
       if (typeof sleepMinutes === 'number') {
         const wakeupParts = [
-          `Despertar ${run.rangeStart}: ${formatMinutesHm(sleepMinutes)}`,
+          `${en ? 'Wake-up' : 'Despertar'} ${run.rangeStart}: ${formatMinutesHm(sleepMinutes)}`,
           typeof hrvMs === 'number' ? `HRV ${hrvMs} ms` : null,
           typeof readinessScore === 'number' ? `Readiness ${readinessScore}` : null,
         ].filter(Boolean);
@@ -363,7 +430,7 @@ export class NtfyService {
     const recs = run.output.sugerencias.slice(0, 2);
     if (recs.length > 0) {
       lines.push('');
-      lines.push('Recomendaciones:');
+      lines.push(en ? 'Recommendations:' : 'Recomendaciones:');
       for (const rec of recs) {
         lines.push(`• ${rec.texto}`);
       }

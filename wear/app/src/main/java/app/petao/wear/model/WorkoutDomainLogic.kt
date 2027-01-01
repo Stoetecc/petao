@@ -17,6 +17,8 @@ object WorkoutDomainLogic {
 
     private val dotFormat = DecimalFormat("0.##", DecimalFormatSymbols(Locale.US))
 
+    fun isEnglishLocale(): Boolean = Locale.getDefault().language != "es"
+
     fun parseDecimal(raw: String): Double? {
         val cleaned = raw.replace(',', '.').trim()
         if (cleaned.isEmpty()) return null
@@ -70,8 +72,8 @@ object WorkoutDomainLogic {
         return if (idx == -1) "normal" else SET_TYPE_ORDER[(idx + 1) % SET_TYPE_ORDER.size]
     }
 
-    fun setTypeShort(setType: String): String = when (setType) {
-        "warmup" -> "C"
+    fun setTypeShort(setType: String, isEnglish: Boolean = false): String = when (setType) {
+        "warmup" -> if (isEnglish) "W" else "C"
         "dropset" -> "D"
         "failure" -> "F"
         else -> ""
@@ -88,11 +90,38 @@ object WorkoutDomainLogic {
         return if (idx == -1) 120 else REST_ALERT_PRESETS[(idx + 1) % REST_ALERT_PRESETS.size]
     }
 
+    data class RestTimerDisplay(
+        val text: String,
+        val isOverdue: Boolean
+    )
+
     fun formatDuration(totalSeconds: Long): String {
         val s = max(0L, totalSeconds)
         val m = s / 60L
         val rem = s % 60L
         return String.format(Locale.US, "%d:%02d", m, rem)
+    }
+
+    fun formatRestAlertPreset(restAlertSec: Int, isEnglish: Boolean = false): String {
+        return if (restAlertSec > 0) {
+            if (isEnglish) "Alert ${restAlertSec}s" else "Aviso ${restAlertSec}s"
+        } else {
+            if (isEnglish) "Alert Off" else "Aviso Off"
+        }
+    }
+
+    fun formatRestTimerDisplay(elapsedSec: Long, restAlertSec: Int): RestTimerDisplay {
+        val safeElapsed = max(0L, elapsedSec)
+        return if (restAlertSec > 0) {
+            val remaining = restAlertSec.toLong() - safeElapsed
+            if (remaining > 0L) {
+                RestTimerDisplay(text = formatDuration(remaining), isOverdue = false)
+            } else {
+                RestTimerDisplay(text = "+${formatDuration(-remaining)}", isOverdue = true)
+            }
+        } else {
+            RestTimerDisplay(text = formatDuration(safeElapsed), isOverdue = false)
+        }
     }
 
     fun effectiveStepperWeight(row: DraftSetRow, prevSet: ExercisePreviousSet?): String {
@@ -216,28 +245,28 @@ object WorkoutDomainLogic {
         return count
     }
 
-    fun climbingRoleForColor(plan: DraftClimbingPlan?, colorId: String): String? {
+    fun climbingRoleForColor(plan: DraftClimbingPlan?, colorId: String, isEnglish: Boolean = false): String? {
         if (plan == null) return null
         return when {
-            plan.projectColors.contains(colorId) -> "Proy."
-            plan.workingColors.contains(colorId) -> "Bloque"
-            plan.warmupColors.contains(colorId) -> "Cal."
+            plan.projectColors.contains(colorId) -> if (isEnglish) "Proj." else "Proy."
+            plan.workingColors.contains(colorId) -> if (isEnglish) "Block" else "Bloque"
+            plan.warmupColors.contains(colorId) -> if (isEnglish) "Warm." else "Cal."
             else -> null
         }
     }
 
-    fun formatClimbingRouteTitle(route: DraftClimbingRoute): String {
-        val colorNames = route.colors.mapNotNull { NaturalClimbLevels.BY_ID[it]?.colorEs }
+    fun formatClimbingRouteTitle(route: DraftClimbingRoute, isEnglish: Boolean = false): String {
+        val colorNames = route.colors.mapNotNull { NaturalClimbLevels.BY_ID[it]?.colorName(isEnglish) }
         val grade = route.manualGradeInput.trim().uppercase()
         return when {
             colorNames.isNotEmpty() && grade.isNotEmpty() -> "${colorNames.joinToString("/")} · $grade"
             grade.isNotEmpty() -> grade
             colorNames.size == 1 -> {
                 val def = NaturalClimbLevels.BY_ID[route.colors.first()]
-                "${def?.colorEs ?: route.colors.first()} (${def?.gradeRange ?: ""})"
+                "${def?.colorName(isEnglish) ?: route.colors.first()} (${def?.gradeRange ?: ""})"
             }
             colorNames.isNotEmpty() -> colorNames.joinToString(" / ")
-            else -> "Sin grado"
+            else -> if (isEnglish) "No grade" else "Sin grado"
         }
     }
 
@@ -366,17 +395,21 @@ object WorkoutDomainLogic {
         )
     }
 
-    fun formatTileSubtitle(draft: ActiveWorkoutDraft?, firstRoutineName: String?): String {
+    fun formatTileSubtitle(draft: ActiveWorkoutDraft?, firstRoutineName: String?, isEnglish: Boolean = false): String {
         if (draft == null) {
-            return if (!firstRoutineName.isNullOrBlank()) firstRoutineName else "Listo para entrenar"
+            return if (!firstRoutineName.isNullOrBlank()) {
+                firstRoutineName
+            } else {
+                if (isEnglish) "Ready to train" else "Listo para entrenar"
+            }
         }
         return if (draft.sessionKind == "indoor_climbing") {
             val done = draft.climbingRoutes.count { it.isCompleted }
-            "$done/${draft.climbingRoutes.size} vías"
+            if (isEnglish) "$done/${draft.climbingRoutes.size} routes" else "$done/${draft.climbingRoutes.size} vías"
         } else {
             val done = draft.blocks.sumOf { b -> b.sets.count { it.isCompleted } }
             val total = draft.blocks.sumOf { it.sets.size }
-            "$done/$total series"
+            if (isEnglish) "$done/$total sets" else "$done/$total series"
         }
     }
 

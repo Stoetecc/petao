@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   buildCoachInput,
   buildCoachPresetsAnalytics,
+  computeIntraSetFatigue,
+  computeWorkoutLoadScore,
   type DailyCheckinRow,
   type HealthDailyRow,
   type WorkoutLogRow,
@@ -336,5 +338,103 @@ describe('exercise-trends: e1RM ajustado por RIR y retroceso solo con señal rea
       (e) => e.name === 'Press militar'
     );
     expect(pressDay?.trendStatus).toBe('bajon_puntual');
+  });
+
+  it('no marca falso retroceso cuando la sesión reciente omite RIR a igual peso×reps', () => {
+    const workouts: WorkoutLogRow[] = [
+      makeShoulderWorkout(1, '2026-12-01', [{ weightKg: 20, reps: 10, rir: 2 }]), // e1RM bruto 26.7, adj 28.0
+      makeShoulderWorkout(2, '2026-12-08', [{ weightKg: 20, reps: 10, rir: 2 }]), // e1RM bruto 26.7, adj 28.0
+      makeShoulderWorkout(3, '2026-12-15', [{ weightKg: 20, reps: 10, rir: null }]), // e1RM bruto 26.7 (sin RIR)
+    ];
+
+    const analytics = buildCoachPresetsAnalytics({
+      period: 'day',
+      rangeStart: '2026-12-15',
+      dailyLogs: [makeDaily('2026-12-15')],
+      bodyMetrics: [],
+      workouts,
+      goals: { sleepMinutes: 450, stepsWeekly: 56000 },
+      todayIso: '2026-12-15',
+    });
+
+    const press = analytics.presets.strengthVolume.exerciseTrends.find(
+      (e) => e.name === 'Press militar'
+    );
+    expect(press).toBeDefined();
+    expect(press!.trend).not.toBe('retroceso');
+    expect(press!.trend).not.toBe('bajon_puntual');
+  });
+
+  it('computeWorkoutLoadScore trata failure sin RIR como RIR 0 y computeIntraSetFatigue evalúa pirámide en peso máximo', () => {
+    const loadFailureEmptyRir = computeWorkoutLoadScore(
+      {
+        durationMinutes: 30,
+        sets: [{ isCompleted: true, setType: 'failure', rir: null, muscleGroup: 'chest' }],
+      },
+      'strength'
+    );
+    const loadExplicitRir0 = computeWorkoutLoadScore(
+      {
+        durationMinutes: 30,
+        sets: [{ isCompleted: true, setType: 'normal', rir: 0, muscleGroup: 'chest' }],
+      },
+      'strength'
+    );
+    expect(loadFailureEmptyRir).toBe(loadExplicitRir0);
+    expect(loadFailureEmptyRir).toBe(7.4);
+
+    // Pirámide sin marcar C: 50x11 -> 60x10 -> 60x6 => caída de 40% en el escalón de 60 kg
+    const fatigue = computeIntraSetFatigue([
+      {
+        exerciseId: 1,
+        exerciseName: 'Press banca',
+        muscleGroup: 'chest',
+        equipment: 'barbell',
+        loadMode: 'weight',
+        loadUnit: null,
+        loadLabel: null,
+        setNumber: 1,
+        setType: 'normal',
+        weightKg: 50,
+        reps: 11,
+        rir: null,
+        isCompleted: true,
+        isPr: false,
+      },
+      {
+        exerciseId: 1,
+        exerciseName: 'Press banca',
+        muscleGroup: 'chest',
+        equipment: 'barbell',
+        loadMode: 'weight',
+        loadUnit: null,
+        loadLabel: null,
+        setNumber: 2,
+        setType: 'normal',
+        weightKg: 60,
+        reps: 10,
+        rir: 1,
+        isCompleted: true,
+        isPr: false,
+      },
+      {
+        exerciseId: 1,
+        exerciseName: 'Press banca',
+        muscleGroup: 'chest',
+        equipment: 'barbell',
+        loadMode: 'weight',
+        loadUnit: null,
+        loadLabel: null,
+        setNumber: 3,
+        setType: 'failure',
+        weightKg: 60,
+        reps: 6,
+        rir: 0,
+        isCompleted: true,
+        isPr: false,
+      },
+    ]);
+    expect(fatigue.repDropPct).toBe(40);
+    expect(fatigue.rirDrop).toBe(1);
   });
 });

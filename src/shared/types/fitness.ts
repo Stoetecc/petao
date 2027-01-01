@@ -302,6 +302,7 @@ export interface FitnessWorkoutDTO {
   notes: string | null;
   perceivedDifficulty?: WorkoutPerceivedDifficulty | null;
   preWorkout: boolean;
+  isDeload?: boolean;
   source: string;
   externalId: string | null;
   linkedSource: string | null;

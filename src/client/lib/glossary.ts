@@ -76,7 +76,13 @@ export type GlossaryTermId =
   | 'pacing_splits'
   | 'hr_polarization'
   | 'gpx_tcx'
-  | 'elevation_gain';
+  | 'elevation_gain'
+  | 'wrapped_consistency'
+  | 'wrapped_strength'
+  | 'wrapped_endurance'
+  | 'wrapped_progression'
+  | 'wrapped_recovery'
+  | 'wrapped_versatility';
 
 export interface GlossaryEntry {
   id: GlossaryTermId;
@@ -246,7 +252,84 @@ const RAW_RULES: GlossaryRule[] = [
   { termId: 'elevation_gain', pattern: 'desnivel positivo' },
   { termId: 'elevation_gain', pattern: 'desnivel acumulado' },
 
+  // English phrases for AnnotatedText parity
+  { termId: 'spearman_rho', pattern: 'Spearman correlations?' },
+  { termId: 'conditioned_comparison', pattern: 'conditioned comparisons?' },
+  { termId: 'baseline_sigma', pattern: '30d baseline ± 1σ' },
+  { termId: 'assimilation', pattern: 'assimilation state' },
+  { termId: 'deterministic_signals', pattern: 'deterministic signals' },
+  { termId: 'autonomic', pattern: 'autonomic fatigue' },
+  { termId: 'autonomic', pattern: 'autonomic recovery' },
+  { termId: 'autonomic', pattern: 'autonomic response' },
+  { termId: 'autonomic', pattern: 'autonomic drop' },
+  { termId: 'autonomic', pattern: 'autonomic drift' },
+  { termId: 'autonomic', pattern: 'autonomic homeostasis' },
+  { termId: 'sleep_debt', pattern: 'accumulated sleep debt' },
+  { termId: 'sleep_debt', pattern: 'sleep debt' },
+  { termId: 'sleep_debt', pattern: '7d debt' },
+  { termId: 'circadian_regularity', pattern: 'irregular sleep schedule' },
+  { termId: 'circadian_regularity', pattern: 'circadian regularity' },
+  { termId: 'nocturnal_strain', pattern: 'nocturnal strain' },
+  { termId: 'nocturnal_strain', pattern: 'systemic strain' },
+  { termId: 'sleep_efficiency', pattern: 'sleep efficiency' },
+  { termId: 'social_jetlag', pattern: 'social jet lag' },
+  { termId: 'tissue_partition', pattern: 'tissue partition' },
+  { termId: 'relative_strength', pattern: 'relative strength' },
+  { termId: 'spo2', pattern: 'oxygen saturation' },
+  { termId: 'respiratory_rate', pattern: 'respiratory rate' },
+  { termId: 'skin_temp', pattern: 'skin temperature' },
+  { termId: 'skin_temp', pattern: 'skin temp' },
+  { termId: 'skin_temp', pattern: 'thermal deviation' },
+  { termId: 'autonomic_quadrant', pattern: '2D quadrant' },
+  { termId: 'autonomic_quadrant', pattern: 'sympathetic fatigue' },
+  { termId: 'autonomic_quadrant', pattern: 'supercompensation' },
+  { termId: 'bia', pattern: 'bioimpedance' },
+  { termId: 'hydration_noise', pattern: 'hydration noise' },
+  { termId: 'pal', pattern: 'PAL factor' },
+  { termId: 'energy_flux', pattern: 'empirical energy flux' },
+  { termId: 'energy_flux', pattern: 'inferred intake' },
+  { termId: 'energy_flux', pattern: 'implicit intake' },
+  { termId: 'muscle_freshness', pattern: 'muscle freshness' },
+  { termId: 'playbook', pattern: 'physiological playbook' },
+  { termId: 'playbook', pattern: 'active playbook' },
+  { termId: 'session_load', pattern: 'session load' },
+  { termId: 'intra_set_fatigue', pattern: 'intra-set fatigue' },
+  { termId: 'effective_sets', pattern: 'effective sets' },
+  { termId: 'tonnage', pattern: 'tonnage' },
+  { termId: 'linked_telemetry', pattern: 'linked telemetry' },
+  { termId: 'lean_mass', pattern: 'lean mass' },
+  { termId: 'deload', pattern: 'deload week' },
+  { termId: 'deload', pattern: 'deload phase' },
+  { termId: 'deload', pattern: 'preventive deload' },
+  { termId: 'lag', pattern: 'time lag' },
+  { termId: 'sleep_deep', pattern: 'deep sleep' },
+  { termId: 'rhr', pattern: 'resting HR' },
+  { termId: 'bmr', pattern: 'basal metabolic rate' },
+  { termId: 'ema', pattern: 'EMA weight' },
+  { termId: 'ema', pattern: 'EMA trend' },
+  { termId: 'coverage', pattern: 'low coverage' },
+  { termId: 'plateau', pattern: 'plateaued?' },
+  { termId: 'e1rm', pattern: 'estimated 1RM' },
+  { termId: 'load_monotony', pattern: 'load monotony' },
+  { termId: 'load_monotony', pattern: 'high monotony' },
+  { termId: 'partial_correlation', pattern: 'partial correlations?' },
+  { termId: 'partial_correlation', pattern: 'partial rho' },
+  { termId: 'climbing_antagonists', pattern: 'climbing antagonists' },
+  { termId: 'cardiac_efficiency', pattern: 'cardiac efficiency' },
+  { termId: 'hr_zones', pattern: 'heart rate zones' },
+  { termId: 'hr_zones', pattern: 'HR zones' },
+  { termId: 'cardiac_drift', pattern: 'cardiac drift' },
+  { termId: 'aerobic_load', pattern: 'aerobic load' },
+  { termId: 'aerobic_efficiency', pattern: 'aerobic efficiency' },
+  { termId: 'cadence_spm', pattern: 'cadence' },
+  { termId: 'stride_length', pattern: 'stride length' },
+  { termId: 'pacing_splits', pattern: 'km splits' },
+  { termId: 'hr_polarization', pattern: 'HR polarization' },
+  { termId: 'elevation_gain', pattern: 'elevation gain' },
+
   // Case-sensitive acronyms and exact tokens
+  { termId: 'respiratory_rate', pattern: 'RR', caseSensitive: true },
+  { termId: 'respiratory_rate', pattern: 'brpm', caseSensitive: true },
   { termId: 'mev_mrv', pattern: 'MEV', caseSensitive: true },
   { termId: 'mev_mrv', pattern: 'MRV', caseSensitive: true },
   { termId: 'lufs', pattern: 'LUFS', caseSensitive: true },
@@ -317,16 +400,22 @@ interface MatchCandidate {
 const WORD_BEFORE = '(?<![A-Za-zÀ-ÿ0-9_])';
 const WORD_AFTER = '(?![A-Za-zÀ-ÿ0-9_])';
 
-const COMPILED_RULES: Array<{ termId: GlossaryTermId; regex: RegExp }> = RAW_RULES.map((rule) => {
-  // Plus-prefixed tokens like "+24 h" cannot rely on \w word-before boundary after whitespace/paren alone if preceded by "("
-  const needsLeftWordBoundary = !rule.pattern.startsWith('\\+') && !rule.pattern.startsWith('±');
-  const flags = rule.caseSensitive ? 'g' : 'gi';
-  const source = `${needsLeftWordBoundary ? WORD_BEFORE : '(?<![0-9])'}${rule.pattern}${WORD_AFTER}`;
-  return {
-    termId: rule.termId,
-    regex: new RegExp(source, flags),
-  };
-});
+let compiledRulesCache: Array<{ termId: GlossaryTermId; regex: RegExp }> | null = null;
+
+function getCompiledRules(): Array<{ termId: GlossaryTermId; regex: RegExp }> {
+  if (compiledRulesCache) return compiledRulesCache;
+  compiledRulesCache = RAW_RULES.map((rule) => {
+    // Plus-prefixed tokens like "+24 h" cannot rely on \w word-before boundary after whitespace/paren alone if preceded by "("
+    const needsLeftWordBoundary = !rule.pattern.startsWith('\\+') && !rule.pattern.startsWith('±');
+    const flags = rule.caseSensitive ? 'g' : 'gi';
+    const source = `${needsLeftWordBoundary ? WORD_BEFORE : '(?<![0-9])'}${rule.pattern}${WORD_AFTER}`;
+    return {
+      termId: rule.termId,
+      regex: new RegExp(source, flags),
+    };
+  });
+  return compiledRulesCache;
+}
 
 export function tokenizeGlossaryText(
   text: string,
@@ -359,7 +448,7 @@ export function tokenizeGlossaryText(
     }
   };
 
-  for (const rule of COMPILED_RULES) {
+  for (const rule of getCompiledRules()) {
     collect(rule.termId, rule.regex);
   }
   for (const stat of STAT_PATTERNS) {

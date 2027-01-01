@@ -4,11 +4,13 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import type { ReactNode } from 'react';
+import { ActiveClimbingWorkoutPanel } from '../src/client/components/fitness/sessions/ActiveClimbingWorkoutPanel.js';
 import { ActiveStrengthWorkoutPanel } from '../src/client/components/fitness/sessions/ActiveStrengthWorkoutPanel.js';
 import { DailyCheckinCard } from '../src/client/components/checkins/DailyCheckinCard.js';
 import { Layout } from '../src/client/components/Layout.js';
 import { SubgroupRoutineStudioSection } from '../src/client/components/fitness/routines/SubgroupRoutineStudioSection.js';
 import { PreWorkoutBriefingCard } from '../src/client/components/health-coach/PreWorkoutBriefingCard.js';
+import { SessionsPage } from '../src/client/pages/SessionsPage.js';
 import { SettingsPage } from '../src/client/pages/SettingsPage.js';
 import { ToastProvider } from '../src/client/components/Toast.js';
 import {
@@ -575,5 +577,99 @@ describe('UI critical flows (happy-dom)', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: /Empezar rutina/i }));
     expect(onStartRoutine).toHaveBeenCalledTimes(1);
     expect(onStartRoutine.mock.calls[0]?.[0].id).toBe(4);
+  });
+
+  it('ActiveClimbingWorkoutPanel: añade vía en 1 toque como encadenada con completedAt y despliega edición en fila compacta', () => {
+    const qc = createQueryClient();
+    qc.setQueryData(['settings'], mockSettings);
+
+    const onChangeDraft = vi.fn();
+    const initialDraft: ActiveWorkoutDraft = {
+      clientRequestId: 'req-climb-1',
+      sessionKind: 'indoor_climbing',
+      editingWorkoutId: null,
+      routineId: null,
+      name: 'Natural Climb',
+      dateIso: '2026-12-30',
+      startedAt: Math.floor(Date.now() / 1000) - 120,
+      manualDurationInput: '',
+      notes: '',
+      preWorkout: false,
+      blocks: [],
+      climbingRoutes: [],
+    };
+
+    const { rerender } = renderWithProviders(
+      <ActiveClimbingWorkoutPanel
+        draft={initialDraft}
+        isSaving={false}
+        onChangeDraft={onChangeDraft}
+        onSave={vi.fn()}
+      />,
+      '/',
+      qc
+    );
+
+    // 1. Añadir por grado común en 1 toque -> isCompleted: true y completedAt numérico
+    fireEvent.click(screen.getByRole('button', { name: '6B+' }));
+    expect(onChangeDraft).toHaveBeenCalledTimes(1);
+    const updatedDraft = onChangeDraft.mock.calls[0]![0] as ActiveWorkoutDraft;
+    expect(updatedDraft.climbingRoutes).toHaveLength(1);
+    expect(updatedDraft.climbingRoutes![0]!.isCompleted).toBe(true);
+    expect(typeof updatedDraft.climbingRoutes![0]!.completedAt).toBe('number');
+
+    // 2. Renderizar con la vía registrada en modo compacto y desplegar Editar
+    rerender(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/']}>
+          <ToastProvider>
+            <ActiveClimbingWorkoutPanel
+              draft={updatedDraft}
+              isSaving={false}
+              onChangeDraft={onChangeDraft}
+              onSave={vi.fn()}
+            />
+          </ToastProvider>
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+
+    expect(screen.getByText('R1')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Encadenada/i })).toBeTruthy();
+    expect(screen.queryByPlaceholderText(/Nota \(desplome/i)).toBeNull();
+
+    const editBtn = screen.getByRole('button', { name: /Editar ruta 1/i });
+    expect(editBtn.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(editBtn);
+    expect(screen.getByPlaceholderText(/Nota \(desplome/i)).toBeTruthy();
+  });
+
+  it('SessionsPage: en error offline en frío sigue mostrando botón Reintentar y borrador activo', async () => {
+    const qc = createQueryClient();
+    qc.setQueryData(['settings'], mockSettings);
+    setActiveWorkoutDraft({
+      clientRequestId: 'req-offline-1',
+      sessionKind: 'indoor_climbing',
+      editingWorkoutId: null,
+      routineId: null,
+      name: 'Escalada sin cobertura',
+      dateIso: '2026-12-30',
+      startedAt: Math.floor(Date.now() / 1000) - 60,
+      manualDurationInput: '',
+      notes: '',
+      preWorkout: false,
+      blocks: [],
+      climbingRoutes: [],
+    });
+
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'));
+
+    renderWithProviders(<SessionsPage />, '/', qc);
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toBeTruthy();
+      expect(screen.getByRole('button', { name: /Reintentar/i })).toBeTruthy();
+      expect(screen.getByDisplayValue('Escalada sin cobertura')).toBeTruthy();
+    });
   });
 });

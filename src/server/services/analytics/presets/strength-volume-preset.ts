@@ -1,4 +1,6 @@
 import { normalizeDiscomfortMap } from '../../../../shared/checkins.js';
+import { getLocalizedMuscleGroupLabel } from '../../../../shared/domain-i18n.js';
+import type { AppLocale } from '../../../../shared/i18n.js';
 import { MUSCLE_GROUP_LABELS } from '../../../../shared/muscle-taxonomy.js';
 import type {
   CoachAnalyticsResponseDTO,
@@ -29,11 +31,11 @@ import {
 
 const MUSCLE_LABELS: Record<MuscleGroup, string> = MUSCLE_GROUP_LABELS;
 
-const ACTIVITY_META: Array<{ kind: WorkoutActivityKind; label: string }> = [
-  { kind: 'strength', label: 'Fuerza' },
-  { kind: 'indoor_climbing', label: 'Escalada indoor' },
-  { kind: 'walking', label: 'Caminata' },
-  { kind: 'other', label: 'Otra actividad' },
+const ACTIVITY_META: Array<{ kind: WorkoutActivityKind; label: string; labelEn: string }> = [
+  { kind: 'strength', label: 'Fuerza', labelEn: 'Strength' },
+  { kind: 'indoor_climbing', label: 'Escalada indoor', labelEn: 'Indoor climbing' },
+  { kind: 'walking', label: 'Caminata', labelEn: 'Walking' },
+  { kind: 'other', label: 'Otra actividad', labelEn: 'Other activity' },
 ];
 
 export function buildStrengthVolumePreset(params: {
@@ -61,7 +63,10 @@ export function buildStrengthVolumePreset(params: {
   routineAuditPreset?: RoutineAuditPreset;
   ignoredSubgroups?: ReadonlyArray<MuscleSubgroup>;
   timeZone?: string;
+  locale?: AppLocale;
 }): CoachAnalyticsResponseDTO['presets']['strengthVolume'] {
+  const locale: AppLocale = params.locale ?? 'es';
+  const en = locale === 'en';
   const {
     period,
     range,
@@ -96,7 +101,7 @@ export function buildStrengthVolumePreset(params: {
     const gpsSessionsCount = items.filter((w) => Boolean(w.raw.hasGps)).length;
     return {
       kind: meta.kind,
-      label: meta.label,
+      label: en ? meta.labelEn : meta.label,
       sessionsCount: items.length,
       totalMinutes: items.reduce((acc, w) => acc + w.raw.durationMinutes, 0),
       avgHrBpm: hrs.length > 0 ? Math.round(mean(hrs)!) : null,
@@ -174,7 +179,7 @@ export function buildStrengthVolumePreset(params: {
       );
       return {
         muscleGroup: mg,
-        label: MUSCLE_LABELS[mg] ?? mg,
+        label: en ? getLocalizedMuscleGroupLabel(mg, 'en') : (MUSCLE_LABELS[mg] ?? mg),
         currentSets,
         directSets,
         indirectSets,
@@ -214,6 +219,7 @@ export function buildStrengthVolumePreset(params: {
     history: params.climbingHistory ?? allWorkouts,
     workouts: allWorkouts,
     rangeEnd: effectiveRangeEnd,
+    locale,
   });
 
   // Apples-to-apples comparison when the current period is still in progress
@@ -280,6 +286,7 @@ export function buildStrengthVolumePreset(params: {
     weeklyWorkoutGoal: params.weeklyWorkoutGoal ?? 4,
     preset: params.routineAuditPreset ?? 'essential',
     ignoredSubgroups: params.ignoredSubgroups ?? [],
+    locale,
   });
 
   return {

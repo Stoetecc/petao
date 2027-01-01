@@ -104,7 +104,7 @@ export function getPreviousMarksByEquipmentMap(
                 s.id AS set_id,
                 DENSE_RANK() OVER (
                   PARTITION BY s.exercise_id, COALESCE(s.equipment, e.equipment)
-                  ORDER BY w.date_iso DESC, w.started_at DESC, w.id DESC
+                  ORDER BY COALESCE(w.is_deload, 0) ASC, w.date_iso DESC, w.started_at DESC, w.id DESC
                 ) AS rk
          FROM fitness_workout_sets s
          JOIN fitness_workouts w ON w.id = s.workout_id
@@ -187,7 +187,7 @@ export function getPreviousMarksMap(
                 s.id AS set_id,
                 DENSE_RANK() OVER (
                   PARTITION BY s.exercise_id
-                  ORDER BY w.date_iso DESC, w.started_at DESC, w.id DESC
+                  ORDER BY COALESCE(w.is_deload, 0) ASC, w.date_iso DESC, w.started_at DESC, w.id DESC
                 ) AS rk
          FROM fitness_workout_sets s
          JOIN fitness_workouts w ON w.id = s.workout_id

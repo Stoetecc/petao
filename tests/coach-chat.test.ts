@@ -869,4 +869,139 @@ describe('Coach Chat Analítico Multi-turno (H6)', () => {
     expect(returnedGroups).toContain('chest');
     expect(events.some((e) => e.type === 'done')).toBe(true);
   });
+
+  it('persiste evidencias dinámicas tool:* en evidence_items_json y las fusiona al recargar el hilo', async () => {
+    let chatTurn = 0;
+    const mockFetch: typeof fetch = async (input) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.endsWith('/embeddings')) {
+        return new Response(JSON.stringify({ data: [{ embedding: [0.1, 0.2] }] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.endsWith('/chat/completions')) {
+        chatTurn += 1;
+        if (chatTurn === 1) {
+          return sseResponse([
+            {
+              choices: [
+                {
+                  delta: {
+                    tool_calls: [
+                      {
+                        index: 0,
+                        id: 'tc_ex',
+                        function: {
+                          name: 'inspect_exercise_deep',
+                          arguments: JSON.stringify({ exerciseName: 'Press Banca' }),
+                        },
+                      },
+                    ],
+                  },
+                },
+              ],
+            },
+            { choices: [{ delta: {}, finish_reason: 'tool_calls' }] },
+          ]);
+        }
+        return sseResponse([
+          { choices: [{ delta: { content: 'Tu press banca está estable según [tool:ex:1].' } }] },
+          { choices: [{ delta: {}, finish_reason: 'stop' }] },
+        ]);
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    };
+
+    const ctx = createTestContext(mockFetch);
+    const todayIso = getTodayIsoMadrid(new Date(), 'Europe/Madrid');
+    const ex = ctx.fitness.createExercise({ name: 'Press Banca', muscleGroup: 'chest' });
+    ctx.fitness.createWorkout({
+      name: 'Empuje',
+      dateIso: todayIso,
+      durationMinutes: 45,
+      sets: [{ exerciseId: ex.id, setNumber: 1, weightKg: 80, reps: 6, rir: 1, isCompleted: true }],
+    });
+
+    const thread = ctx.healthCoach.createChatThread({
+      contextPeriod: 'day',
+      contextRangeStart: todayIso,
+    });
+    await ctx.healthCoach.sendChatMessageStream(thread.id, '¿cómo va mi press banca?', () => {});
+
+    const rawRow = ctx.dbCtx.sqlite
+      .prepare('SELECT evidence_items_json FROM coach_chat_messages WHERE thread_id = ? AND role = ?')
+      .get(thread.id, 'assistant') as { evidence_items_json: string | null };
+    expect(rawRow.evidence_items_json).toBeTruthy();
+    expect(rawRow.evidence_items_json).toContain('tool:ex:1');
+
+    const reloaded = ctx.healthCoach.getChatThread(thread.id);
+    expect(reloaded?.evidenceCatalog?.byId['tool:ex:1']).toBeDefined();
+    expect(reloaded?.evidenceCatalog?.byId['tool:ex:1']?.title).toContain('Press Banca');
+  });
+
+  it('añade instrucción de síntesis final sin herramientas y limpia <tool_call> crudos al agotar maxRounds', async () => {
+    const capturedBodies: Array<{ messages: Array<{ role: string; content?: string | null }> }> = [];
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.endsWith('/embeddings')) {
+        return new Response(JSON.stringify({ data: [{ embedding: [0.1, 0.2] }] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.endsWith('/chat/completions')) {
+        const body = JSON.parse(String(init?.body ?? '{}')) as {
+          messages: Array<{ role: string; content?: string | null }>;
+        };
+        capturedBodies.push(body);
+        if (capturedBodies.length <= 2) {
+          return sseResponse([
+            {
+              choices: [
+                {
+                  delta: {
+                    tool_calls: [
+                      {
+                        index: 0,
+                        id: `tc_${capturedBodies.length}`,
+                        function: { name: 'inspect_muscle_volume_recovery', arguments: '{}' },
+                      },
+                    ],
+                  },
+                },
+              ],
+            },
+            { choices: [{ delta: {}, finish_reason: 'tool_calls' }] },
+          ]);
+        }
+        return sseResponse([
+          {
+            choices: [
+              {
+                delta: {
+                  content: '<tool_call>{"name":"foo"}</tool_call>Síntesis final limpia.',
+                },
+              },
+            ],
+          },
+          { choices: [{ delta: {}, finish_reason: 'stop' }] },
+        ]);
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    };
+
+    const ctx = createTestContext(mockFetch);
+    ctx.settings.update({ coachMaxToolRounds: 2 });
+    const thread = ctx.healthCoach.createChatThread();
+    await ctx.healthCoach.sendChatMessageStream(thread.id, 'Resumen rápido', () => {});
+
+    expect(capturedBodies).toHaveLength(3);
+    const lastUserMsg = capturedBodies[2]!.messages
+      .filter((m) => m.role === 'user')
+      .at(-1)?.content ?? '';
+    expect(lastUserMsg).toContain('NO llames a ninguna herramienta');
+    const reloaded = ctx.healthCoach.getChatThread(thread.id);
+    expect(reloaded?.messages[1]?.content).toBe('Síntesis final limpia.');
+  });
 });

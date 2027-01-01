@@ -1,3 +1,4 @@
+import type { AppLocale } from '../../../shared/i18n.js';
 import {
   NATURAL_CLIMB_LEVELS,
   climbingColorForScore,
@@ -13,7 +14,7 @@ import type {
   WorkoutActivityKind,
 } from '../../../shared/types.js';
 import { shiftDateIso } from '../../utils/time.js';
-import { classifyWorkoutActivity, computeEstimated1Rm } from '../fitness.js';
+import { classifyWorkoutActivity } from '../fitness.js';
 import {
   mean,
   median,
@@ -22,10 +23,13 @@ import {
   type ComputedWorkoutSummary,
   type WorkoutLogRow,
 } from './health-features.js';
+import { computeSetCapacityScore } from './health-features/workout-summary.js';
+import { computeCliffsDelta } from './stats-rigor.js';
 
 const MONTHLY_HISTORY_MONTHS = 12;
 const INTERFERENCE_WINDOW_DAYS = 120;
-const INTERFERENCE_MIN_N = 3;
+const INTERFERENCE_MIN_N = 5;
+const INTERFERENCE_MIN_CLIFFS_ABS = 0.28;
 const INTERFERENCE_WINDOW_HOURS = 72;
 const INTERFERENCE_SHORT_HOURS = 48;
 
@@ -52,7 +56,7 @@ function isPullStrengthWorkout(w: WorkoutLogRow): boolean {
     (s) =>
       s.isCompleted &&
       s.setType !== 'warmup' &&
-      (s.muscleGroup === 'back' || s.muscleGroup === 'biceps')
+      (s.muscleGroup === 'back' || s.muscleGroup === 'biceps' || s.muscleGroup === 'forearms')
   );
 }
 
@@ -253,21 +257,25 @@ function buildInterferenceEntry(params: {
     withExtraDurMean: number | null;
     withoutExtraDurMean: number | null;
   }) => string;
+  locale?: AppLocale;
 }): CoachClimbingInterferenceDTO {
+  const en = params.locale === 'en';
   const withObs = params.observations.filter((o) => o.deltaHours !== null);
   const withoutObs = params.observations.filter((o) => o.deltaHours === null);
   const obs48 = withObs.filter((o) => o.deltaHours! <= INTERFERENCE_SHORT_HOURS);
   const obs48to72 = withObs.filter((o) => o.deltaHours! > INTERFERENCE_SHORT_HOURS);
 
-  const withMeanRaw = mean(withObs.map((o) => o.value));
-  const withoutMeanRaw = mean(withoutObs.map((o) => o.value));
-  const within48hMeanRaw = mean(obs48.map((o) => o.value));
-  const from48to72hMeanRaw = mean(obs48to72.map((o) => o.value));
+  const withValues = withObs.map((o) => o.value);
+  const withoutValues = withoutObs.map((o) => o.value);
+  const withMedRaw = median(withValues);
+  const withoutMedRaw = median(withoutValues);
+  const within48hMedRaw = median(obs48.map((o) => o.value));
+  const from48to72hMedRaw = median(obs48to72.map((o) => o.value));
 
-  const withMean = withMeanRaw !== null ? round1(withMeanRaw) : null;
-  const withoutMean = withoutMeanRaw !== null ? round1(withoutMeanRaw) : null;
-  const within48hMean = within48hMeanRaw !== null ? round1(within48hMeanRaw) : null;
-  const from48to72hMean = from48to72hMeanRaw !== null ? round1(from48to72hMeanRaw) : null;
+  const withMean = withMedRaw !== null ? round1(withMedRaw) : null;
+  const withoutMean = withoutMedRaw !== null ? round1(withoutMedRaw) : null;
+  const within48hMean = within48hMedRaw !== null ? round1(within48hMedRaw) : null;
+  const from48to72hMean = from48to72hMedRaw !== null ? round1(from48to72hMedRaw) : null;
 
   const minN = INTERFERENCE_MIN_N;
   const withN = withObs.length;
@@ -283,7 +291,9 @@ function buildInterferenceEntry(params: {
     if (missWithout > 0) {
       parts.push(`${missWithout} ${params.insufficientSubjectWithout}`);
     }
-    const interpretation = `Datos insuficientes (${withN} con vs. ${withoutN} sin, mín. ${minN}+${minN}). Faltan ${parts.join(' y ')}.`;
+    const interpretation = en
+      ? `Insufficient data (${withN} with vs. ${withoutN} without, min. ${minN}+${minN}). Need ${parts.join(' and ')}.`
+      : `Datos insuficientes (${withN} con vs. ${withoutN} sin, mín. ${minN}+${minN}). Faltan ${parts.join(' y ')}.`;
 
     return {
       id: params.id,
@@ -311,16 +321,21 @@ function buildInterferenceEntry(params: {
   }
 
   const delta = round1(withMean - withoutMean);
+  const cliffs = computeCliffsDelta(withValues, withoutValues);
   let verdict: ClimbingInterferenceVerdict;
 
   if (params.layer === 'proxy' || params.higherIsBetter === null) {
     verdict = 'descriptivo';
-  } else if (Math.abs(delta) <= params.neutralBand) {
+  } else if (
+    Math.abs(delta) <= params.neutralBand ||
+    cliffs === null ||
+    Math.abs(cliffs) < INTERFERENCE_MIN_CLIFFS_ABS
+  ) {
     verdict = 'neutro';
   } else if (params.higherIsBetter) {
-    verdict = delta < 0 ? 'interferencia' : 'sinergia';
+    verdict = delta < 0 && cliffs < 0 ? 'interferencia' : delta > 0 && cliffs > 0 ? 'sinergia' : 'neutro';
   } else {
-    verdict = delta > 0 ? 'interferencia' : 'sinergia';
+    verdict = delta > 0 && cliffs > 0 ? 'interferencia' : delta < 0 && cliffs < 0 ? 'sinergia' : 'neutro';
   }
 
   const withExtraDur = withObs
@@ -379,7 +394,10 @@ export function computeClimbingStrengthInterference(params: {
   workouts: ReadonlyArray<WorkoutLogRow>;
   rangeEnd: string;
   windowDays?: number;
+  locale?: AppLocale;
 }): CoachClimbingInterferenceDTO[] {
+  const locale: AppLocale = params.locale ?? 'es';
+  const en = locale === 'en';
   const windowDays = params.windowDays ?? INTERFERENCE_WINDOW_DAYS;
   const startIso = shiftDateIso(params.rangeEnd, -(windowDays - 1));
 
@@ -391,7 +409,7 @@ export function computeClimbingStrengthInterference(params: {
   const strengthWorkouts = windowWorkouts.filter(isStrengthWorkout);
   const pullStrengthWorkouts = windowWorkouts.filter(isPullStrengthWorkout);
 
-  // 1. Detallada: Escalada -> e1RM relativo de tirón (back/biceps, normalizado por ejercicio)
+  // 1. Detallada: Escalada -> capacidad relativa de tirón (back/biceps/forearms: weight, bodyweight y assisted)
   const pullExMedians = new Map<number, number>();
   const pullExSamples = new Map<number, number[]>();
   const sessionPullExBest = new Map<number, Map<number, number>>();
@@ -402,15 +420,21 @@ export function computeClimbingStrengthInterference(params: {
       if (
         !s.isCompleted ||
         s.setType === 'warmup' ||
-        s.loadMode !== 'weight' ||
-        (s.muscleGroup !== 'back' && s.muscleGroup !== 'biceps')
+        (s.loadMode !== 'weight' && s.loadMode !== 'bodyweight' && s.loadMode !== 'assisted') ||
+        (s.muscleGroup !== 'back' && s.muscleGroup !== 'biceps' && s.muscleGroup !== 'forearms')
       ) {
         continue;
       }
-      const est = computeEstimated1Rm(s.weightKg, s.reps);
-      if (est <= 0) continue;
+      const cap = computeSetCapacityScore({
+        loadMode: s.loadMode,
+        weightKg: s.weightKg,
+        reps: s.reps,
+        rir: s.rir,
+        setType: s.setType,
+      });
+      if (cap <= 0) continue;
       const cur = exBest.get(s.exerciseId) ?? 0;
-      if (est > cur) exBest.set(s.exerciseId, est);
+      if (cap > cur) exBest.set(s.exerciseId, cap);
     }
     if (exBest.size > 0) {
       sessionPullExBest.set(w.id, exBest);
@@ -501,93 +525,115 @@ export function computeClimbingStrengthInterference(params: {
   return [
     buildInterferenceEntry({
       id: 'climb_to_pull_e1rm',
-      title: 'Escalada → Rendimiento en tirón (e1RM)',
+      title: en ? 'Climbing → Pulling performance (e1RM)' : 'Escalada → Rendimiento en tirón (e1RM)',
       layer: 'detallada',
       direction: 'climb_to_strength',
-      metricLabel: 'e1RM relativo tirón',
+      metricLabel: en ? 'Relative pulling e1RM' : 'e1RM relativo tirón',
       unit: '%',
       higherIsBetter: true,
-      withLabel: 'Escalada ≤72 h antes',
-      withoutLabel: 'Sin escalada previa',
+      withLabel: en ? 'Climbing ≤72 h prior' : 'Escalada ≤72 h antes',
+      withoutLabel: en ? 'No prior climbing' : 'Sin escalada previa',
       observations: climbToPullObs,
       neutralBand: 3,
-      insufficientSubjectWith: 'sesiones de tirón tras escalar (≤72 h)',
-      insufficientSubjectWithout: 'sesiones de tirón descansadas',
+      locale,
+      insufficientSubjectWith: en ? 'pull sessions after climbing (≤72 h)' : 'sesiones de tirón tras escalar (≤72 h)',
+      insufficientSubjectWithout: en ? 'rested pull sessions' : 'sesiones de tirón descansadas',
       buildInterpretation: ({ verdict, withMean, withoutMean, delta }) => {
         const sign = delta > 0 ? `+${delta}` : `${delta}`;
         if (verdict === 'interferencia') {
-          return `Escalar en las 72 h previas reduce el e1RM de tirón (${withMean}% vs ${withoutMean}%, Δ ${sign}%).`;
+          return en
+            ? `Climbing in the prior 72 h lowers pulling e1RM (${withMean}% vs ${withoutMean}%, Δ ${sign}%).`
+            : `Escalar en las 72 h previas reduce el e1RM de tirón (${withMean}% vs ${withoutMean}%, Δ ${sign}%).`;
         }
         if (verdict === 'sinergia') {
-          return `Las sesiones de tirón tras escalar rinden por encima de tu base (${withMean}% vs ${withoutMean}%, Δ ${sign}%).`;
+          return en
+            ? `Pull sessions after climbing outperform your baseline (${withMean}% vs ${withoutMean}%, Δ ${sign}%).`
+            : `Las sesiones de tirón tras escalar rinden por encima de tu base (${withMean}% vs ${withoutMean}%, Δ ${sign}%).`;
         }
-        return `Sin impacto claro en fuerza de tirón tras escalar (${withMean}% vs ${withoutMean}%, Δ ${sign}%).`;
+        return en
+          ? `No clear impact on pulling strength after climbing (${withMean}% vs ${withoutMean}%, Δ ${sign}%).`
+          : `Sin impacto claro en fuerza de tirón tras escalar (${withMean}% vs ${withoutMean}%, Δ ${sign}%).`;
       },
     }),
     buildInterferenceEntry({
       id: 'pull_to_climb_max_grade',
-      title: 'Tirón previo → Grado máx. en escalada',
+      title: en ? 'Prior pulling → Max climbing grade' : 'Tirón previo → Grado máx. en escalada',
       layer: 'detallada',
       direction: 'strength_to_climb',
-      metricLabel: 'Grado máx. vs mediana',
+      metricLabel: en ? 'Max grade vs median' : 'Grado máx. vs mediana',
       unit: 'pts',
       higherIsBetter: true,
-      withLabel: 'Tirón ≤72 h antes',
-      withoutLabel: 'Sin tirón previo',
+      withLabel: en ? 'Pulling ≤72 h prior' : 'Tirón ≤72 h antes',
+      withoutLabel: en ? 'No prior pulling' : 'Sin tirón previo',
       observations: pullToClimbGradeObs,
       neutralBand: 3,
-      insufficientSubjectWith: 'sesiones de escalada tras tirón (≤72 h)',
-      insufficientSubjectWithout: 'sesiones de escalada sin tirón previo',
+      locale,
+      insufficientSubjectWith: en ? 'climbing sessions after pulling (≤72 h)' : 'sesiones de escalada tras tirón (≤72 h)',
+      insufficientSubjectWithout: en ? 'climbing sessions without prior pulling' : 'sesiones de escalada sin tirón previo',
       buildInterpretation: ({ verdict, withMean, withoutMean, delta }) => {
         const sign = delta > 0 ? `+${delta}` : `${delta}`;
         if (verdict === 'interferencia') {
-          return `El tirón en las 72 h previas baja el techo de grado en escalada (${withMean} vs ${withoutMean} pts, Δ ${sign} pts).`;
+          return en
+            ? `Pulling in the prior 72 h lowers your max climbing grade (${withMean} vs ${withoutMean} pts, Δ ${sign} pts).`
+            : `El tirón en las 72 h previas baja el techo de grado en escalada (${withMean} vs ${withoutMean} pts, Δ ${sign} pts).`;
         }
         if (verdict === 'sinergia') {
-          return `Escalar tras sesión de tirón se asocia a mejor grado máximo (${withMean} vs ${withoutMean} pts, Δ ${sign} pts).`;
+          return en
+            ? `Climbing after pulling is linked to a higher max grade (${withMean} vs ${withoutMean} pts, Δ ${sign} pts).`
+            : `Escalar tras sesión de tirón se asocia a mejor grado máximo (${withMean} vs ${withoutMean} pts, Δ ${sign} pts).`;
         }
-        return `El tirón previo no altera el grado máximo encadenado (${withMean} vs ${withoutMean} pts, Δ ${sign} pts).`;
+        return en
+          ? `Prior pulling does not alter your max sent grade (${withMean} vs ${withoutMean} pts, Δ ${sign} pts).`
+          : `El tirón previo no altera el grado máximo encadenado (${withMean} vs ${withoutMean} pts, Δ ${sign} pts).`;
       },
     }),
     buildInterferenceEntry({
       id: 'pull_to_climb_send_rate',
-      title: 'Tirón previo → Tasa de encadene',
+      title: en ? 'Prior pulling → Send rate' : 'Tirón previo → Tasa de encadene',
       layer: 'detallada',
       direction: 'strength_to_climb',
-      metricLabel: 'Tasa de encadene',
+      metricLabel: en ? 'Send rate' : 'Tasa de encadene',
       unit: '%',
       higherIsBetter: true,
-      withLabel: 'Tirón ≤72 h antes',
-      withoutLabel: 'Sin tirón previo',
+      withLabel: en ? 'Pulling ≤72 h prior' : 'Tirón ≤72 h antes',
+      withoutLabel: en ? 'No prior pulling' : 'Sin tirón previo',
       observations: pullToClimbSendRateObs,
       neutralBand: 10,
-      insufficientSubjectWith: 'sesiones de escalada con rutas tras tirón',
-      insufficientSubjectWithout: 'sesiones de escalada con rutas sin tirón previo',
+      locale,
+      insufficientSubjectWith: en ? 'climbing sessions with routes after pulling' : 'sesiones de escalada con rutas tras tirón',
+      insufficientSubjectWithout: en ? 'climbing sessions with routes without prior pulling' : 'sesiones de escalada con rutas sin tirón previo',
       buildInterpretation: ({ verdict, withMean, withoutMean, delta }) => {
         const sign = delta > 0 ? `+${delta}` : `${delta}`;
         if (verdict === 'interferencia') {
-          return `Menor tasa de encadene tras tirón en las 72 h previas (${withMean}% vs ${withoutMean}%, Δ ${sign} pp).`;
+          return en
+            ? `Lower send rate after pulling in the prior 72 h (${withMean}% vs ${withoutMean}%, Δ ${sign} pp).`
+            : `Menor tasa de encadene tras tirón en las 72 h previas (${withMean}% vs ${withoutMean}%, Δ ${sign} pp).`;
         }
         if (verdict === 'sinergia') {
-          return `Mayor tasa de encadene tras tirón reciente (${withMean}% vs ${withoutMean}%, Δ ${sign} pp).`;
+          return en
+            ? `Higher send rate after recent pulling (${withMean}% vs ${withoutMean}%, Δ ${sign} pp).`
+            : `Mayor tasa de encadene tras tirón reciente (${withMean}% vs ${withoutMean}%, Δ ${sign} pp).`;
         }
-        return `Tasa de encadene estable con o sin tirón previo (${withMean}% vs ${withoutMean}%, Δ ${sign} pp).`;
+        return en
+          ? `Stable send rate with or without prior pulling (${withMean}% vs ${withoutMean}%, Δ ${sign} pp).`
+          : `Tasa de encadene estable con o sin tirón previo (${withMean}% vs ${withoutMean}%, Δ ${sign} pp).`;
       },
     }),
     buildInterferenceEntry({
       id: 'strength_to_climb_proxy',
-      title: 'Fuerza previa → Escalada (proxy FC/duración)',
+      title: en ? 'Prior strength → Climbing (HR/duration proxy)' : 'Fuerza previa → Escalada (proxy FC/duración)',
       layer: 'proxy',
       direction: 'strength_to_climb',
-      metricLabel: 'FC media en escalada',
-      unit: 'ppm',
+      metricLabel: en ? 'Avg climbing HR' : 'FC media en escalada',
+      unit: en ? 'bpm' : 'ppm',
       higherIsBetter: null,
-      withLabel: 'Fuerza ≤72 h antes',
-      withoutLabel: 'Sin fuerza previa',
+      withLabel: en ? 'Strength ≤72 h prior' : 'Fuerza ≤72 h antes',
+      withoutLabel: en ? 'No prior strength' : 'Sin fuerza previa',
       observations: strengthToClimbProxyObs,
       neutralBand: 0,
-      insufficientSubjectWith: 'escaladas con FC tras fuerza (≤72 h)',
-      insufficientSubjectWithout: 'escaladas con FC sin fuerza previa',
+      locale,
+      insufficientSubjectWith: en ? 'climbs with HR after strength (≤72 h)' : 'escaladas con FC tras fuerza (≤72 h)',
+      insufficientSubjectWithout: en ? 'climbs with HR without prior strength' : 'escaladas con FC sin fuerza previa',
       buildInterpretation: ({
         withMean,
         withoutMean,
@@ -598,25 +644,30 @@ export function computeClimbingStrengthInterference(params: {
         const sign = delta > 0 ? `+${delta}` : `${delta}`;
         const durPart =
           withExtraDurMean !== null && withoutExtraDurMean !== null
-            ? ` · duración media ${withExtraDurMean} vs ${withoutExtraDurMean} min`
+            ? en
+              ? ` · avg duration ${withExtraDurMean} vs ${withoutExtraDurMean} min`
+              : ` · duración media ${withExtraDurMean} vs ${withoutExtraDurMean} min`
             : '';
-        return `FC media en escalada de ${withMean} ppm tras fuerza (≤72 h) frente a ${withoutMean} ppm sin fuerza previa (${sign} ppm${durPart}).`;
+        return en
+          ? `Avg climbing HR of ${withMean} bpm after strength (≤72 h) vs ${withoutMean} bpm without prior strength (${sign} bpm${durPart}).`
+          : `FC media en escalada de ${withMean} ppm tras fuerza (≤72 h) frente a ${withoutMean} ppm sin fuerza previa (${sign} ppm${durPart}).`;
       },
     }),
     buildInterferenceEntry({
       id: 'climb_to_strength_proxy',
-      title: 'Escalada previa → Fuerza (proxy FC/duración)',
+      title: en ? 'Prior climbing → Strength (HR/duration proxy)' : 'Escalada previa → Fuerza (proxy FC/duración)',
       layer: 'proxy',
       direction: 'climb_to_strength',
-      metricLabel: 'FC media en fuerza',
-      unit: 'ppm',
+      metricLabel: en ? 'Avg strength HR' : 'FC media en fuerza',
+      unit: en ? 'bpm' : 'ppm',
       higherIsBetter: null,
-      withLabel: 'Escalada ≤72 h antes',
-      withoutLabel: 'Sin escalada previa',
+      withLabel: en ? 'Climbing ≤72 h prior' : 'Escalada ≤72 h antes',
+      withoutLabel: en ? 'No prior climbing' : 'Sin escalada previa',
       observations: climbToStrengthProxyObs,
       neutralBand: 0,
-      insufficientSubjectWith: 'sesiones de fuerza con FC tras escalar (≤72 h)',
-      insufficientSubjectWithout: 'sesiones de fuerza con FC sin escalada previa',
+      locale,
+      insufficientSubjectWith: en ? 'strength sessions with HR after climbing (≤72 h)' : 'sesiones de fuerza con FC tras escalar (≤72 h)',
+      insufficientSubjectWithout: en ? 'strength sessions with HR without prior climbing' : 'sesiones de fuerza con FC sin escalada previa',
       buildInterpretation: ({
         withMean,
         withoutMean,
@@ -627,9 +678,13 @@ export function computeClimbingStrengthInterference(params: {
         const sign = delta > 0 ? `+${delta}` : `${delta}`;
         const durPart =
           withExtraDurMean !== null && withoutExtraDurMean !== null
-            ? ` · duración media ${withExtraDurMean} vs ${withoutExtraDurMean} min`
+            ? en
+              ? ` · avg duration ${withExtraDurMean} vs ${withoutExtraDurMean} min`
+              : ` · duración media ${withExtraDurMean} vs ${withoutExtraDurMean} min`
             : '';
-        return `FC media en fuerza de ${withMean} ppm tras escalar (≤72 h) frente a ${withoutMean} ppm sin escalada previa (${sign} ppm${durPart}).`;
+        return en
+          ? `Avg strength HR of ${withMean} bpm after climbing (≤72 h) vs ${withoutMean} bpm without prior climbing (${sign} bpm${durPart}).`
+          : `FC media en fuerza de ${withMean} ppm tras escalar (≤72 h) frente a ${withoutMean} ppm sin escalada previa (${sign} ppm${durPart}).`;
       },
     }),
   ];
@@ -642,8 +697,10 @@ export function buildClimbingPeriodSummary(params: {
   history: ReadonlyArray<WorkoutLogRow>;
   workouts: ReadonlyArray<WorkoutLogRow>;
   rangeEnd: string;
+  locale?: AppLocale;
 }): CoachClimbingPeriodSummaryDTO | null {
   const { periodClimbing, prevClimbing, history, workouts, rangeEnd } = params;
+  const locale: AppLocale = params.locale ?? 'es';
 
   const hasAnyClimbing =
     periodClimbing.length > 0 ||
@@ -706,6 +763,7 @@ export function buildClimbingPeriodSummary(params: {
     workouts,
     rangeEnd,
     windowDays: INTERFERENCE_WINDOW_DAYS,
+    locale,
   });
 
   return {

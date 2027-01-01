@@ -8,6 +8,7 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.annotation.StringRes
 import app.petao.wear.data.LocalWorkoutStore
 import app.petao.wear.data.PetaoApiClient
 import app.petao.wear.data.PetaoApiException
@@ -128,6 +129,11 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
         updateOngoingService(snapshot)
     }
 
+    private fun str(@StringRes id: Int, vararg args: Any): String =
+        getApplication<Application>().getString(id, *args)
+
+    private fun isEnglish(): Boolean = WorkoutDomainLogic.isEnglishLocale()
+
     private fun updateOngoingService(state: PersistedAppState) {
         val ctx = getApplication<Application>()
         val draft = state.localDraft
@@ -139,7 +145,7 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
             }
             return
         }
-        val summary = buildOngoingSummary(draft, state.restAlertSec)
+        val summary = buildOngoingSummary(draft, state.restAlertSec, isEnglish = isEnglish())
         if (summary.key == lastOngoingKey) return
         lastOngoingKey = summary.key
         LiveWorkoutOngoingService.startOrUpdate(
@@ -189,7 +195,7 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
     fun pairWithCode(serverUrl: String, code: String) {
         val cleanUrl = serverUrl.trim()
         if (cleanUrl.isBlank()) {
-            _ui.update { it.copy(errorMessage = "Configura la URL del servidor") }
+            _ui.update { it.copy(errorMessage = str(R.string.pair_err_missing_url)) }
             return
         }
         _ui.update { it.copy(isBusy = true, errorMessage = null, statusMessage = null) }
@@ -211,13 +217,13 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
                     },
                     screenTransform = { _, _ -> WearScreen.Home }
                 )
-                _ui.update { it.copy(isBusy = false, statusMessage = "Reloj vinculado") }
+                _ui.update { it.copy(isBusy = false, statusMessage = str(R.string.pair_status_paired)) }
                 refreshAll()
             }.onFailure { err ->
                 _ui.update {
                     it.copy(
                         isBusy = false,
-                        errorMessage = err.message ?: "PIN inválido o sin conexión"
+                        errorMessage = err.message ?: str(R.string.pair_err_invalid_pin)
                     )
                 }
             }
@@ -292,13 +298,13 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
                 val err = res.exceptionOrNull()
                 if (err is PetaoApiException && err.statusCode == 401) {
                     authInvalid = true
-                    _ui.update { it.copy(errorMessage = "Sesión inválida · vuelve a vincular") }
+                    _ui.update { it.copy(errorMessage = str(R.string.vm_invalid_session)) }
                     break
                 } else if (err is PetaoApiException && (err.statusCode == 400 || err.statusCode == 422)) {
                     removeIds.add(item.id)
                     if (restoreItem == null) {
                         restoreItem = item
-                        restoreError = err.message ?: "Corrige el entreno pendiente (${err.statusCode})"
+                        restoreError = err.message ?: str(R.string.vm_fix_pending_fmt, err.statusCode)
                     }
                 } else if (err is PetaoApiException && (err.statusCode == 404 || err.statusCode == 409)) {
                     removeIds.add(item.id)
@@ -336,7 +342,7 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
             if (restoreItem != null) {
                 _ui.update { it.copy(errorMessage = restoreError) }
             } else if (syncedAny) {
-                _ui.update { it.copy(statusMessage = "Sesión pendiente sincronizada") }
+                _ui.update { it.copy(statusMessage = str(R.string.vm_pending_synced)) }
             }
         }
     }
@@ -383,9 +389,9 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
         }.onFailure { err ->
             if (err is PetaoApiException && err.statusCode == 401) {
                 authInvalid = true
-                _ui.update { it.copy(errorMessage = "Sesión inválida · vuelve a vincular") }
+                _ui.update { it.copy(errorMessage = str(R.string.vm_invalid_session)) }
             } else if (force) {
-                _ui.update { it.copy(errorMessage = err.message ?: "Sin conexión") }
+                _ui.update { it.copy(errorMessage = err.message ?: str(R.string.vm_offline)) }
             }
         }
     }
@@ -439,7 +445,7 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
             when {
                 err is PetaoApiException && err.statusCode == 401 -> {
                     authInvalid = true
-                    _ui.update { it.copy(errorMessage = "Sesión inválida · vuelve a vincular") }
+                    _ui.update { it.copy(errorMessage = str(R.string.vm_invalid_session)) }
                 }
                 err is PetaoApiException && err.statusCode == 400 -> {
                     persistAndUpdate({
@@ -450,7 +456,7 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
                         )
                     })
                     _ui.update {
-                        it.copy(errorMessage = err.message ?: "Error de sincronización (400)")
+                        it.copy(errorMessage = err.message ?: str(R.string.vm_sync_error_400))
                     }
                     pullDraft(force = true)
                 }
@@ -495,7 +501,8 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
                     startedAtSec = System.currentTimeMillis() / 1000L,
                     restAlertSec = s.restAlertSec,
                     nowMs = System.currentTimeMillis(),
-                    makeSetUid = { makeUid("set") }
+                    makeSetUid = { makeUid("set") },
+                    exerciseFallbackPrefix = str(R.string.common_exercise)
                 )
                 vibrateShort()
                 persistAndUpdate(
@@ -509,7 +516,7 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
                     },
                     screenTransform = { _, _ -> WearScreen.StrengthOverview }
                 )
-                _ui.update { it.copy(isBusy = false, statusMessage = "Iniciado offline") }
+                _ui.update { it.copy(isBusy = false, statusMessage = str(R.string.vm_started_offline)) }
             }
         }
     }
@@ -539,7 +546,8 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
                     dateIso = todayLocalIso(),
                     startedAtSec = System.currentTimeMillis() / 1000L,
                     restAlertSec = s.restAlertSec,
-                    nowMs = System.currentTimeMillis()
+                    nowMs = System.currentTimeMillis(),
+                    defaultName = str(R.string.common_indoor_climbing)
                 )
                 vibrateShort()
                 persistAndUpdate(
@@ -552,7 +560,7 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
                     },
                     screenTransform = { _, _ -> WearScreen.ClimbingSession }
                 )
-                _ui.update { it.copy(isBusy = false, statusMessage = "Escalada offline") }
+                _ui.update { it.copy(isBusy = false, statusMessage = str(R.string.vm_climbing_offline)) }
             }
         }
     }
@@ -611,8 +619,12 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
         vibrateShort()
         persistAndUpdate({ it.copy(localDraft = result.first, dirtyPendingSync = true) })
         schedulePush(immediate = true)
-        result.second?.let { nextPendingIdx ->
+        val nextPendingIdx = result.second
+        val isNowCompleted = result.first.blocks.getOrNull(blockIndex)?.sets?.getOrNull(setIndex)?.isCompleted == true
+        if (nextPendingIdx != null) {
             navigate(WearScreen.StrengthSet(blockIndex, nextPendingIdx))
+        } else if (isNowCompleted) {
+            navigate(WearScreen.StrengthOverview)
         }
     }
 
@@ -631,7 +643,12 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
         val nowMs = System.currentTimeMillis()
         vibrateShort()
         mutateDraft(immediateSync = true) { draft ->
-            DraftMutations.preloadClimbingWarmups(draft, plan.warmupColors, nowMs) { makeUid("rt") }
+            DraftMutations.preloadClimbingWarmups(
+                draft,
+                plan.warmupColors,
+                nowMs,
+                warmupNote = str(R.string.common_warmup)
+            ) { makeUid("rt") }
         }
     }
 
@@ -687,7 +704,7 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
             nowSec = nowSec
         )
 
-        val validationError = DraftMutations.validateDraftForFinish(finalDraft)
+        val validationError = DraftMutations.validateDraftForFinish(finalDraft, isEnglish = isEnglish())
         if (validationError != null) {
             _ui.update { it.copy(errorMessage = validationError) }
             return
@@ -709,14 +726,14 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
                     },
                     screenTransform = { _, _ -> WearScreen.Home }
                 )
-                _ui.update { it.copy(isBusy = false, statusMessage = "¡Entreno guardado!") }
+                _ui.update { it.copy(isBusy = false, statusMessage = str(R.string.vm_workout_saved)) }
             }.onFailure { err ->
                 // Error determinista HTTP 400: mantener borrador abierto para que el usuario corrija
                 if (err is PetaoApiException && err.statusCode == 400) {
                     _ui.update {
                         it.copy(
                             isBusy = false,
-                            errorMessage = err.message ?: "Corrige el entreno antes de guardar"
+                            errorMessage = err.message ?: str(R.string.vm_fix_before_save)
                         )
                     }
                     return@onFailure
@@ -746,7 +763,7 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
                 _ui.update {
                     it.copy(
                         isBusy = false,
-                        statusMessage = "Guardado offline (${err.message?.take(24) ?: "sin red"})"
+                        statusMessage = str(R.string.vm_saved_offline_fmt, err.message?.take(24) ?: str(R.string.vm_no_network))
                     )
                 }
             }

@@ -60,8 +60,8 @@ class LiveWorkoutOngoingService : Service() {
                 return START_NOT_STICKY
             }
             ACTION_UPDATE, null -> {
-                var title = intent?.getStringExtra(EXTRA_TITLE) ?: "Entreno activo"
-                var subtitle = intent?.getStringExtra(EXTRA_SUBTITLE) ?: "Petao"
+                var title = intent?.getStringExtra(EXTRA_TITLE) ?: getString(R.string.common_active_workout)
+                var subtitle = intent?.getStringExtra(EXTRA_SUBTITLE) ?: getString(R.string.app_name)
                 var anchorCompletedAt = intent?.getLongExtra(EXTRA_ANCHOR_SEC, 0L) ?: 0L
                 var restAlertSec = intent?.getIntExtra(EXTRA_REST_ALERT_SEC, 120) ?: 120
 
@@ -75,19 +75,19 @@ class LiveWorkoutOngoingService : Service() {
                         return START_NOT_STICKY
                     }
                     val workoutName = savedDraft.name.ifBlank {
-                        if (savedDraft.sessionKind == "indoor_climbing") "Escalada" else "Entreno"
+                        if (savedDraft.sessionKind == "indoor_climbing") getString(R.string.common_climbing) else getString(R.string.common_workout)
                     }
                     val startedAtEpochSec = savedDraft.startedAt
                     val reconstructedSubtitle = if (savedDraft.sessionKind == "indoor_climbing") {
                         val done = savedDraft.climbingRoutes.count { it.isCompleted }
-                        "$done/${savedDraft.climbingRoutes.size} vías"
+                        getString(R.string.common_routes_progress_fmt, done, savedDraft.climbingRoutes.size)
                     } else {
                         val done = savedDraft.blocks.sumOf { b -> b.sets.count { it.isCompleted } }
                         val total = savedDraft.blocks.sumOf { it.sets.size }
-                        "$done/$total series"
+                        getString(R.string.common_sets_progress_fmt, done, total)
                     }
                     title = workoutName
-                    subtitle = if (startedAtEpochSec > 0L) reconstructedSubtitle else "Petao"
+                    subtitle = if (startedAtEpochSec > 0L) reconstructedSubtitle else getString(R.string.app_name)
                     restAlertSec = savedDraft.restAlertSec ?: savedState.restAlertSec
                     anchorCompletedAt = WorkoutDomainLogic.findAnchorCompletedAt(savedDraft) ?: 0L
                 }
@@ -164,10 +164,10 @@ class LiveWorkoutOngoingService : Service() {
         if (existing == null) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "Entrenamiento activo",
+                getString(R.string.ongoing_channel_name),
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Mantiene Petao accesible en muñeca y avisa al terminar el descanso."
+                description = getString(R.string.ongoing_channel_desc)
                 setShowBadge(false)
             }
             manager.createNotificationChannel(channel)

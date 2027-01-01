@@ -25,7 +25,7 @@ import {
   nowUnix,
   shiftDateIso,
 } from '../../utils/time.js';
-import { listExercises } from '../fitness/exercises.js';
+import { buildExercisePrecomputedMaps, listExercises } from '../fitness/exercises.js';
 import { listRoutines } from '../fitness/routines.js';
 import { DEFAULT_COACH_EVENING_TIME, type SettingsService } from '../settings.js';
 import {
@@ -90,6 +90,16 @@ export interface CoachRunExecutorDeps {
     ts: number,
     createdHypothesisIds?: number[]
   ) => void;
+}
+
+function loadActiveExercisesAndRoutines(deps: CoachRunExecutorDeps) {
+  const fitnessCtx = { db: deps.db, sqlite: deps.sqlite, timeZone: deps.timeZone };
+  const rows = deps.sqlite.prepare('SELECT id FROM fitness_exercises WHERE archived = 0').all() as Array<{ id: number }>;
+  const precomputed = buildExercisePrecomputedMaps(deps.sqlite, rows.map((r) => r.id));
+  return {
+    exercises: listExercises(fitnessCtx, false, { precomputed }),
+    routines: listRoutines(fitnessCtx, false, { precomputed }),
+  };
 }
 
 export function resolveEffectiveCoachEdition(params: {
@@ -268,7 +278,7 @@ export function buildCoachLlmPayload(
       let analytics = opts.preloaded?.analytics;
       if (!analytics) {
         const cfg = cfgForEdition;
-        const fitnessCtx = { db: deps.db, sqlite: deps.sqlite, timeZone: deps.timeZone };
+        const { exercises, routines } = loadActiveExercisesAndRoutines(deps);
         analytics = buildCoachPresetsAnalytics({
           period,
           rangeStart: range.rangeStart,
@@ -280,8 +290,8 @@ export function buildCoachLlmPayload(
           dailyCheckins,
           musicByDate: deps.loadCachedMusicFeatureMapSafe(dailyLogs, workouts),
           tagLabels,
-          exercises: listExercises(fitnessCtx, false),
-          routines: listRoutines(fitnessCtx, false),
+          exercises,
+          routines,
           weeklyWorkoutGoal: cfg.fitnessWeeklyWorkoutGoal,
           routineAuditPreset: cfg.fitnessRoutineAuditPreset,
           ignoredSubgroups: cfg.fitnessAuditIgnoredSubgroups,
@@ -289,6 +299,7 @@ export function buildCoachLlmPayload(
           profile,
           timeZone: deps.timeZone,
           todayIso,
+          locale: opts.locale ?? 'es',
         });
       }
       const recentReports = loadRecentCompletedReports(deps.sqlite, {
@@ -385,10 +396,9 @@ export async function executeCoachGenerate(
       goals,
       profile,
     } = dataset;
-    const todayIso = getTodayIsoMadrid(new Date(), deps.timeZone);
-    const fitnessCtx = { db: deps.db, sqlite: deps.sqlite, timeZone: deps.timeZone };
-    const exercises = listExercises(fitnessCtx, false);
-    const routines = listRoutines(fitnessCtx, false);
+    const realTodayIso = getTodayIsoMadrid(new Date(), deps.timeZone);
+    const todayIso = !isPrimary && range.rangeEnd < realTodayIso ? range.rangeEnd : realTodayIso;
+    const { exercises, routines } = loadActiveExercisesAndRoutines(deps);
     const musicByDate = await deps.loadMusicFeatureMapSafe(dailyLogs, workouts);
     const analytics = buildCoachPresetsAnalytics({
       period,
@@ -410,6 +420,7 @@ export async function executeCoachGenerate(
       profile,
       timeZone: deps.timeZone,
       todayIso,
+      locale,
     });
     const { payload, fullInput, inputHash } = buildCoachLlmPayload(deps, period, range.rangeStart, {
       scope,
@@ -585,7 +596,7 @@ export async function executeCoachGenerate(
         edition,
         locale,
         allowPlaybookMutations:
-          edition === 'final' || (edition === 'morning' && !cfg.coachEveningEnabled),
+          isPrimary && (edition === 'final' || (edition === 'morning' && !cfg.coachEveningEnabled)),
         period,
         scope,
         rangeEnd: range.rangeEnd,
@@ -643,7 +654,7 @@ export async function executeCoachGenerate(
         onStep: (step) => {
           deps.liveHub.flushDelta();
           completedSteps.push(step);
-          const label = getCoachPhaseLabel(step.role);
+          const label = getCoachPhaseLabel(step.role, locale);
           const tokens =
             step.promptTokens != null || step.completionTokens != null
               ? (step.promptTokens ?? 0) + (step.completionTokens ?? 0)

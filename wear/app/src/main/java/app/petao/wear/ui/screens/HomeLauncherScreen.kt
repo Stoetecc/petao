@@ -11,10 +11,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -25,8 +32,10 @@ import androidx.wear.compose.material.PositionIndicator
 import androidx.wear.compose.material.Scaffold
 import androidx.wear.compose.material.Text
 import androidx.wear.compose.material.TimeText
+import app.petao.wear.R
 import app.petao.wear.model.RoutineSummary
 import app.petao.wear.ui.theme.PetaoColors
+import kotlinx.coroutines.delay
 
 @Composable
 fun HomeLauncherScreen(
@@ -42,6 +51,13 @@ fun HomeLauncherScreen(
     onUnpair: () -> Unit
 ) {
     val listState = rememberScalingLazyListState()
+    var confirmUnpair by remember { mutableStateOf(false) }
+    LaunchedEffect(confirmUnpair) {
+        if (confirmUnpair) {
+            delay(3500L)
+            confirmUnpair = false
+        }
+    }
     Scaffold(
         timeText = { TimeText() },
         positionIndicator = { PositionIndicator(scalingLazyListState = listState) }
@@ -56,7 +72,7 @@ fun HomeLauncherScreen(
         ) {
             item {
                 Text(
-                    text = "Petao",
+                    text = stringResource(R.string.app_name),
                     color = PetaoColors.Emerald,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold
@@ -74,7 +90,11 @@ fun HomeLauncherScreen(
             } else if (pendingFinishCount > 0) {
                 item {
                     Text(
-                        text = "$pendingFinishCount sesión pendiente de sync",
+                        text = if (pendingFinishCount == 1) {
+                            stringResource(R.string.home_pending_sync_one)
+                        } else {
+                            stringResource(R.string.home_pending_sync_many, pendingFinishCount)
+                        },
                         color = PetaoColors.Amber,
                         fontSize = 11.sp
                     )
@@ -102,7 +122,7 @@ fun HomeLauncherScreen(
                     horizontalArrangement = Arrangement.Center
                 ) {
                     Text(
-                        text = "Escalada indoor",
+                        text = stringResource(R.string.common_indoor_climbing),
                         color = PetaoColors.Amber,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold
@@ -113,7 +133,7 @@ fun HomeLauncherScreen(
             if (routines.isEmpty()) {
                 item {
                     Text(
-                        text = "Sin rutinas en caché",
+                        text = stringResource(R.string.home_no_cached_routines),
                         color = PetaoColors.TextMuted,
                         fontSize = 11.sp,
                         modifier = Modifier.padding(vertical = 4.dp)
@@ -139,7 +159,11 @@ fun HomeLauncherScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "${routine.items.size} ejercicios",
+                            text = if (routine.items.size == 1) {
+                                stringResource(R.string.home_exercises_count_one)
+                            } else {
+                                stringResource(R.string.home_exercises_count_many, routine.items.size)
+                            },
                             color = PetaoColors.TextMuted,
                             fontSize = 10.sp
                         )
@@ -162,7 +186,7 @@ fun HomeLauncherScreen(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            text = if (isSyncing) "Sync…" else "Actualizar",
+                            text = if (isSyncing) stringResource(R.string.home_syncing) else stringResource(R.string.home_refresh),
                             color = PetaoColors.TextPrimary,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium
@@ -170,17 +194,27 @@ fun HomeLauncherScreen(
                     }
                     Column(
                         modifier = Modifier
-                            .weight(0.8f)
+                            .weight(if (confirmUnpair) 1.2f else 0.8f)
                             .clip(RoundedCornerShape(12.dp))
-                            .background(PetaoColors.Surface)
-                            .clickable { onUnpair() }
-                            .padding(vertical = 8.dp),
+                            .background(if (confirmUnpair) PetaoColors.Rose else PetaoColors.Surface)
+                            .clickable {
+                                if (confirmUnpair) {
+                                    confirmUnpair = false
+                                    onUnpair()
+                                } else {
+                                    confirmUnpair = true
+                                }
+                            }
+                            .padding(vertical = 8.dp, horizontal = 4.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            text = "Salir",
-                            color = PetaoColors.TextMuted,
-                            fontSize = 11.sp
+                            text = if (confirmUnpair) stringResource(R.string.home_unpair_confirm) else stringResource(R.string.home_unpair),
+                            color = if (confirmUnpair) PetaoColors.Black else PetaoColors.TextMuted,
+                            fontSize = if (confirmUnpair) 10.sp else 11.sp,
+                            fontWeight = if (confirmUnpair) FontWeight.Bold else FontWeight.Normal,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2
                         )
                     }
                 }

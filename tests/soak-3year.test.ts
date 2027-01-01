@@ -78,16 +78,19 @@ describe('Soak determinista de 3 años (1.095 días, bisiesto + DST)', () => {
     expect(summary.healthLogs).toBeGreaterThan(950);
   });
 
-  it('buildCardioRoutesOverview (all) no emite NaN y mantiene weeklySeries coherente', () => {
+  it('buildCardioRoutesOverview (all) no emite NaN, mantiene weeklySeries coherente y delta heap < 180 MB', () => {
+    const heapBeforeBytes = process.memoryUsage().heapUsed;
     const t0 = performance.now();
     const overviewAll = buildCardioRoutesOverview(
       { db: dbCtx.db, sqlite: dbCtx.sqlite, timeZone: 'Europe/Madrid' },
       'all'
     );
     const elapsedMs = performance.now() - t0;
+    const heapDeltaMb = (process.memoryUsage().heapUsed - heapBeforeBytes) / (1024 * 1024);
 
     assertNoNaNOrInfinity(overviewAll, 'cardioOverview.all');
     expect(elapsedMs).toBeLessThan(2000);
+    expect(heapDeltaMb).toBeLessThan(180);
 
     const weeklySum = overviewAll.weeklySeries.reduce((acc, w) => acc + w.sessionsCount, 0);
     expect(weeklySum).toBe(overviewAll.kpis.sessionsCount);

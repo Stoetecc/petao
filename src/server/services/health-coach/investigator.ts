@@ -202,6 +202,7 @@ export async function runInvestigatorV2(
   const similarEpisodes = await ctx.memory.searchSimilar(signalQuery, {
     limit: 2,
     excludeDateIso: ctx.fullInput.rangeStart,
+    maxDateIso: ctx.rangeEnd,
   });
   const likedExamples = ctx.memory.getLikedExamples(2);
 

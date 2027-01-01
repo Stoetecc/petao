@@ -428,11 +428,14 @@ export class GoogleHealthService {
       if (this.sqlite.open) {
         this.syncState.finishRun('google_health', 'error', 0, null, msg);
         if (/invalid_grant|oauth|token|unauthorized|\b401\b|revok|caducad/i.test(msg)) {
+          const en = this.settings.getInternal().locale === 'en';
           void this.ntfy
             ?.notifyOperationalAlert({
               key: 'google_health_oauth',
-              title: '⚠️ Google Health desconectado',
-              message: `Fallo de autenticación al sincronizar: ${msg.slice(0, 180)}`,
+              title: en ? '⚠️ Google Health disconnected' : '⚠️ Google Health desconectado',
+              message: en
+                ? `Authentication error while syncing: ${msg.slice(0, 180)}`
+                : `Fallo de autenticación al sincronizar: ${msg.slice(0, 180)}`,
             })
             .catch(() => undefined);
         }

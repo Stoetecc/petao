@@ -1,7 +1,7 @@
 import { Suspense, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowDown, ArrowUp, CloudOff, Mountain, Play, RefreshCw, Sparkles, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Mountain, Play, Sparkles, X } from 'lucide-react';
 import type {
   AnnualWrappedStatusDTO,
   FitnessWorkoutDTO,
@@ -18,21 +18,21 @@ import {
   buildWorkoutSubmissionFromDraft,
   enqueueWorkoutSubmission,
   flushOfflineWorkoutQueue,
-  removeQueuedWorkout,
-  retryQueuedWorkout,
   useOfflineWorkoutQueue,
   useOnlineStatus,
 } from '../lib/offline-workout-queue.js';
 import { type RoutineSortBy, sortRoutines } from '../lib/routine-sort.js';
-import { HeatmapGrid, ACTIVITY_META } from '../components/HeatmapGrid.js';
 import { DailyCheckinCard } from '../components/checkins/DailyCheckinCard.js';
 import { FitnessBanner } from '../components/fitness/banner/FitnessBanner.js';
 import {
   FitnessPageSkeleton,
   FitnessSectionHeader,
 } from '../components/fitness/FitnessSectionHeader.js';
+import { FitnessQueryErrorCard } from '../components/FitnessQueryErrorCard.js';
 import { ActiveClimbingWorkoutPanel } from '../components/fitness/sessions/ActiveClimbingWorkoutPanel.js';
 import { ActiveStrengthWorkoutPanel } from '../components/fitness/sessions/ActiveStrengthWorkoutPanel.js';
+import { AnnualHeatmapSection } from '../components/fitness/sessions/AnnualHeatmapSection.js';
+import { OfflineQueueBanner } from '../components/fitness/sessions/OfflineQueueBanner.js';
 import { WorkoutHistorySection } from '../components/fitness/sessions/WorkoutHistorySection.js';
 import { WorkoutPerceivedDifficultyChips } from '../components/fitness/sessions/WorkoutPerceivedDifficultyChips.js';
 import {
@@ -76,7 +76,7 @@ export function SessionsPage() {
     handleToggleRoutineSortDirection,
   } = useFitnessViewPreferences();
 
-  const { data, isLoading } = useFitnessOverview(selectedYear);
+  const { data, isLoading, isError, isFetching, refetch } = useFitnessOverview(selectedYear);
   const {
     draft,
     setDraft,
@@ -104,6 +104,15 @@ export function SessionsPage() {
     queryKey: ['wrapped-status'],
     queryFn: () => apiFetch<AnnualWrappedStatusDTO>('/api/wrapped'),
     staleTime: 10 * 60_000,
+  });
+  const [dismissedWrappedYear, setDismissedWrappedYear] = useState<number | null>(() => {
+    try {
+      const raw = window.localStorage.getItem('petao.wrappedBannerDismissedYear');
+      const num = raw ? Number(raw) : NaN;
+      return Number.isInteger(num) ? num : null;
+    } catch {
+      return null;
+    }
   });
 
   const settingsQ = useSettings();
@@ -288,7 +297,94 @@ export function SessionsPage() {
     })[0]!;
   }, [data?.recentWorkouts]);
 
-  if (isLoading || !data) {
+  if (isLoading && !data) {
+    return <FitnessPageSkeleton />;
+  }
+
+  if (isError && !data) {
+    return (
+      <div className="space-y-5">
+        <FitnessSectionHeader
+          section="sessions"
+          onStartEmptyWorkout={startEmptyWorkout}
+          onStartClimbingWorkout={() => {
+            void startClimbingWorkout();
+          }}
+        />
+
+        <OfflineQueueBanner
+          queueItems={queueItems}
+          isOnline={isOnline}
+          syncingCount={syncingCount}
+          onSyncNow={() => void handleSyncOfflineQueue()}
+          onRestoreDraft={setDraft}
+        />
+
+        <FitnessQueryErrorCard
+          accent="emerald"
+          isRetrying={isFetching}
+          onRetry={() => void refetch()}
+        />
+
+        {draft && draft.sessionKind === 'indoor_climbing' ? (
+          <ActiveClimbingWorkoutPanel
+            draft={draft}
+            isSaving={saveWorkoutMut.isPending}
+            showGoogleHealthLinkHint={false}
+            onChangeDraft={setDraft}
+            onSave={(d) => saveWorkoutMut.mutate(d)}
+          />
+        ) : draft ? (
+          <ActiveStrengthWorkoutPanel
+            draft={draft}
+            exercises={[]}
+            exerciseMap={exerciseMap}
+            isSaving={saveWorkoutMut.isPending}
+            onChangeDraft={setDraft}
+            onAddExercise={addExerciseToDraft}
+            onOpenExerciseLibrary={() => setShowLibrary(true)}
+            onRequestCreateExercise={() =>
+              navigate(SECTION_PATHS.routines, { state: { openNewExercise: true } })
+            }
+            onSave={(d) => saveWorkoutMut.mutate(d)}
+          />
+        ) : (
+          <section className="rounded-2xl bg-zinc-900/70 border border-zinc-800/80 p-4 flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={startEmptyWorkout}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-semibold text-xs cursor-pointer"
+            >
+              <Play className="w-3.5 h-3.5 fill-current" />
+              <span>{t('fitness.freeWorkout')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                void startClimbingWorkout();
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-200 font-semibold text-xs cursor-pointer"
+            >
+              <Mountain className="w-3.5 h-3.5 text-amber-400" />
+              <span>{t('fitness.climbingSession')}</span>
+            </button>
+          </section>
+        )}
+
+        {showLibrary && (
+          <Suspense fallback={null}>
+            <ExerciseLibraryPickerModal
+              isOpen={showLibrary}
+              onClose={() => setShowLibrary(false)}
+              exercises={[]}
+            />
+          </Suspense>
+        )}
+      </div>
+    );
+  }
+
+  if (!data) {
     return <FitnessPageSkeleton />;
   }
 
@@ -306,28 +402,51 @@ export function SessionsPage() {
 
       {!draft &&
         wrappedStatusQ.data?.showNewYearBanner &&
-        wrappedStatusQ.data.bannerTargetYear != null && (
-          <Link
-            to={`/wrapped/${wrappedStatusQ.data.bannerTargetYear}`}
-            className="block rounded-2xl bg-gradient-to-r from-emerald-500/20 via-amber-500/15 to-violet-500/20 border border-emerald-500/35 px-4 py-3 hover:border-emerald-400/60 transition-colors"
-          >
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <Sparkles className="w-5 h-5 text-amber-300 shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-xs sm:text-sm font-semibold text-white truncate">
-                    {t('sessions.wrappedBannerTitle', { year: wrappedStatusQ.data.bannerTargetYear })}
-                  </p>
-                  <p className="text-[11px] text-zinc-300 truncate">
-                    {t('sessions.wrappedBannerSubtitle')}
-                  </p>
+        wrappedStatusQ.data.bannerTargetYear != null &&
+        dismissedWrappedYear !== wrappedStatusQ.data.bannerTargetYear && (
+          <div className="relative rounded-2xl bg-gradient-to-r from-emerald-500/20 via-teal-500/15 to-sky-500/20 border border-emerald-500/35 hover:border-emerald-400/60 transition-colors">
+            <Link
+              to={`/wrapped/${wrappedStatusQ.data.bannerTargetYear}`}
+              className="block px-4 py-3 pr-11"
+            >
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Sparkles className="w-5 h-5 text-emerald-300 shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-xs sm:text-sm font-semibold text-white truncate">
+                      {t('sessions.wrappedBannerTitle', { year: wrappedStatusQ.data.bannerTargetYear })}
+                    </p>
+                    <p className="text-[11px] text-zinc-300 truncate">
+                      {t('sessions.wrappedBannerSubtitle')}
+                    </p>
+                  </div>
                 </div>
+                <span className="px-3 py-1.5 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-semibold shrink-0">
+                  {t('sessions.wrappedBannerOpen')}
+                </span>
               </div>
-              <span className="px-3 py-1.5 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-semibold shrink-0">
-                {t('sessions.wrappedBannerOpen')}
+            </Link>
+            <button
+              type="button"
+              aria-label={t('wrapped.dismissBannerAria')}
+              title={t('wrapped.dismissBannerAria')}
+              onClick={() => {
+                const yr = wrappedStatusQ.data?.bannerTargetYear;
+                if (yr == null) return;
+                setDismissedWrappedYear(yr);
+                try {
+                  window.localStorage.setItem('petao.wrappedBannerDismissedYear', String(yr));
+                } catch {
+                  // Ignorar si storage está bloqueado
+                }
+              }}
+              className="absolute top-1/2 -translate-y-1/2 right-2.5 h-7 w-7 inline-flex items-center justify-center rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/80 cursor-pointer"
+            >
+              <span aria-hidden="true" className="text-base leading-none">
+                ×
               </span>
-            </div>
-          </Link>
+            </button>
+          </div>
         )}
 
       <div className="space-y-5">
@@ -355,120 +474,13 @@ export function SessionsPage() {
           />
         ) : (
           <div className="space-y-5">
-            {queueItems.length > 0 && (
-              <section className="rounded-2xl bg-zinc-900/80 border border-amber-500/35 p-4 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 text-xs font-semibold text-amber-200">
-                    <CloudOff className="w-4 h-4 text-amber-300 shrink-0" />
-                    <span>{t('sessions.queueTitle', { count: queueItems.length })}</span>
-                  </div>
-                  {isOnline && (
-                    <button
-                      type="button"
-                      disabled={syncingCount > 0}
-                      onClick={() => void handleSyncOfflineQueue()}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-xs font-semibold text-emerald-100 cursor-pointer disabled:opacity-50"
-                    >
-                      <RefreshCw className={`w-3.5 h-3.5 ${syncingCount > 0 ? 'animate-spin' : ''}`} />
-                      <span>{syncingCount > 0 ? t('sessions.syncingBtn') : t('sessions.syncNow')}</span>
-                    </button>
-                  )}
-                </div>
-
-                <div className="space-y-2">
-                  {queueItems.map((item) => (
-                    <div
-                      key={item.queueId}
-                      className="rounded-xl bg-zinc-950/80 border border-zinc-800/80 px-3 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
-                    >
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-semibold text-zinc-100 truncate">{item.name}</span>
-                          <span className="text-[11px] text-zinc-400">
-                            {formatDateIso(item.dateIso)}
-                          </span>
-                          {item.summaryLabel && (
-                            <span className="text-[11px] text-zinc-300 tabular-nums">
-                              · {item.summaryLabel}
-                            </span>
-                          )}
-                        </div>
-                        <p
-                          className={`text-[11px] mt-0.5 ${
-                            item.status === 'failed_permanent'
-                              ? 'text-rose-300'
-                              : item.status === 'syncing'
-                                ? 'text-emerald-300'
-                                : 'text-amber-300/90'
-                          }`}
-                        >
-                          {item.status === 'syncing'
-                            ? t('sessions.queueSyncing')
-                            : item.status === 'failed_permanent'
-                              ? t('sessions.queueSaveError', {
-                                  error: item.lastError ?? t('sessions.queueReviewDraft'),
-                                })
-                              : isOnline
-                                ? t('sessions.queuePendingSync')
-                                : t('sessions.queuePendingNet')}
-                        </p>
-                      </div>
-
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        {item.draftSnapshot && (
-                          <button
-                            type="button"
-                            disabled={item.status === 'syncing'}
-                            onClick={() => {
-                              const p = item.request.payload;
-                              const frozenFinishedAt =
-                                item.draftSnapshot.frozenFinishedAt ??
-                                (item.request.method === 'POST' && typeof p.finishedAt === 'number'
-                                  ? p.finishedAt
-                                  : null);
-                              const frozenDurationMinutes =
-                                item.draftSnapshot.frozenDurationMinutes ??
-                                (item.request.method === 'POST' && typeof p.durationMinutes === 'number'
-                                  ? p.durationMinutes
-                                  : null);
-                              setDraft({
-                                ...item.draftSnapshot,
-                                ...(frozenFinishedAt != null ? { frozenFinishedAt } : {}),
-                                ...(frozenDurationMinutes != null ? { frozenDurationMinutes } : {}),
-                              });
-                              removeQueuedWorkout(item.queueId);
-                            }}
-                            className="px-2.5 py-1 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-[11px] text-zinc-200 cursor-pointer disabled:opacity-50"
-                          >
-                            {t('sessions.editDraft')}
-                          </button>
-                        )}
-                        {item.status === 'failed_permanent' && (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => retryQueuedWorkout(item.queueId)}
-                              className="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-[11px] text-emerald-200 cursor-pointer"
-                            >
-                              {t('sessions.retry')}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => removeQueuedWorkout(item.queueId)}
-                              title={t('sessions.discardFailed')}
-                              aria-label={t('sessions.discardFailed')}
-                              className="p-1.5 rounded-lg text-zinc-400 hover:text-rose-300 hover:bg-rose-500/10 cursor-pointer"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </section>
-            )}
+            <OfflineQueueBanner
+              queueItems={queueItems}
+              isOnline={isOnline}
+              syncingCount={syncingCount}
+              onSyncNow={() => void handleSyncOfflineQueue()}
+              onRestoreDraft={setDraft}
+            />
 
             {recentSavedWorkout && (
               <section className="rounded-2xl bg-violet-500/10 border border-violet-500/30 p-3.5 sm:px-4 space-y-2.5">
@@ -666,8 +678,8 @@ export function SessionsPage() {
 
             <PreWorkoutBriefingCard
               routines={routines}
-              onStartRoutine={(rt, targets, briefing) => {
-                void startFromRoutine(rt, targets, briefing);
+              onStartRoutine={(rt, targets, briefing, opts) => {
+                void startFromRoutine(rt, targets, briefing, opts);
               }}
               onStartClimbing={(briefing) => {
                 void startClimbingWorkout(briefing);
@@ -692,67 +704,12 @@ export function SessionsPage() {
 
         {!draft && (
           <>
-            {/* Heatmap anual */}
-            <section className="rounded-2xl bg-zinc-900/70 border border-zinc-800/80 p-4 sm:p-5 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="text-sm font-semibold text-zinc-100">
-                    {t('sessions.consistencyTitle')}
-                  </h2>
-                  <p className="text-xs text-zinc-500">{t('sessions.consistencySubtitle')}</p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => handleChangeHeatmapYear(null)}
-                      className={`min-h-9 px-3 py-1 rounded-lg text-xs cursor-pointer ${
-                        selectedYear === null
-                          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
-                          : 'text-zinc-400 hover:text-zinc-200'
-                      }`}
-                    >
-                      365d
-                    </button>
-                    {availableYears.map((yr) => (
-                      <button
-                        key={yr}
-                        type="button"
-                        onClick={() => handleChangeHeatmapYear(yr)}
-                        className={`min-h-9 px-3 py-1 rounded-lg text-xs tabular-nums cursor-pointer ${
-                          selectedYear === yr
-                            ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
-                            : 'text-zinc-400 hover:text-zinc-200'
-                        }`}
-                      >
-                        {yr}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-              <HeatmapGrid
-                cells={heatmap365}
-                accent="rose"
-                unitLabel={t('sessions.heatmapUnit')}
-                colorMode="activity"
-              />
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-0.5 text-[11px] text-zinc-400">
-                {(['indoor_climbing', 'strength', 'walking', 'other'] as const).map((kind) => {
-                  const meta = ACTIVITY_META[kind];
-                  return (
-                    <span key={kind} className="inline-flex items-center gap-1.5">
-                      <span
-                        className="w-2.5 h-2.5 rounded-sm"
-                        style={{ backgroundColor: meta.solidHex }}
-                      />
-                      <span>{t(`heatmap.activity.${kind}` as Parameters<typeof t>[0])}</span>
-                    </span>
-                  );
-                })}
-                <span className="text-zinc-400">{t('sessions.multiActivityHint')}</span>
-              </div>
-            </section>
+            <AnnualHeatmapSection
+              selectedYear={selectedYear}
+              availableYears={availableYears}
+              heatmap365={heatmap365}
+              onChangeHeatmapYear={handleChangeHeatmapYear}
+            />
 
             <WorkoutHistorySection
               recentWorkouts={recentWorkouts}

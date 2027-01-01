@@ -1,3 +1,107 @@
 <resources>
     <string name="app_name">Petao</string>
+
+    <!-- Common -->
+    <string name="common_done">Done</string>
+    <string name="common_back_fmt">‹ %1$s</string>
+    <string name="common_ok">OK</string>
+    <string name="common_no_alert">No alert</string>
+    <string name="common_alert_sec_fmt">Alert %1$ds</string>
+    <string name="common_discard_draft">Discard draft</string>
+    <string name="common_discard_confirm">Discard? Tap again</string>
+    <string name="common_sets_progress_fmt">%1$d/%2$d sets</string>
+    <string name="common_routes_progress_fmt">%1$d/%2$d routes</string>
+    <string name="common_workout">Workout</string>
+    <string name="common_active_workout">Active workout</string>
+    <string name="common_climbing">Climbing</string>
+    <string name="common_indoor_climbing">Indoor climbing</string>
+    <string name="common_exercise">Exercise</string>
+    <string name="common_exercise_num_fmt">Exercise #%1$d</string>
+    <string name="common_warmup">Warm-up</string>
+    <string name="common_equipment">Equipment</string>
+    <string name="common_deload">DELOAD</string>
+    <string name="common_ambient_summary_fmt">%1$s · %2$dm</string>
+
+    <!-- Pairing -->
+    <string name="pair_url_title">Petao URL</string>
+    <string name="pair_configure_server">Set up server</string>
+    <string name="pair_pin_title">Petao PIN</string>
+    <string name="pair_err_missing_url">Set up the server URL</string>
+    <string name="pair_status_paired">Watch paired</string>
+    <string name="pair_err_invalid_pin">Invalid PIN or offline</string>
+
+    <!-- Home -->
+    <string name="home_pending_sync_one">1 session pending sync</string>
+    <string name="home_pending_sync_many">%1$d sessions pending sync</string>
+    <string name="home_no_cached_routines">No cached routines</string>
+    <string name="home_exercises_count_one">1 exercise</string>
+    <string name="home_exercises_count_many">%1$d exercises</string>
+    <string name="home_syncing">Sync…</string>
+    <string name="home_refresh">Refresh</string>
+    <string name="home_unpair">Unpair</string>
+    <string name="home_unpair_confirm">Unpair? Tap again</string>
+
+    <!-- Strength -->
+    <string name="strength_choose_equipment">Choose equipment</string>
+    <string name="strength_save_workout">✓ Save workout</string>
+    <string name="strength_copy_kg_fmt">Copy %1$s kg</string>
+    <string name="strength_prev_fmt">Prev: %1$s</string>
+    <string name="strength_bodyweight">Bodyweight</string>
+    <string name="strength_assisted_unit">asst.</string>
+    <string name="strength_step_neg_2_5">-2.5</string>
+    <string name="strength_step_pos_2_5">+2.5</string>
+    <string name="strength_set_done">✓ Done</string>
+    <string name="strength_set_ok_fmt">✓ OK S%1$d</string>
+
+    <!-- Climbing -->
+    <string name="climb_header_plan_fmt">Climbing · %1$d/%2$d-%3$d</string>
+    <string name="climb_header_free_fmt">Climbing · %1$d/%2$d</string>
+    <string name="climb_add_attempt_fmt">+1 try (%1$d)</string>
+    <string name="climb_top_short">✓ Top</string>
+    <string name="climb_proj_short">○ Proj.</string>
+    <string name="climb_preload_warmups">+ Preload warm-up</string>
+    <string name="climb_manual_grade">+ Grade</string>
+    <string name="climb_route_compact_fmt">%1$dt %2$s</string>
+    <string name="climb_save_session">✓ Save climbing</string>
+    <string name="climb_attempt_one">%1$d try</string>
+    <string name="climb_attempt_many">%1$d tries</string>
+    <string name="climb_over_max_attempts_fmt">Above recommended max (%1$d)</string>
+    <string name="climb_sent_top">✓ Sent (Top)</string>
+    <string name="climb_project_attempt">○ Project / Attempt</string>
+    <string name="climb_duplicate">+1 Duplicate</string>
+    <string name="climb_delete">Delete</string>
+    <string name="climb_pick_grade">‹ Choose grade</string>
+
+    <!-- Finish -->
+    <string name="finish_title">‹ Save session</string>
+    <string name="finish_summary_climbing_fmt">%1$d/%2$d routes sent</string>
+    <string name="finish_summary_strength_fmt">%1$d/%2$d sets logged</string>
+    <string name="finish_include_dirty_fmt">✓ Include %1$d edited</string>
+    <string name="finish_skip_dirty_fmt">Skip %1$d unchecked</string>
+    <string name="finish_how_did_it_feel">How did it feel?</string>
+    <string name="finish_saving">Saving…</string>
+    <string name="finish_confirm">✓ Confirm and save</string>
+
+    <!-- ViewModel messages -->
+    <string name="vm_invalid_session">Invalid session · pair again</string>
+    <string name="vm_fix_pending_fmt">Fix pending workout (%1$d)</string>
+    <string name="vm_pending_synced">Pending session synced</string>
+    <string name="vm_offline">Offline</string>
+    <string name="vm_sync_error_400">Sync error (400)</string>
+    <string name="vm_started_offline">Started offline</string>
+    <string name="vm_climbing_offline">Climbing offline</string>
+    <string name="vm_workout_saved">Workout saved!</string>
+    <string name="vm_fix_before_save">Fix the workout before saving</string>
+    <string name="vm_saved_offline_fmt">Saved offline (%1$s)</string>
+    <string name="vm_no_network">no network</string>
+    <string name="vm_err_need_route">Add at least one route before saving</string>
+    <string name="vm_err_need_set">Add at least one valid set before saving</string>
+
+    <!-- Ongoing notification & Tile -->
+    <string name="ongoing_channel_name">Active workout</string>
+    <string name="ongoing_channel_desc">Keeps Petao accessible on your wrist and alerts when rest ends.</string>
+    <string name="tile_status_active">IN PROGRESS</string>
+    <string name="tile_status_idle">GYM</string>
+    <string name="tile_chip_resume">Resume</string>
+    <string name="tile_chip_train">Train</string>
 </resources>

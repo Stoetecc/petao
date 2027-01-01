@@ -116,3 +116,40 @@ dialog::backdrop {
   background-color: rgb(0 0 0 / 0.75);
   backdrop-filter: blur(4px);
 }
+
+@keyframes wrapped-in-forward {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes wrapped-in-backward {
+  from {
+    opacity: 0;
+    transform: translateX(-18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.wrapped-slide-forward {
+  animation: wrapped-in-forward 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.wrapped-slide-backward {
+  animation: wrapped-in-backward 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wrapped-slide-forward,
+  .wrapped-slide-backward {
+    animation: none;
+  }
+}

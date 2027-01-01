@@ -101,6 +101,7 @@ export function runMigrations(sqlite: Database.Database): void {
       duration_minutes INTEGER NOT NULL DEFAULT 0,
       notes TEXT,
       pre_workout INTEGER NOT NULL DEFAULT 0,
+      is_deload INTEGER NOT NULL DEFAULT 0,
       source TEXT NOT NULL DEFAULT 'manual',
       external_id TEXT,
       client_request_id TEXT,
@@ -564,6 +565,7 @@ export function ensureCoachV2Foundation(sqlite: Database.Database): void {
       content TEXT NOT NULL,
       tool_calls_json TEXT NOT NULL DEFAULT '[]',
       evidence_refs_json TEXT NOT NULL DEFAULT '[]',
+      evidence_items_json TEXT,
       model TEXT,
       ms INTEGER,
       created_at INTEGER NOT NULL
@@ -571,6 +573,15 @@ export function ensureCoachV2Foundation(sqlite: Database.Database): void {
     CREATE INDEX IF NOT EXISTS idx_coach_chat_messages_thread
       ON coach_chat_messages(thread_id, id);
   `);
+
+  const chatMsgCols = new Set(
+    (sqlite.prepare('PRAGMA table_info(coach_chat_messages)').all() as Array<{ name: string }>).map(
+      (c) => c.name
+    )
+  );
+  if (!chatMsgCols.has('evidence_items_json')) {
+    sqlite.exec('ALTER TABLE coach_chat_messages ADD COLUMN evidence_items_json TEXT');
+  }
 }
 
 /**
@@ -1378,11 +1389,20 @@ export function ensureAnnualWrappedFoundation(sqlite: Database.Database): void {
       is_preview INTEGER NOT NULL DEFAULT 0,
       payload_json TEXT NOT NULL,
       narrative_json TEXT,
+      locales_cache_json TEXT,
       generated_at INTEGER NOT NULL,
       notified_at INTEGER,
       updated_at INTEGER NOT NULL
     );
   `);
+  const cols = new Set(
+    (
+      sqlite.prepare('PRAGMA table_info(annual_wrapped_snapshots)').all() as Array<{ name: string }>
+    ).map((c) => c.name)
+  );
+  if (!cols.has('locales_cache_json')) {
+    sqlite.exec('ALTER TABLE annual_wrapped_snapshots ADD COLUMN locales_cache_json TEXT');
+  }
 }
 
 /**
@@ -1588,6 +1608,9 @@ export function ensureWorkoutNotesAndFeedbackColumns(sqlite: Database.Database):
   );
   if (!workoutCols.has('perceived_difficulty')) {
     sqlite.exec('ALTER TABLE fitness_workouts ADD COLUMN perceived_difficulty TEXT');
+  }
+  if (!workoutCols.has('is_deload')) {
+    sqlite.exec('ALTER TABLE fitness_workouts ADD COLUMN is_deload INTEGER NOT NULL DEFAULT 0');
   }
 
   const setCols = new Set(

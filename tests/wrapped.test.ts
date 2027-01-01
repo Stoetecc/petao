@@ -7,8 +7,9 @@ import { createPetaoApp, type PetaoContext } from '../src/server/app.js';
 import {
   buildDeterministicHeadline,
   computeMedianClock,
-  computeRpgStats,
+  computeAthleticRadar,
 } from '../src/server/services/wrapped.js';
+import { sharedLlmQueue } from '../src/server/services/health-coach/llm-queue.js';
 import type {
   AnnualWrappedPayloadDTO,
   AnnualWrappedResponseDTO,
@@ -358,8 +359,8 @@ describe('Petao Wrapped Anual + Trigger 1 de enero', () => {
     expect(wrapped.year).toBe(2026);
     expect(wrapped.payload.overview.totalWorkouts).toBe(3);
     expect(wrapped.payload.strength.totalPrs).toBe(1);
-    expect(wrapped.payload.strength.biggestE1RmGain?.name).toBe('Sentadilla');
-    expect(wrapped.payload.strength.biggestE1RmGain?.deltaPct).toBe(20);
+    // En Wrapped 2.0, solo 2 sesiones de un ejercicio no bastan para proclamar salto anual de e1RM
+    expect(wrapped.payload.strength.biggestE1RmGain).toBeNull();
     expect(wrapped.payload.strength.avgRir).toBe(1);
     expect(wrapped.payload.strength.failureOrDropSets).toBe(1);
     expect(wrapped.payload.strength.preWorkoutSessions).toBe(1);
@@ -390,13 +391,13 @@ describe('Petao Wrapped Anual + Trigger 1 de enero', () => {
       daysCount: 1,
     });
     expect(wrapped.payload.coach.coachChatCount).toBe(1);
-    expect(wrapped.payload.coach.rpgStats).toBeDefined();
-    for (const val of Object.values(wrapped.payload.coach.rpgStats!)) {
+    expect(wrapped.payload.coach.athleticRadar).toBeDefined();
+    for (const val of Object.values(wrapped.payload.coach.athleticRadar)) {
       expect(val).toBeGreaterThanOrEqual(15);
       expect(val).toBeLessThanOrEqual(99);
     }
-    expect(wrapped.payload.coach.characterCard?.source).toBe('deterministic');
-    expect(wrapped.payload.coach.characterCard?.weaponName).toBe('Sentadilla');
+    expect(wrapped.payload.coach.athleticProfile.source).toBe('deterministic');
+    expect(wrapped.payload.coach.athleticProfile.signatureStrength.title).toBe('Sentadilla');
 
     // Música: 2 entrenos con música y 1 en silencio (modo monje 33%)
     expect(wrapped.payload.music.hasData).toBe(true);
@@ -412,7 +413,7 @@ describe('Petao Wrapped Anual + Trigger 1 de enero', () => {
     const jan1Early = new Date('2027-01-01T08:30:00+01:00');
     expect((await ctx.wrapped.checkNewYearTriggerAndNotify(jan1Early)).triggered).toBe(false);
 
-    // El 1 de enero a las 09:10 congela 2026 (isPreview=false) y envía push ntfy
+    // El 1 de enero a las 09:10 congela 2026 (isPreview=false) y envía ntfy directamente si no está desbloqueado para LLM
     const jan1Morning = new Date('2027-01-01T09:10:00+01:00');
     const firstTrigger = await ctx.wrapped.checkNewYearTriggerAndNotify(jan1Morning);
     expect(firstTrigger.triggered).toBe(true);
@@ -421,11 +422,11 @@ describe('Petao Wrapped Anual + Trigger 1 de enero', () => {
     expect(ntfyPosts).toHaveLength(1);
     expect(ntfyPosts[0]!.body.click).toBe('https://petao.example.local/wrapped/2026');
 
-    // Segunda llamada el mismo día debe ser idempotente (sin re-notificar)
-    const secondTrigger = await ctx.wrapped.checkNewYearTriggerAndNotify(
-      new Date('2027-01-01T11:00:00+01:00')
+    // Llamada posterior tras notificar es idempotente y no reenvía ntfy
+    const thirdTrigger = await ctx.wrapped.checkNewYearTriggerAndNotify(
+      new Date('2027-01-01T13:00:00+01:00')
     );
-    expect(secondTrigger.triggered).toBe(false);
+    expect(thirdTrigger.triggered).toBe(false);
     expect(ntfyPosts).toHaveLength(1);
 
     // POST /api/wrapped/2026/generate regenera limpiamente
@@ -438,7 +439,9 @@ describe('Petao Wrapped Anual + Trigger 1 de enero', () => {
   });
 
   it('reinicia bestWeeklyStreak ante semanas vacías, calcula monthlyWorkouts y YoY', async () => {
-    const ctx = createTestContext();
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-30T12:00:00+01:00') });
+    try {
+      const ctx = createTestContext();
     const cookie = await loginCookie(ctx);
     const headers = { Cookie: cookie, 'Content-Type': 'application/json' };
     ctx.settings.update({ fitnessWeeklyWorkoutGoal: 2 });
@@ -512,10 +515,15 @@ describe('Petao Wrapped Anual + Trigger 1 de enero', () => {
     expect(w2026.payload.overview.yearOverYear).toEqual({
       prevYear: 2025,
       workoutsDelta: -2,
-      workoutsDeltaPct: -33,
+      workoutsDeltaPct: null,
       volumeTonsDelta: -0.6,
       totalHoursDelta: -2,
+      isYtdComparison: true,
+      cutoffMmDd: '12-30',
     });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('usa fallback de canción talismán si exactPrMoments no devuelve ítems y dispara ntfy el 2 de enero incluyendo PRs de escalada', async () => {
@@ -717,17 +725,21 @@ describe('Petao Wrapped Anual + Trigger 1 de enero', () => {
     const basePayload = {
       year: 2026,
       isPreview: true,
+      isUnlocked: true,
+      unlockProgress: { workouts: 154, targetWorkouts: 5, trackedDays: 148, targetTrackedDays: 14 },
       generatedAt: 1_790_000_000,
       overview: {
         totalWorkouts: 154,
         strengthSessions: 120,
         climbingSessions: 34,
+        cardioSessions: 0,
         otherSessions: 0,
         activeDays: 148,
         totalMinutes: 9642,
         totalHours: 160.7,
         bestWeeklyStreak: 8,
         weeklyGoal: 3,
+        firstActiveMonth: 1,
         favoriteWeekday: 'Lunes',
         favoriteTimeSlot: 'Tarde',
         peakMonth: { monthLabel: 'Octubre', workouts: 20 },
@@ -815,6 +827,29 @@ describe('Petao Wrapped Anual + Trigger 1 de enero', () => {
           compassHighlights: [],
           model: null,
         },
+        athleticRadar: {
+          consistency: 80,
+          strength: 82,
+          endurance: 74,
+          progression: 78,
+          recovery: 76,
+          versatility: 84,
+        },
+        athleticProfile: {
+          promptVersion: 3,
+          source: 'deterministic',
+          model: null,
+          tier: 'elite',
+          disciplineTag: 'Fuerza + Escalada',
+          title: 'Atleta Híbrido',
+          motto: 'Combinaste fuerza y escalada.',
+          signatureStrength: { title: 'Press Banca', detail: '92 series' },
+          keyHabit: { title: 'Lunes', detail: 'Tarde' },
+          competitiveEdge: { title: 'Sentadilla', detail: '+20%' },
+          blindSpot: { title: 'Contexto', detail: 'Sin molestias' },
+          seasonChronicle: 'Crónica.',
+          honestAudit: 'Auditoría.',
+        },
       },
       poster: {
         title: 'PETAO WRAPPED 2026',
@@ -898,80 +933,101 @@ describe('Petao Wrapped Anual + Trigger 1 de enero', () => {
     expect(hFallback).toBe('Cierre de 2026: 38 días activos con pico en Marzo');
   });
 
-  it('calcula medianas de sueño cruzando medianoche y stats RPG acotados en 15..99', () => {
+  it('calcula medianas de sueño cruzando medianoche y radar atlético acotado en 15..99', () => {
     const med = computeMedianClock([23 * 60 + 30, 0 * 60 + 30], true);
     expect(med?.hhmm).toBe('00:00');
     const wake = computeMedianClock([7 * 60 + 15, 7 * 60 + 45], false);
     expect(wake?.hhmm).toBe('07:30');
     expect(computeMedianClock([], true)).toBeNull();
 
-    const low = computeRpgStats({
+    const low = computeAthleticRadar({
+      totalWorkouts: 0,
       strengthSessions: 0,
       volumeTons: 0,
+      totalSets: 0,
       totalPrs: 0,
       biggestE1RmGainPct: 0,
+      biggestE1RmConsolidated: false,
       climbingSessions: 0,
       completedRoutes: 0,
       flashRatePct: null,
       climbPrCount: 0,
+      cardioSessions: 0,
+      cardioDistanceKm: 0,
+      cardioElevationGainM: 0,
+      aerobicEfficiencyDeltaPct: null,
+      walkingSessions: 0,
+      activeDays: 0,
+      weeksMeetingGoal: 0,
+      activeSpanWeeks: 0,
+      bestWeeklyStreak: 0,
+      totalHours: 0,
+      totalKm: 0,
+      totalActiveMinutes: 0,
       loggedDays: 0,
       avgHrvMs: null,
       deepAndRemPct: null,
       totalSleepDays: 0,
       avgRestingHrBpm: null,
-      totalHours: 0,
-      totalKm: 0,
-      bestWeeklyStreak: 0,
-      totalActiveMinutes: 0,
+      avgRir: null,
+      perceivedDifficultyLogged: 0,
       checkinDays: 0,
-      playbookLawsCount: 0,
       disciplinedLowEnergyWorkouts: 0,
-      coachChatCount: 0,
-      musicHasData: false,
-      workoutsWithMusic: 0,
-      listeningWorkoutHours: 0,
-      talismanTracksCount: 0,
-      avgWorkoutBpm: null,
+      activePatternCount: 0,
+      uniqueExercisesCount: 0,
+      yoyWorkoutsDeltaPct: null,
+      healthModuleEnabled: false,
     });
     for (const v of Object.values(low)) {
       expect(v).toBeGreaterThanOrEqual(15);
       expect(v).toBeLessThanOrEqual(99);
     }
 
-    const high = computeRpgStats({
+    const high = computeAthleticRadar({
+      totalWorkouts: 280,
       strengthSessions: 200,
       volumeTons: 900,
+      totalSets: 4000,
       totalPrs: 40,
       biggestE1RmGainPct: 50,
+      biggestE1RmConsolidated: true,
       climbingSessions: 80,
       completedRoutes: 120,
       flashRatePct: 90,
       climbPrCount: 20,
+      cardioSessions: 60,
+      cardioDistanceKm: 800,
+      cardioElevationGainM: 12_000,
+      aerobicEfficiencyDeltaPct: 14,
+      walkingSessions: 120,
+      activeDays: 300,
+      weeksMeetingGoal: 50,
+      activeSpanWeeks: 52,
+      bestWeeklyStreak: 30,
+      totalHours: 400,
+      totalKm: 3000,
+      totalActiveMinutes: 15_000,
       loggedDays: 365,
       avgHrvMs: 110,
       deepAndRemPct: 55,
       totalSleepDays: 365,
       avgRestingHrBpm: 42,
-      totalHours: 400,
-      totalKm: 3000,
-      bestWeeklyStreak: 30,
-      totalActiveMinutes: 15_000,
+      avgRir: 2,
+      perceivedDifficultyLogged: 200,
       checkinDays: 300,
-      playbookLawsCount: 5,
       disciplinedLowEnergyWorkouts: 30,
-      coachChatCount: 80,
-      musicHasData: true,
-      workoutsWithMusic: 180,
-      listeningWorkoutHours: 200,
-      talismanTracksCount: 5,
-      avgWorkoutBpm: 165,
+      activePatternCount: 5,
+      uniqueExercisesCount: 40,
+      yoyWorkoutsDeltaPct: 30,
+      healthModuleEnabled: true,
     });
     for (const v of Object.values(high)) {
-      expect(v).toBe(99);
+      expect(v).toBeGreaterThanOrEqual(95);
+      expect(v).toBeLessThanOrEqual(99);
     }
   });
 
-  it('genera la Ficha RPG con 1 sola llamada LLM usando métricas ampliadas y soporta reroll-character', async () => {
+  it('genera el Perfil Atlético con 1 sola llamada LLM usando métricas ampliadas y soporta regenerate-profile', async () => {
     let llmCallCount = 0;
     let lastPromptBody = '';
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -979,7 +1035,7 @@ describe('Petao Wrapped Anual + Trigger 1 de enero', () => {
       if (url.endsWith('/chat/completions')) {
         llmCallCount += 1;
         lastPromptBody = String(init?.body ?? '');
-        const isReroll = llmCallCount > 1;
+        const isRegen = llmCallCount > 1;
         return new Response(
           JSON.stringify({
             model: 'qwen-test-30b',
@@ -987,24 +1043,27 @@ describe('Petao Wrapped Anual + Trigger 1 de enero', () => {
               {
                 message: {
                   content: JSON.stringify({
-                    characterClass: isReroll ? 'Bardo del Magnesio' : 'Alquimista del Hierro',
-                    title: isReroll ? 'Señor del Rack' : 'Titán Nocturno',
-                    rarity: 'epico',
-                    battleCry: isReroll
-                      ? '«Si suena Deftones, sube otro disco.»'
-                      : '«Ni una serie de gemelo, pero aquí seguimos.»',
-                    weaponName: 'Sentadilla Olímpica',
-                    weaponNote: '2 series y 1 PR de +20%',
-                    relicName: 'Poción Pre-Entreno',
-                    relicNote: 'Activa en tu pico de fuerza',
-                    passiveBuffTitle: 'Modo Nocturno',
-                    passiveBuffText: 'Acostarte a las 00:30 no te frenó.',
-                    kryptoniteTitle: 'Gemelo Fantasma',
-                    kryptoniteText: '0 series directas en todo el año.',
-                    epicLore: isReroll
-                      ? 'Re-tirada épica de tu año entre hierro y sueño tardío.'
-                      : 'Crónica épica con datos reales de fuerza, sueño y estrés.',
-                    dmRoast: 'Mucho press y cero gemelo, clásico de gimnasio.',
+                    tier: 'consolidado',
+                    disciplineTag: 'Fuerza Base',
+                    title: isRegen ? 'Motor de Progresión' : 'Bloque de Fuerza',
+                    motto: isRegen
+                      ? 'Más consistencia, menos excusas.'
+                      : 'Construyendo base sólida en sentadilla.',
+                    signatureStrength: { title: 'Sentadilla', detail: 'Trabajo base constante' },
+                    keyHabit: { title: 'Pre-entreno', detail: 'Presente en sesiones clave' },
+                    competitiveEdge: { title: 'Adherencia', detail: 'Entrena incluso con sueño corto' },
+                    blindSpot: { title: 'Sueño corto', detail: 'Margen claro en descanso' },
+                    seasonChronicle: isRegen
+                      ? 'Crónica regenerada de tu temporada de fuerza.'
+                      : 'Crónica deportiva con datos reales de fuerza, sueño y estrés.',
+                    honestAudit: 'Mucho esfuerzo con poco sueño: prioriza descanso.',
+                    headline: 'Temporada sólida de fuerza en 2026',
+                    archetypeTagline: 'Progreso sostenido pese al sueño corto.',
+                    compassHighlights: [
+                      'Proteger 7.5 h de sueño',
+                      'Mantener progresión en sentadilla',
+                      'Añadir más trabajo de tirón',
+                    ],
                   }),
                 },
               },
@@ -1032,20 +1091,23 @@ describe('Petao Wrapped Anual + Trigger 1 de enero', () => {
     });
     const ex = (await exRes.json()) as FitnessExerciseDTO;
 
-    await ctx.app.request('/api/fitness/workouts', {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        name: 'Fuerza 1',
-        dateIso: '2026-04-10',
-        startedAt: 1_775_800_000,
-        finishedAt: 1_775_803_600,
-        durationMinutes: 60,
-        preWorkout: true,
-        notes: 'Casi me muero en la última serie',
-        sets: [{ exerciseId: ex.id, weightKg: 100, reps: 5, rir: 1, isCompleted: true }],
-      }),
-    });
+    // 5 sesiones para desbloquear Wrapped 2.0 y habilitar LLM
+    for (let i = 0; i < 5; i += 1) {
+      await ctx.app.request('/api/fitness/workouts', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          name: `Fuerza ${i + 1}`,
+          dateIso: `2026-04-1${i}`,
+          startedAt: 1_775_800_000 + i * 86400,
+          finishedAt: 1_775_803_600 + i * 86400,
+          durationMinutes: 60,
+          preWorkout: i === 0,
+          notes: i === 0 ? 'Casi me muero en la última serie' : undefined,
+          sets: [{ exerciseId: ex.id, weightKg: 100 + i * 2.5, reps: 5, rir: 1, isCompleted: true }],
+        }),
+      });
+    }
 
     await ctx.app.request('/api/fitness/health-logs', {
       method: 'POST',
@@ -1080,37 +1142,37 @@ describe('Petao Wrapped Anual + Trigger 1 de enero', () => {
     expect(llmCallCount).toBe(1);
     expect(lastPromptBody).toContain('chronotypeLabel');
     expect(lastPromptBody).toContain('avgRir');
-    expect(lastPromptBody).toContain('rpgStats');
+    expect(lastPromptBody).toContain('athleticRadar');
     expect(lastPromptBody).toContain('anecdotes');
     expect(lastPromptBody).toContain('sleepExtremes');
     expect(lastPromptBody).toContain('fullMuscleMap');
     expect(lastPromptBody).toContain('Casi me muero en la última serie');
     expect(lastPromptBody).toContain('Dormí fatal pero fui al gym igual');
-    expect(genJson.payload.coach.characterCard?.source).toBe('llm');
-    expect(genJson.payload.coach.characterCard?.promptVersion).toBe(2);
-    expect(genJson.payload.coach.characterCard?.title).toBe('Titán Nocturno');
-    expect(genJson.payload.coach.archetypeTitle).toBe('Titán Nocturno');
-    expect(genJson.payload.poster.archetypeTitle).toBe('Titán Nocturno');
-    expect(genJson.payload.coach.narrative.source).toBe('deterministic');
+    expect(genJson.payload.coach.athleticProfile.source).toBe('llm');
+    expect(genJson.payload.coach.athleticProfile.promptVersion).toBe(3);
+    expect(genJson.payload.coach.athleticProfile.title).toBe('Bloque de Fuerza');
+    expect(genJson.payload.coach.archetypeTitle).toBe('Bloque de Fuerza');
+    expect(genJson.payload.poster.archetypeTitle).toBe('Bloque de Fuerza');
+    expect(genJson.payload.coach.narrative.source).toBe('llm');
 
-    const rerollRes = await ctx.app.request('/api/wrapped/2026/reroll-character', {
+    const regenRes = await ctx.app.request('/api/wrapped/2026/regenerate-profile', {
       method: 'POST',
       headers: { Cookie: cookie },
     });
-    expect(rerollRes.status).toBe(200);
-    const rerollJson = (await rerollRes.json()) as AnnualWrappedResponseDTO;
+    expect(regenRes.status).toBe(200);
+    const regenJson = (await regenRes.json()) as AnnualWrappedResponseDTO;
 
     expect(llmCallCount).toBe(2);
-    expect(rerollJson.payload.coach.characterCard?.title).toBe('Señor del Rack');
-    expect(rerollJson.payload.coach.characterCard?.promptVersion).toBe(2);
-    expect(rerollJson.payload.poster.archetypeTitle).toBe('Señor del Rack');
+    expect(regenJson.payload.coach.athleticProfile.title).toBe('Motor de Progresión');
+    expect(regenJson.payload.coach.athleticProfile.promptVersion).toBe(3);
+    expect(regenJson.payload.poster.archetypeTitle).toBe('Motor de Progresión');
 
     // Persiste en snapshot
     const cachedRes = await ctx.app.request('/api/wrapped/2026', {
       headers: { Cookie: cookie },
     });
     const cachedJson = (await cachedRes.json()) as AnnualWrappedResponseDTO;
-    expect(cachedJson.payload.coach.characterCard?.title).toBe('Señor del Rack');
+    expect(cachedJson.payload.coach.athleticProfile.title).toBe('Motor de Progresión');
     expect(llmCallCount).toBe(2);
 
     // Snapshot con promptVersion antiguo se regenera automáticamente
@@ -1118,17 +1180,17 @@ describe('Petao Wrapped Anual + Trigger 1 de enero', () => {
       ...cachedJson.payload,
       coach: {
         ...cachedJson.payload.coach,
-        characterCard: { ...cachedJson.payload.coach.characterCard!, promptVersion: 1 },
+        athleticProfile: { ...cachedJson.payload.coach.athleticProfile, promptVersion: 1 },
       },
     };
     ctx.dbCtx.sqlite
-      .prepare('UPDATE annual_wrapped_snapshots SET payload_json = ? WHERE year = 2026')
+      .prepare('UPDATE annual_wrapped_snapshots SET payload_json = ?, locales_cache_json = NULL WHERE year = 2026')
       .run(JSON.stringify(legacyPayload));
     const refreshedRes = await ctx.app.request('/api/wrapped/2026?useLlm=1', {
       headers: { Cookie: cookie },
     });
     const refreshedJson = (await refreshedRes.json()) as AnnualWrappedResponseDTO;
-    expect(refreshedJson.payload.coach.characterCard?.promptVersion).toBe(2);
+    expect(refreshedJson.payload.coach.athleticProfile.promptVersion).toBe(3);
     expect(llmCallCount).toBe(3);
   });
 
@@ -1253,25 +1315,25 @@ describe('Petao Wrapped Anual + Trigger 1 de enero', () => {
     expect(preview.payload.overview.monthlyWorkouts?.[11]?.workouts).toBe(2);
     // Proyecto no encadenado marca isCompleted=false
     expect(preview.payload.climbing.nemesisRoute?.isCompleted).toBe(false);
-    // healthModuleEnabled=false ignora health_daily_logs y no clava CON en 20 por loggedDays=0
+    // healthModuleEnabled=false ignora health_daily_logs y no hunde recovery por loggedDays=0
     expect(preview.payload.health.loggedDays).toBe(0);
-    expect(preview.payload.coach.rpgStats?.con).toBeGreaterThan(20);
+    expect(preview.payload.coach.athleticRadar.recovery).toBeGreaterThan(20);
 
-    // 3. Con ntfyEnabled=false, el 1 de enero genera el definitivo UNA sola vez y NO vuelve a llamar al LLM las 104 horas siguientes
+    // 3. Con ntfyEnabled=false y solo 2 sesiones (<5 umbral de desbloqueo), el 1 de enero congela el definitivo sin llamar al LLM
     const t1 = await ctx.wrapped.checkNewYearTriggerAndNotify(new Date('2027-01-01T09:05:00+01:00'));
     expect(t1).toEqual({ triggered: true, year: 2026, notified: false });
-    expect(llmCalls).toBe(1);
+    expect(llmCalls).toBe(0);
     expect(ntfyCalls).toHaveLength(0);
 
     const t2 = await ctx.wrapped.checkNewYearTriggerAndNotify(new Date('2027-01-01T10:05:00+01:00'));
     expect(t2).toEqual({ triggered: false, year: 2026, notified: false });
-    expect(llmCalls).toBe(1);
+    expect(llmCalls).toBe(0);
 
-    // 4. Si se re-activa ntfy después y aún no había sido notificado, envía push reutilizando la carta existente sin llamar al LLM
+    // 4. Si se re-activa ntfy después y aún no había sido notificado, envía push reutilizando el snapshot existente
     ctx.settings.update({ ntfyEnabled: true });
     const t3 = await ctx.wrapped.checkNewYearTriggerAndNotify(new Date('2027-01-01T11:05:00+01:00'));
     expect(t3).toEqual({ triggered: true, year: 2026, notified: true });
-    expect(llmCalls).toBe(1);
+    expect(llmCalls).toBe(0);
     expect(ntfyCalls).toHaveLength(1);
   });
 
@@ -1351,7 +1413,7 @@ describe('Petao Wrapped Anual + Trigger 1 de enero', () => {
       .run(lastRunId, JSON.stringify(series));
 
     const wrapped = await ctx.wrapped.generateWrapped(2026, { force: true, useLlm: false });
-    expect(wrapped.payload.payloadVersion).toBe(2);
+    expect(wrapped.payload.payloadVersion).toBe(5);
 
     // Sensación post-sesión
     expect(wrapped.payload.overview.perceivedDifficulty?.totalLogged).toBe(3);
@@ -1379,7 +1441,9 @@ describe('Petao Wrapped Anual + Trigger 1 de enero', () => {
   });
 
   it('invalida previews con payloadVersion antiguo y respeta bordes horarios de Nochevieja/Año Nuevo', async () => {
-    const ctx = createTestContext();
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-30T12:00:00+01:00') });
+    try {
+      const ctx = createTestContext();
     const nowSec = Math.floor(Date.now() / 1000);
     const currentYear = 2026;
 
@@ -1400,7 +1464,7 @@ describe('Petao Wrapped Anual + Trigger 1 de enero', () => {
       .run(JSON.stringify(stalePayload), nowSec, currentYear);
 
     const refreshed = await ctx.wrapped.getOrGenerateWrapped(currentYear, { useLlm: false });
-    expect(refreshed.payload.payloadVersion).toBe(2);
+    expect(refreshed.payload.payloadVersion).toBe(5);
 
     // Bordes horarios Europe/Madrid (CET = UTC+1)
     ctx.dbCtx.sqlite
@@ -1421,6 +1485,9 @@ describe('Petao Wrapped Anual + Trigger 1 de enero', () => {
     expect(
       await ctx.wrapped.checkNewYearTriggerAndNotify(new Date('2027-01-01T09:00:00+01:00'))
     ).toEqual({ triggered: true, year: 2026, notified: false });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('regresión: año vacío sin NaN, snapshots vacíos no contaminan availableYears ni banner', async () => {
@@ -1429,7 +1496,7 @@ describe('Petao Wrapped Anual + Trigger 1 de enero', () => {
     expect(res.payload.cardioRoutes).toBeNull();
     expect(res.payload.climbing.bestGradeLabel).toBeNull();
     expect(buildPosterVerdictChips(res.payload)).toEqual([]);
-    for (const val of Object.values(res.payload.coach.rpgStats ?? {})) {
+    for (const val of Object.values(res.payload.coach.athleticRadar)) {
       expect(Number.isFinite(val)).toBe(true);
       expect(val).toBeGreaterThanOrEqual(15);
       expect(val).toBeLessThanOrEqual(99);
@@ -1441,7 +1508,7 @@ describe('Petao Wrapped Anual + Trigger 1 de enero', () => {
     expect(status.bannerTargetYear).toBeNull();
   });
 
-  it('regresión: rerollCharacterCard devuelve 503 y conserva tarjeta LLM si LM Studio falla', async () => {
+  it('regresión: regenerateAthleticProfile devuelve 503 y conserva perfil LLM si LM Studio falla', async () => {
     const ctx = createTestContext(async () => {
       throw new Error('LM Studio offline');
     });
@@ -1452,28 +1519,28 @@ describe('Petao Wrapped Anual + Trigger 1 de enero', () => {
       ...base.payload,
       coach: {
         ...base.payload.coach,
-        archetypeTitle: 'Titán de Hierro',
-        characterCard: {
-          ...base.payload.coach.characterCard!,
+        archetypeTitle: 'Atleta Consolidado',
+        athleticProfile: {
+          ...base.payload.coach.athleticProfile,
           source: 'llm',
           model: 'test-model',
-          title: 'Titán de Hierro',
+          title: 'Atleta Consolidado',
         },
       },
     };
     ctx.dbCtx.sqlite
-      .prepare('UPDATE annual_wrapped_snapshots SET payload_json = ? WHERE year = 2025')
+      .prepare('UPDATE annual_wrapped_snapshots SET payload_json = ?, locales_cache_json = NULL WHERE year = 2025')
       .run(JSON.stringify(llmPayload));
 
-    const res = await ctx.app.request('/api/wrapped/2025/reroll-character', {
+    const res = await ctx.app.request('/api/wrapped/2025/regenerate-profile', {
       method: 'POST',
       headers: { Cookie: cookie },
     });
     expect(res.status).toBe(503);
 
     const after = await ctx.wrapped.getOrGenerateWrapped(2025, { useLlm: false });
-    expect(after.payload.coach.characterCard?.source).toBe('llm');
-    expect(after.payload.coach.characterCard?.title).toBe('Titán de Hierro');
+    expect(after.payload.coach.athleticProfile.source).toBe('llm');
+    expect(after.payload.coach.athleticProfile.title).toBe('Atleta Consolidado');
   });
 
   it('regresión: ciclismo no contamina Best Efforts a pie y escalada sin grado devuelve null', async () => {
@@ -1606,5 +1673,193 @@ describe('Petao Wrapped Anual + Trigger 1 de enero', () => {
       new Date('2027-01-07T23:59:00+01:00')
     );
     expect(third).toEqual({ triggered: false, year: 2026, notified: false });
+  });
+
+  it('banner de fin de año 12-28..12-31 apunta a currentYear y 01-01..01-15 a prevYear', async () => {
+    const ctx = createTestContext();
+    // Sin datos en 2026 aún, el 29 de dic no debería mostrar banner (availableSet solo añade currentYear por defecto -> sí lo añade)
+    ctx.dbCtx.sqlite
+      .prepare(
+        `INSERT INTO fitness_workouts (name, date_iso, started_at, duration_minutes, source, created_at, updated_at)
+         VALUES ('Entreno 2026', '2026-11-10', 1794300000, 50, 'manual', 1794300000, 1794300000)`
+      )
+      .run();
+
+    expect(ctx.wrapped.getStatus(new Date('2026-12-27T12:00:00+01:00')).showNewYearBanner).toBe(
+      false
+    );
+    const dec28 = ctx.wrapped.getStatus(new Date('2026-12-28T10:00:00+01:00'));
+    expect(dec28.showNewYearBanner).toBe(true);
+    expect(dec28.bannerTargetYear).toBe(2026);
+
+    const dec31 = ctx.wrapped.getStatus(new Date('2026-12-31T23:30:00+01:00'));
+    expect(dec31.showNewYearBanner).toBe(true);
+    expect(dec31.bannerTargetYear).toBe(2026);
+
+    const jan2 = ctx.wrapped.getStatus(new Date('2027-01-02T10:00:00+01:00'));
+    expect(jan2.showNewYearBanner).toBe(true);
+    expect(jan2.bannerTargetYear).toBe(2026);
+
+    const jan16 = ctx.wrapped.getStatus(new Date('2027-01-16T10:00:00+01:00'));
+    expect(jan16.showNewYearBanner).toBe(false);
+    expect(jan16.bannerTargetYear).toBeNull();
+  });
+
+  it('upgrade silencioso determinista->LLM tras notified_at sin reenviar ntfy y con cola sharedLlmQueue', async () => {
+    let llmOnline = false;
+    const ntfyPosts: Array<Record<string, unknown>> = [];
+    const enqueueSpy = vi.spyOn(sharedLlmQueue, 'enqueue');
+
+    const mockDossier = {
+      tier: 'consolidado',
+      disciplineTag: 'Fuerza Base',
+      title: 'Motor de Fuerza',
+      motto: 'Más constancia cada semana.',
+      signatureStrength: { title: 'Fuerza', detail: '5 sesiones base' },
+      keyHabit: { title: 'Regularidad', detail: 'Ritmo constante' },
+      competitiveEdge: { title: 'Adherencia', detail: 'No fallas' },
+      blindSpot: { title: 'Variedad', detail: 'Falta trabajo cardio' },
+      seasonChronicle: 'Crónica deportiva generada por LLM.',
+      honestAudit: 'Auditoría honesta generada por LLM.',
+      headline: 'Año de constancia en fuerza',
+      archetypeTagline: 'Base sólida construida semana a semana.',
+      compassHighlights: ['A', 'B', 'C'],
+    };
+
+    const ctx = createTestContext(async (input) => {
+      const url = String(input);
+      if (url.includes('ntfy.example.local')) {
+        ntfyPosts.push({ url });
+        return new Response(JSON.stringify({ id: 'ok' }), { status: 200 });
+      }
+      if (url.includes('llm.example.local')) {
+        if (!llmOnline) throw new Error('LM Studio apagado');
+        return new Response(
+          JSON.stringify({
+            model: 'local-test-model',
+            choices: [{ message: { content: JSON.stringify(mockDossier) } }],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+
+    ctx.settings.update({
+      ntfyEnabled: true,
+      ntfyBaseUrl: 'https://ntfy.example.local',
+      ntfyTopic: 'petao-test',
+      llmBaseUrl: 'https://llm.example.local/v1',
+    });
+
+    for (let i = 1; i <= 5; i += 1) {
+      ctx.dbCtx.sqlite
+        .prepare(
+          `INSERT INTO fitness_workouts (name, date_iso, started_at, duration_minutes, source, created_at, updated_at)
+           VALUES (?, ?, ?, 45, 'manual', ?, ?)`
+        )
+        .run(`Sesión 2026 #${i}`, `2026-06-0${i}`, 1780300000 + i * 86400, 1780300000, 1780300000);
+    }
+
+    // 1 ene 09:30 con LM Studio apagado -> pospone ntfy
+    const r1 = await ctx.wrapped.checkNewYearTriggerAndNotify(
+      new Date('2027-01-01T09:30:00+01:00')
+    );
+    expect(r1).toEqual({ triggered: true, year: 2026, notified: false });
+    expect(ntfyPosts).toHaveLength(0);
+    expect(enqueueSpy).toHaveBeenCalled();
+    expect(enqueueSpy.mock.calls[0]?.[1]?.priority).toBe('background');
+
+    // 2 ene con LM Studio aún apagado -> envía ntfy con ficha determinista
+    const r2 = await ctx.wrapped.checkNewYearTriggerAndNotify(
+      new Date('2027-01-02T10:00:00+01:00')
+    );
+    expect(r2).toEqual({ triggered: true, year: 2026, notified: true });
+    expect(ntfyPosts).toHaveLength(1);
+
+    // 4 ene se enciende el PC con LM Studio -> upgrade silencioso a LLM sin reenviar ntfy
+    llmOnline = true;
+    const r3 = await ctx.wrapped.checkNewYearTriggerAndNotify(
+      new Date('2027-01-04T18:00:00+01:00')
+    );
+    expect(r3).toEqual({ triggered: true, year: 2026, notified: false });
+    expect(ntfyPosts).toHaveLength(1);
+
+    const updated = await ctx.wrapped.getOrGenerateWrapped(2026, { useLlm: false });
+    expect(updated.payload.coach.athleticProfile.source).toBe('llm');
+    expect(updated.payload.coach.athleticProfile.title).toBe('Motor de Fuerza');
+
+    // Siguiente chequeo ya no vuelve a disparar porque source === 'llm' y notified_at != null
+    const r4 = await ctx.wrapped.checkNewYearTriggerAndNotify(
+      new Date('2027-01-05T10:00:00+01:00')
+    );
+    expect(r4).toEqual({ triggered: false, year: 2026, notified: false });
+
+    // Regeneración interactiva usa prioridad 'interactive'
+    enqueueSpy.mockClear();
+    await ctx.wrapped.regenerateAthleticProfile(2026);
+    expect(enqueueSpy.mock.calls[0]?.[1]?.priority).toBe('interactive');
+
+    enqueueSpy.mockRestore();
+  });
+
+  it('separa claves inFlightByYear por useLlm/locale y localiza salida determinista en EN con X-Petao-Locale', async () => {
+    const ctx = createTestContext();
+    const cookie = await loginCookie(ctx);
+    for (let i = 1; i <= 5; i += 1) {
+      ctx.dbCtx.sqlite
+        .prepare(
+          `INSERT INTO fitness_workouts (name, date_iso, started_at, duration_minutes, source, created_at, updated_at)
+           VALUES (?, ?, ?, 60, 'manual', ?, ?)`
+        )
+        .run(`Workout EN ${i}`, `2026-08-1${i}`, 1786350000 + i * 86400, 1786350000, 1786350000);
+    }
+
+    const [detRes, llmRes] = await Promise.all([
+      ctx.wrapped.getOrGenerateWrapped(2026, { useLlm: false, locale: 'es' }),
+      ctx.wrapped.getOrGenerateWrapped(2026, { useLlm: true, locale: 'es' }),
+    ]);
+    expect(detRes.year).toBe(2026);
+    expect(llmRes.year).toBe(2026);
+
+    const enRes = await ctx.app.request('/api/wrapped/2026', {
+      headers: { Cookie: cookie, 'X-Petao-Locale': 'en' },
+    });
+    expect(enRes.status).toBe(200);
+    const enJson = (await enRes.json()) as AnnualWrappedResponseDTO;
+    expect(enJson.payload.locale).toBe('en');
+    expect(enJson.payload.coach.archetypeTitle).toBe('Solid Athletic Base');
+    expect(enJson.payload.poster.stats[0]?.label).toBe('Sessions');
+    expect(enJson.payload.coach.athleticProfile.disciplineTag).toBe('Strength Training');
+  });
+
+  it('computeWrappedYearOverYear no duplica volumen en mancuernas unilaterales', async () => {
+    const ctx = createTestContext();
+    const uniEx = ctx.fitness.createExercise({
+      name: 'Remo a una mano con mancuerna',
+      muscleGroup: 'back',
+      equipment: 'dumbbell',
+    });
+    // Año previo 2025: 100 kg x 10 = 1000 kg (NO 2000 kg por ser unilateral)
+    ctx.fitness.createWorkout({
+      name: 'Tirón 2025',
+      dateIso: '2025-05-10',
+      sets: [
+        { exerciseId: uniEx.id, equipment: 'dumbbell', weightKg: 100, reps: 10, setType: 'normal', isCompleted: true },
+        { exerciseId: uniEx.id, equipment: 'dumbbell', weightKg: 50, reps: 10, setType: 'warmup', isCompleted: true },
+      ],
+    });
+    // Año actual 2026: 120 kg x 10 = 1200 kg -> delta = +0.2 t
+    ctx.fitness.createWorkout({
+      name: 'Tirón 2026',
+      dateIso: '2026-05-10',
+      sets: [
+        { exerciseId: uniEx.id, equipment: 'dumbbell', weightKg: 120, reps: 10, setType: 'normal', isCompleted: true },
+      ],
+    });
+
+    const wrapped = await ctx.wrapped.getOrGenerateWrapped(2026, { useLlm: false });
+    expect(wrapped.payload.overview.yearOverYear?.prevYear).toBe(2025);
+    expect(wrapped.payload.overview.yearOverYear?.volumeTonsDelta).toBe(0.2);
   });
 });

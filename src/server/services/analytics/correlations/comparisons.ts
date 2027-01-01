@@ -2,6 +2,7 @@ import {
   BEDTIME_SENSITIVE_TAG_SLUGS,
   DEFAULT_TAG_BY_SLUG,
 } from '../../../../shared/checkins.js';
+import type { AppLocale } from '../../../../shared/i18n.js';
 import type {
   CoachConditionedComparisonDTO,
   DailyMusicFeatures,
@@ -19,6 +20,7 @@ import {
   type HealthDailyRow,
   type WorkoutLogRow,
 } from '../health-features.js';
+import { localizeConditionedComparisonDto } from '../correlations-i18n.js';
 import { buildDayFeatureMap, type DayFeatureVector } from './day-features.js';
 
 function buildComparison(params: {
@@ -89,7 +91,9 @@ export function computeConditionedComparisons(params: {
   windowDays?: number;
   timeZone?: string;
   precomputedDayMap?: Map<string, DayFeatureVector>;
+  locale?: AppLocale;
 }): CoachConditionedComparisonDTO[] {
+  const locale: AppLocale = params.locale ?? 'es';
   const windowDays = params.windowDays ?? 90;
   const startIso = shiftDateIso(params.rangeEnd, -(windowDays - 1));
   const byDate =
@@ -620,6 +624,8 @@ export function computeConditionedComparisons(params: {
     }
   }
 
-  return out.filter((item) => !dynamicIds.has(item.id) || item.highlight);
+  return out
+    .filter((item) => !dynamicIds.has(item.id) || item.highlight)
+    .map((dto) => localizeConditionedComparisonDto(dto, locale, params.tagLabels));
 }
 

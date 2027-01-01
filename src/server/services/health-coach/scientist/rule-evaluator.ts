@@ -8,20 +8,9 @@ import type {
 import { shiftDateIso } from '../../../utils/time.js';
 import type { DayFeatureVector } from '../../analytics/correlations.js';
 import { mean, median, round1, round2, type CoachGoals } from '../../analytics/health-features.js';
-import { mannWhitneyUNeffTest } from '../../analytics/stats-rigor.js';
+import { computeCliffsDelta, mannWhitneyUNeffTest } from '../../analytics/stats-rigor.js';
 
-export function computeCliffsDelta(valsA: number[], valsB: number[]): number | null {
-  if (valsA.length === 0 || valsB.length === 0) return null;
-  let greater = 0;
-  let less = 0;
-  for (const a of valsA) {
-    for (const b of valsB) {
-      if (a > b) greater += 1;
-      else if (a < b) less += 1;
-    }
-  }
-  return round2((greater - less) / (valsA.length * valsB.length));
-}
+export { computeCliffsDelta };
 
 export function classifyEffectSize(
   delta: number | null

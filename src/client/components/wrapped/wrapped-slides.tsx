@@ -1,4 +1,4 @@
-import { Dumbbell, Flame, Mountain, Route } from 'lucide-react';
+import { Clock, Dumbbell, Flame, Mountain, Route } from 'lucide-react';
 import type { AnnualWrappedPayloadDTO } from '../../../shared/types.js';
 import type { AppLocale } from '../../../shared/i18n.js';
 import { formatNumber } from '../../lib/format.js';
@@ -35,15 +35,17 @@ export function buildWrappedSlides(
   posterUrl: string | null,
   onDownloadPoster: () => void,
   onSharePoster: () => void,
-  onRerollCharacter: () => void,
-  isRerollingCharacter: boolean,
-  locale: AppLocale
+  onRegenerateProfile: () => void,
+  isRegeneratingProfile: boolean,
+  locale: AppLocale,
+  onExportMode?: (mode: 'poster' | 'radar' | 'chronicle' | 'audit', share: boolean) => void,
+  isExportingStudio?: boolean
 ): StorySlide[] {
   const slides: StorySlide[] = [];
   const tr = (key: Parameters<typeof t>[0], params?: Parameters<typeof t>[1]) =>
     t(key, params, locale);
 
-  // 1. Apertura
+  // 1. Apertura — desglose dinámico real (cuadra todas las disciplinas practicadas)
   const monthlyWorkouts = data.overview.monthlyWorkouts ?? [];
   const maxMonthWorkouts = Math.max(1, ...monthlyWorkouts.map((m) => m.workouts));
   const yoy = data.overview.yearOverYear ?? null;
@@ -51,6 +53,52 @@ export function buildWrappedSlides(
   const perceivedLabel = perceivedDom
     ? tr(`wrapped.perceived.${perceivedDom.id}` as Parameters<typeof t>[0])
     : null;
+
+  const disciplineTiles: Array<{
+    key: string;
+    label: string;
+    value: string;
+    sub: string;
+    accent: StorySlide['accent'];
+  }> = [];
+  if (data.overview.strengthSessions > 0) {
+    disciplineTiles.push({
+      key: 'strength',
+      label: tr('wrapped.strength'),
+      value: String(data.overview.strengthSessions),
+      sub: tr('wrapped.sessions'),
+      accent: 'emerald',
+    });
+  }
+  if (data.overview.climbingSessions > 0) {
+    disciplineTiles.push({
+      key: 'climbing',
+      label: tr('wrapped.climbing'),
+      value: String(data.overview.climbingSessions),
+      sub: tr('wrapped.sessions'),
+      accent: 'amber',
+    });
+  }
+  if (data.overview.cardioSessions > 0) {
+    disciplineTiles.push({
+      key: 'cardio',
+      label: tr('wrapped.cardioLabel'),
+      value: String(data.overview.cardioSessions),
+      sub: tr('wrapped.sessions'),
+      accent: 'teal',
+    });
+  }
+  if (data.overview.otherSessions > 0) {
+    disciplineTiles.push({
+      key: 'other',
+      label: tr('wrapped.otherLabel'),
+      value: String(data.overview.otherSessions),
+      sub: tr('wrapped.sessions'),
+      accent: 'sky',
+    });
+  }
+  const showFirstActiveHint =
+    data.overview.firstActiveMonth != null && data.overview.firstActiveMonth > 2;
 
   slides.push({
     id: 'overview',
@@ -80,9 +128,33 @@ export function buildWrappedSlides(
           </p>
         </div>
 
+        {data.overview.totalMinutes > 0 && data.overview.timeEquivalenceLabel && (
+          <div className="rounded-2xl bg-zinc-900/80 border border-emerald-500/25 p-3 space-y-1 text-xs">
+            <div className="flex items-center justify-between gap-2 text-emerald-300 font-semibold tabular-nums">
+              <span className="inline-flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5" />
+                {tr('wrapped.timeInvestedTitle', {
+                  mins: formatNumber(data.overview.totalMinutes),
+                })}
+              </span>
+              {(data.overview.strengthMinutes ?? 0) > 0 && (
+                <span className="text-[11px] font-medium text-zinc-400">
+                  {tr('wrapped.gymMinsBadge', {
+                    mins: formatNumber(data.overview.strengthMinutes ?? 0),
+                  })}
+                </span>
+              )}
+            </div>
+            <p className="text-zinc-200 leading-snug">{data.overview.timeEquivalenceLabel}</p>
+          </div>
+        )}
+
         {yoy && (
-          <div className="flex flex-wrap items-center gap-2 rounded-xl bg-emerald-500/10 border border-emerald-500/25 px-3 py-2 text-xs text-emerald-200 tabular-nums">
-            <span className="font-semibold text-emerald-300">vs {yoy.prevYear}:</span>
+          <div className="flex flex-wrap items-center gap-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 px-3 py-2 text-xs text-emerald-200 tabular-nums">
+            <span className="font-semibold text-emerald-300">
+              vs {yoy.prevYear}
+              {yoy.isYtdComparison ? ` (${tr('wrapped.samePeriod')})` : ''}:
+            </span>
             <span>
               {yoy.workoutsDelta >= 0 ? '+' : ''}
               {yoy.workoutsDelta} {tr('wrapped.sessions')}
@@ -104,18 +176,15 @@ export function buildWrappedSlides(
         )}
 
         <div className="grid grid-cols-2 gap-2.5 tabular-nums">
-          <MetricTile
-            label={tr('wrapped.strength')}
-            value={String(data.overview.strengthSessions)}
-            sub={tr('wrapped.sessions')}
-            accent="emerald"
-          />
-          <MetricTile
-            label={tr('wrapped.climbing')}
-            value={String(data.overview.climbingSessions)}
-            sub={tr('wrapped.sessions')}
-            accent="amber"
-          />
+          {disciplineTiles.slice(0, 2).map((dt) => (
+            <MetricTile
+              key={dt.key}
+              label={dt.label}
+              value={dt.value}
+              sub={dt.sub}
+              accent={dt.accent}
+            />
+          ))}
           <MetricTile
             label={tr('wrapped.bestStreak')}
             value={tr('wrapped.streakVal', { n: data.overview.bestWeeklyStreak })}
@@ -134,21 +203,41 @@ export function buildWrappedSlides(
           />
         </div>
 
+        {disciplineTiles.length > 2 && (
+          <div className="flex flex-wrap gap-1.5 text-[11px] tabular-nums">
+            {disciplineTiles.slice(2).map((dt) => (
+              <span
+                key={dt.key}
+                className="px-2.5 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-zinc-200"
+              >
+                {dt.label}: <strong>{dt.value}</strong>
+              </span>
+            ))}
+          </div>
+        )}
+
         {monthlyWorkouts.length > 0 && (
           <div className="rounded-2xl bg-zinc-900/80 border border-zinc-800 p-3 space-y-2">
-            <p className="text-[10px] uppercase tracking-wider text-zinc-400">
-              {tr('wrapped.monthlyRhythm', { year: data.year })}
-            </p>
-            <div className="grid grid-cols-12 gap-1 items-end h-14">
+            <div className="flex items-center justify-between text-[10px] uppercase tracking-wider text-zinc-400">
+              <span>{tr('wrapped.monthlyRhythm', { year: data.year })}</span>
+              {showFirstActiveHint && (
+                <span className="normal-case text-zinc-500">
+                  {tr('wrapped.startedInMonth', {
+                    month: monthlyWorkouts[(data.overview.firstActiveMonth ?? 1) - 1]?.label ?? '',
+                  })}
+                </span>
+              )}
+            </div>
+            <div className="grid grid-cols-12 gap-1 items-end h-12">
               {monthlyWorkouts.map((m) => {
                 const isPeak = m.workouts > 0 && m.workouts === maxMonthWorkouts;
                 const heightPct =
                   m.workouts > 0 ? Math.max(18, Math.round((m.workouts / maxMonthWorkouts) * 100)) : 8;
                 return (
-                  <div key={m.month} className="flex flex-col items-center gap-1 h-full justify-end">
+                  <div key={m.month} className="flex flex-col items-center h-full justify-end">
                     <div
                       title={`${m.label}: ${m.workouts} ${tr('wrapped.sessions')}`}
-                      className={`w-full rounded-t-sm transition-all ${
+                      className={`w-full rounded-t-sm ${
                         m.workouts === 0
                           ? 'bg-zinc-800/80'
                           : isPeak
@@ -170,11 +259,9 @@ export function buildWrappedSlides(
         )}
 
         {(data.overview.favoriteWeekday ||
-          data.overview.favoriteTimeSlot ||
           data.overview.topRoutine ||
-          (data.overview.walkingKm != null && data.overview.walkingKm > 0) ||
           (perceivedDom && perceivedLabel)) && (
-          <div className="rounded-2xl bg-zinc-900/80 border border-zinc-800 p-3.5 text-xs text-zinc-200 space-y-1.5">
+          <div className="rounded-2xl bg-zinc-900/80 border border-zinc-800 p-3 text-xs text-zinc-200 space-y-1">
             {(data.overview.favoriteWeekday || data.overview.favoriteTimeSlot) && (
               <p>
                 <span className="text-zinc-400">{tr('wrapped.naturalHabitat')}</span>
@@ -184,21 +271,11 @@ export function buildWrappedSlides(
                 {data.overview.favoriteTimeSlot ? ` · ${data.overview.favoriteTimeSlot}` : ''}
               </p>
             )}
-            {(data.overview.topRoutine ||
-              (data.overview.walkingKm != null && data.overview.walkingKm > 0)) && (
+            {data.overview.topRoutine && (
               <p className="text-[11px] text-zinc-400 tabular-nums">
-                {data.overview.topRoutine && (
-                  <>
-                    {tr('wrapped.topRoutine')}{' '}
-                    <span className="text-zinc-200 font-medium">{data.overview.topRoutine.name}</span>{' '}
-                    ({data.overview.topRoutine.count}×)
-                  </>
-                )}
-                {data.overview.walkingKm != null && data.overview.walkingKm > 0
-                  ? data.overview.topRoutine
-                    ? tr('wrapped.walkingKm', { km: data.overview.walkingKm })
-                    : tr('wrapped.walkingKmStandalone', { km: data.overview.walkingKm })
-                  : ''}
+                {tr('wrapped.topRoutine')}{' '}
+                <span className="text-zinc-200 font-medium">{data.overview.topRoutine.name}</span> (
+                {data.overview.topRoutine.count}×)
               </p>
             )}
             {perceivedDom && perceivedLabel && data.overview.perceivedDifficulty && (
@@ -223,7 +300,7 @@ export function buildWrappedSlides(
       accent: 'emerald',
       kicker: tr('wrapped.strengthKicker'),
       render: () => (
-        <div className="space-y-6">
+        <div className="space-y-5">
           <div className="space-y-2">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-semibold">
               <Dumbbell className="w-3.5 h-3.5" />
@@ -271,6 +348,9 @@ export function buildWrappedSlides(
               <p className="text-[11px] uppercase tracking-wider text-emerald-300">
                 {tr('wrapped.biggestGain')}
                 <TermTooltip termId="e1rm">e1RM</TermTooltip>)
+                {data.strength.biggestE1RmGain.sessionsCount
+                  ? ` · ${data.strength.biggestE1RmGain.sessionsCount} ${tr('wrapped.sessions')}`
+                  : ''}
               </p>
               <p className="text-base font-bold text-white">{data.strength.biggestE1RmGain.name}</p>
               <p className="text-xs text-emerald-200 tabular-nums">
@@ -314,11 +394,11 @@ export function buildWrappedSlides(
     });
   }
 
-  // 3. Radiografía anatómica (con subgrupos)
+  // 3. Patrones Funcionales y Balance Anatómico
   if (data.anatomy.totalEffectiveSets > 0 && data.anatomy.topGroups.length > 0) {
-    const maxSets = data.anatomy.topGroups[0]!.effectiveSets || 1;
+    const patterns = data.anatomy.movementPatterns ?? [];
+    const maxPatternSets = Math.max(1, ...patterns.map((p) => p.effectiveSets));
     const topSubgroups = data.anatomy.topSubgroups ?? [];
-    const neglectedSub = data.anatomy.neglectedEssentialSubgroup ?? null;
 
     slides.push({
       id: 'anatomy',
@@ -328,37 +408,55 @@ export function buildWrappedSlides(
         <div className="space-y-4">
           <div className="space-y-1.5">
             <h2 className="text-3xl sm:text-4xl font-black text-white">
-              {tr('wrapped.superpowersPre')}
-              <span className="text-orange-400">{tr('wrapped.superpowersWord')}</span>
+              {tr('wrapped.patternsTitlePre')}
+              <span className="text-orange-400">{tr('wrapped.patternsTitleWord')}</span>
             </h2>
             <p className="text-xs text-zinc-400 tabular-nums">
               {tr('wrapped.effectiveSetsSub', { n: data.anatomy.totalEffectiveSets })}
             </p>
+            {data.anatomy.sessionsWithSets != null &&
+              data.anatomy.totalStrengthSessions != null &&
+              data.anatomy.sessionsWithSets < data.anatomy.totalStrengthSessions && (
+                <p className="text-[11px] text-zinc-500 tabular-nums">
+                  {tr('wrapped.anatomyCoverageNote', {
+                    logged: data.anatomy.sessionsWithSets,
+                    total: data.anatomy.totalStrengthSessions,
+                  })}
+                </p>
+              )}
           </div>
 
-          <div className="space-y-2.5">
-            {data.anatomy.topGroups.map((g, idx) => (
-              <div key={g.group} className="space-y-1">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-zinc-100">
-                    #{idx + 1} {g.label}
-                  </span>
-                  <span className="text-zinc-300 tabular-nums">
-                    {tr('wrapped.setsWithPct', { n: g.effectiveSets, pct: g.pct })}
-                  </span>
+          {patterns.length > 0 && (
+            <div className="space-y-2.5">
+              {patterns.map((p) => (
+                <div key={p.id} className="space-y-1">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold text-zinc-100">{p.label}</span>
+                    <span className="text-zinc-300 tabular-nums">
+                      {tr('wrapped.setsWithPct', { n: p.effectiveSets, pct: p.pct })}
+                    </span>
+                  </div>
+                  <div className="h-2.5 rounded-full bg-zinc-900 border border-zinc-800 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-orange-400 transition-all"
+                      style={{
+                        width: `${
+                          p.effectiveSets > 0
+                            ? Math.max(8, Math.round((p.effectiveSets / maxPatternSets) * 100))
+                            : 0
+                        }%`,
+                      }}
+                    />
+                  </div>
                 </div>
-                <div className="h-2.5 rounded-full bg-zinc-900 border border-zinc-800 overflow-hidden">
-                  <div
-                    className="h-full rounded-full transition-all"
-                    style={{
-                      width: `${Math.max(8, Math.round((g.effectiveSets / maxSets) * 100))}%`,
-                      backgroundColor: g.hex,
-                    }}
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
+              ))}
+              {data.climbing.sessionsCount > 0 && (
+                <p className="text-[11px] text-amber-200/85 pt-0.5 tabular-nums">
+                  {tr('wrapped.climbingPullNote', { n: data.climbing.sessionsCount })}
+                </p>
+              )}
+            </div>
+          )}
 
           {topSubgroups.length > 0 && (
             <div className="space-y-1.5">
@@ -366,7 +464,7 @@ export function buildWrappedSlides(
                 {tr('wrapped.topSubgroupsTitle')}
               </p>
               <div className="flex flex-wrap gap-1.5 text-[11px] tabular-nums">
-                {topSubgroups.slice(0, 5).map((sg) => (
+                {topSubgroups.slice(0, 4).map((sg) => (
                   <span
                     key={sg.subgroup}
                     className="px-2.5 py-1 rounded-full bg-zinc-900/90 border border-zinc-800 text-orange-100"
@@ -378,23 +476,20 @@ export function buildWrappedSlides(
             </div>
           )}
 
-          {(data.anatomy.neglectedGroup || neglectedSub) && (
+          {data.anatomy.neglectedGroup && (
             <div className="rounded-2xl bg-zinc-900/85 border border-orange-500/30 p-3.5 text-xs space-y-1">
               <p className="text-orange-300 font-semibold uppercase tracking-wider text-[10px]">
-                {tr('wrapped.neglectedTitle')}
+                {data.anatomy.neglectedGroup.protectedByDiscomfort
+                  ? tr('wrapped.managedLoadTitle')
+                  : tr('wrapped.neglectedTitle')}
               </p>
-              {data.anatomy.neglectedGroup && (
-                <p className="text-sm text-zinc-100">
-                  <strong>{data.anatomy.neglectedGroup.label}</strong>{' '}
-                  {tr('wrapped.neglectedBody', { n: data.anatomy.neglectedGroup.effectiveSets })}
-                </p>
-              )}
-              {neglectedSub && (
-                <p className="text-[11px] text-orange-200/80 tabular-nums">
-                  {tr('wrapped.neglectedSubgroup', {
-                    label: neglectedSub.label,
-                    n: neglectedSub.effectiveSets,
-                  })}
+              <p className="text-sm text-zinc-100">
+                <strong>{data.anatomy.neglectedGroup.label}</strong>{' '}
+                {tr('wrapped.neglectedBody', { n: data.anatomy.neglectedGroup.effectiveSets })}
+              </p>
+              {data.anatomy.neglectedGroup.protectedByDiscomfort && (
+                <p className="text-[11px] text-orange-200/80">
+                  {tr('wrapped.managedLoadNote')}
                 </p>
               )}
             </div>
@@ -404,7 +499,7 @@ export function buildWrappedSlides(
     });
   }
 
-  // 4. Rutas GPS, Cardio y Best Efforts (nuevo 2026)
+  // 4. Rutas GPS, Cardio y Best Efforts
   if (data.cardioRoutes && data.cardioRoutes.sessionsCount > 0) {
     const cr = data.cardioRoutes;
     slides.push({
@@ -516,7 +611,7 @@ export function buildWrappedSlides(
       accent: 'emerald',
       kicker: tr('wrapped.climbKicker'),
       render: () => (
-        <div className="space-y-5">
+        <div className="space-y-4">
           <div className="space-y-2">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-semibold">
               <Mountain className="w-3.5 h-3.5" />
@@ -612,9 +707,11 @@ export function buildWrappedSlides(
       posterUrl,
       onDownloadPoster,
       onSharePoster,
-      onRerollCharacter,
-      isRerollingCharacter,
-      locale
+      onRegenerateProfile,
+      isRegeneratingProfile,
+      locale,
+      onExportMode,
+      isExportingStudio
     )
   );
 

@@ -10,6 +10,7 @@ import app.petao.wear.model.RoutineItemSummary
 import app.petao.wear.model.RoutineSummary
 import app.petao.wear.model.WorkoutDomainLogic
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -325,5 +326,88 @@ class WorkoutDomainLogicTest {
         )
         assertEquals("blk_off_1", offlineDraft.blocks.first().uid)
         assertEquals(9000L, offlineDraft.structureUpdatedAtMs)
+    }
+
+    @Test
+    fun formatRestTimerDisplayAndPresetWork() {
+        val countdown = WorkoutDomainLogic.formatRestTimerDisplay(elapsedSec = 30L, restAlertSec = 90)
+        assertEquals("1:00", countdown.text)
+        assertFalse(countdown.isOverdue)
+
+        val exactExpiry = WorkoutDomainLogic.formatRestTimerDisplay(elapsedSec = 90L, restAlertSec = 90)
+        assertEquals("+0:00", exactExpiry.text)
+        assertTrue(exactExpiry.isOverdue)
+
+        val overdue = WorkoutDomainLogic.formatRestTimerDisplay(elapsedSec = 105L, restAlertSec = 90)
+        assertEquals("+0:15", overdue.text)
+        assertTrue(overdue.isOverdue)
+
+        val alertOff = WorkoutDomainLogic.formatRestTimerDisplay(elapsedSec = 75L, restAlertSec = 0)
+        assertEquals("1:15", alertOff.text)
+        assertFalse(alertOff.isOverdue)
+
+        val negativeElapsed = WorkoutDomainLogic.formatRestTimerDisplay(elapsedSec = -5L, restAlertSec = 60)
+        assertEquals("1:00", negativeElapsed.text)
+        assertFalse(negativeElapsed.isOverdue)
+
+        assertEquals("Aviso 90s", WorkoutDomainLogic.formatRestAlertPreset(90))
+        assertEquals("Aviso 120s", WorkoutDomainLogic.formatRestAlertPreset(120))
+        assertEquals("Aviso Off", WorkoutDomainLogic.formatRestAlertPreset(0))
+        assertEquals("Aviso Off", WorkoutDomainLogic.formatRestAlertPreset(-10))
+    }
+
+    @Test
+    fun resolveParentScreenMapsSubscreensAndLeavesRootsNull() {
+        assertEquals(WearScreen.StrengthOverview, resolveParentScreen(WearScreen.StrengthSet(0, 1), "strength"))
+        assertEquals(WearScreen.StrengthOverview, resolveParentScreen(WearScreen.EquipmentPicker(0), "strength"))
+        assertEquals(WearScreen.ClimbingSession, resolveParentScreen(WearScreen.ClimbingRouteDetail("r1"), "indoor_climbing"))
+        assertEquals(WearScreen.ClimbingSession, resolveParentScreen(WearScreen.ManualGradePicker, "indoor_climbing"))
+        assertEquals(WearScreen.StrengthOverview, resolveParentScreen(WearScreen.Finish, "strength"))
+        assertEquals(WearScreen.ClimbingSession, resolveParentScreen(WearScreen.Finish, "indoor_climbing"))
+        assertEquals(WearScreen.StrengthOverview, resolveParentScreen(WearScreen.Finish, null))
+
+        assertNull(resolveParentScreen(WearScreen.Pairing, null))
+        assertNull(resolveParentScreen(WearScreen.Home, null))
+        assertNull(resolveParentScreen(WearScreen.StrengthOverview, "strength"))
+        assertNull(resolveParentScreen(WearScreen.ClimbingSession, "indoor_climbing"))
+    }
+
+    @Test
+    fun englishLocalizationHelpersMatchSpanishParity() {
+        assertEquals("W", WorkoutDomainLogic.setTypeShort("warmup", isEnglish = true))
+        assertEquals("C", WorkoutDomainLogic.setTypeShort("warmup", isEnglish = false))
+        assertEquals("Alert 90s", WorkoutDomainLogic.formatRestAlertPreset(90, isEnglish = true))
+        assertEquals("Alert Off", WorkoutDomainLogic.formatRestAlertPreset(0, isEnglish = true))
+
+        val plan = app.petao.wear.model.DraftClimbingPlan(
+            warmupColors = listOf("blue"),
+            workingColors = listOf("green"),
+            projectColors = listOf("red")
+        )
+        assertEquals("Warm.", WorkoutDomainLogic.climbingRoleForColor(plan, "blue", isEnglish = true))
+        assertEquals("Block", WorkoutDomainLogic.climbingRoleForColor(plan, "green", isEnglish = true))
+        assertEquals("Proj.", WorkoutDomainLogic.climbingRoleForColor(plan, "red", isEnglish = true))
+
+        val route = DraftClimbingRoute(uid = "r1", colors = listOf("yellow"))
+        assertEquals("Yellow (6A+-6B+)", WorkoutDomainLogic.formatClimbingRouteTitle(route, isEnglish = true))
+        assertEquals("No grade", WorkoutDomainLogic.formatClimbingRouteTitle(DraftClimbingRoute(uid = "r2"), isEnglish = true))
+
+        val climbDraft = ActiveWorkoutDraft(
+            clientRequestId = "wk_c_en",
+            sessionKind = "indoor_climbing",
+            climbingRoutes = listOf(route.copy(isCompleted = true), DraftClimbingRoute(uid = "r2", isCompleted = false))
+        )
+        assertEquals("1/2 routes", WorkoutDomainLogic.formatTileSubtitle(climbDraft, null, isEnglish = true))
+        assertEquals("Ready to train", WorkoutDomainLogic.formatTileSubtitle(null, null, isEnglish = true))
+
+        assertEquals("Barbell", app.petao.wear.model.EquipmentLabels.labelFor("barbell", isEnglish = true))
+        assertEquals(
+            app.petao.wear.model.EquipmentLabels.ORDER.map { it.first },
+            app.petao.wear.model.EquipmentLabels.ORDER_EN.map { it.first }
+        )
+        assertEquals(
+            app.petao.wear.model.PerceivedDifficultyOptions.ORDER.map { it.first },
+            app.petao.wear.model.PerceivedDifficultyOptions.ORDER_EN.map { it.first }
+        )
     }
 }

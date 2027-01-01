@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Check, Copy, Mountain, Plus, Timer, TrendingUp, X } from 'lucide-react';
+import { Check, Mountain, Plus, Timer, TrendingUp } from 'lucide-react';
 import { useOnlineStatus } from '../../../lib/offline-workout-queue.js';
 import {
   CLIMBING_LEVEL_BY_ID,
@@ -15,7 +15,6 @@ import {
   buildWarmupClimbingRoutes,
   computeSessionCadenceSnapshot,
   type DraftClimbingRoute,
-  formatCycleDuration,
   getClimbingColorRole,
 } from '../../../lib/active-workout.js';
 import {
@@ -30,11 +29,11 @@ import { useToast } from '../../Toast.js';
 import { useSettings } from '../../../lib/useSettings.js';
 import { useI18n } from '../../../i18n/index.js';
 import {
-  formatLocalizedClimbingRouteLabel,
   formatLocalizedClimbingRouteShortBadge,
   getClimbingColorLabel,
   getClimbingLevelLabel,
 } from '../../../i18n/domain-labels.js';
+import { ClimbingRouteRowCard } from './ClimbingRouteRowCard.js';
 import { ElapsedWorkoutClock } from './ElapsedWorkoutClock.js';
 import { InterSetCadenceTimer } from './InterSetCadenceTimer.js';
 import { LiveRestTimerBar } from './LiveRestTimerBar.js';
@@ -107,7 +106,8 @@ export function ActiveClimbingWorkoutPanel({
       colors: [],
       manualGradeInput: norm,
       attempts: 1,
-      isCompleted: false,
+      isCompleted: true,
+      completedAt: Math.floor(Date.now() / 1000),
       notes: '',
     };
     onChangeDraft({
@@ -378,7 +378,8 @@ export function ActiveClimbingWorkoutPanel({
                     colors: [lvl.id],
                     manualGradeInput: '',
                     attempts: 1,
-                    isCompleted: false,
+                    isCompleted: true,
+                    completedAt: Math.floor(Date.now() / 1000),
                     notes: '',
                   };
                   onChangeDraft({
@@ -454,7 +455,8 @@ export function ActiveClimbingWorkoutPanel({
                     colors: [],
                     manualGradeInput: g,
                     attempts: 1,
-                    isCompleted: false,
+                    isCompleted: true,
+                    completedAt: Math.floor(Date.now() / 1000),
                     notes: '',
                   };
                   onChangeDraft({
@@ -479,14 +481,6 @@ export function ActiveClimbingWorkoutPanel({
           </div>
         ) : (
           (draft.climbingRoutes ?? []).map((route, rIdx) => {
-            const normGrade = normalizeManualClimbingGrade(route.manualGradeInput);
-            const hasInvalidGrade =
-              route.manualGradeInput.trim().length > 0 && normGrade === null;
-            const routeTitle = formatLocalizedClimbingRouteLabel(
-              { colors: route.colors, manualGrade: normGrade },
-              locale
-            );
-
             const updateRoute = (patch: Partial<DraftClimbingRoute>) => {
               const nextRoutes = (draft.climbingRoutes ?? []).map((item, i) =>
                 i === rIdx ? { ...item, ...patch } : item
@@ -494,202 +488,42 @@ export function ActiveClimbingWorkoutPanel({
               onChangeDraft({ ...draft, climbingRoutes: nextRoutes });
             };
 
-            const toggleColor = (colorId: ClimbingColorId) => {
-              const exists = route.colors.includes(colorId);
-              const nextColors = exists
-                ? route.colors.filter((c) => c !== colorId)
-                : normalizeClimbingColors([...route.colors, colorId]);
-              updateRoute({ colors: nextColors });
-            };
-
             return (
-              <div
+              <ClimbingRouteRowCard
                 key={route.uid}
-                className={`rounded-2xl border p-3 sm:p-3.5 space-y-2.5 transition-colors ${
-                  route.isCompleted
-                    ? 'bg-zinc-950/90 border-amber-500/35'
-                    : 'bg-zinc-950/70 border-zinc-800/90'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="h-7 px-2 inline-flex items-center rounded-lg bg-zinc-900 border border-zinc-800 text-xs font-semibold text-zinc-300 tabular-nums shrink-0">
-                      R{rIdx + 1}
-                    </span>
-                    <div className="flex items-center gap-1 shrink-0">
-                      {route.colors.map((c) => (
-                        <span
-                          key={c}
-                          className="w-3 h-3 rounded-full border border-white/25"
-                          style={{ backgroundColor: CLIMBING_LEVEL_BY_ID[c].hex }}
-                        />
-                      ))}
-                    </div>
-                    <span className="text-sm font-semibold text-zinc-100 truncate">
-                      {routeTitle}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const copy: DraftClimbingRoute = {
-                          ...route,
-                          uid: makeUid(),
-                          colors: [...route.colors],
-                        };
-                        const next = [...(draft.climbingRoutes ?? [])];
-                        next.splice(rIdx + 1, 0, copy);
-                        onChangeDraft({ ...draft, climbingRoutes: next });
-                      }}
-                      title={t('workout.climbing.duplicateTitle')}
-                      aria-label={`${t('workout.climbing.duplicateTitle')} (#${rIdx + 1})`}
-                      className="min-h-9 px-2.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-[11px] text-zinc-300 inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      <Copy className="w-3 h-3" />
-                      <span>+1</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const hasData =
-                          route.colors.length > 0 ||
-                          route.manualGradeInput.trim() !== '' ||
-                          route.notes.trim() !== '';
-                        if (hasData && !window.confirm(t('workout.climbing.confirmDeleteRoute', { n: rIdx + 1 }))) {
-                          return;
-                        }
-                        const next = (draft.climbingRoutes ?? []).filter(
-                          (_, i) => i !== rIdx
-                        );
-                        onChangeDraft({ ...draft, climbingRoutes: next });
-                      }}
-                      aria-label={t('workout.climbing.deleteRouteAria', { n: rIdx + 1 })}
-                      className="h-10 w-10 rounded-lg flex items-center justify-center text-zinc-500 hover:text-rose-400 active:bg-zinc-800 touch-manipulation cursor-pointer"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-
-                {/* Multi-color selector + inline manual grade */}
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {NATURAL_CLIMB_LEVELS.map((lvl) => {
-                    const active = route.colors.includes(lvl.id);
-                    return (
-                      <button
-                        key={lvl.id}
-                        type="button"
-                        onClick={() => toggleColor(lvl.id)}
-                        aria-pressed={active}
-                        title={`${getClimbingColorLabel(lvl.id, locale)} (${lvl.gradeRange})`}
-                        className={`min-h-9 px-2.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 transition-colors touch-manipulation cursor-pointer ${
-                          active
-                            ? 'bg-zinc-800 border-amber-400/60 text-zinc-100'
-                            : 'bg-zinc-900/70 border-zinc-800 text-zinc-400 hover:text-zinc-200'
-                        }`}
-                      >
-                        <span
-                          className="w-2.5 h-2.5 rounded-full border border-white/25 shrink-0"
-                          style={{ backgroundColor: lvl.hex }}
-                        />
-                        <span>{getClimbingColorLabel(lvl.id, locale)}</span>
-                      </button>
-                    );
-                  })}
-
-                  <input
-                    type="text"
-                    value={route.manualGradeInput}
-                    onChange={(e) => updateRoute({ manualGradeInput: e.target.value })}
-                    placeholder={t('workout.climbing.routeGradePlaceholder')}
-                    aria-label={t('workout.climbing.routeGradeAria', { n: rIdx + 1 })}
-                    className={`h-9 w-28 rounded-lg bg-zinc-900 border px-2.5 text-base sm:text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none ${
-                      hasInvalidGrade
-                        ? 'border-rose-500/70'
-                        : 'border-zinc-800 focus:border-amber-500/60'
-                    }`}
-                  />
-                </div>
-
-                {/* Attempts + completion toggle + optional note */}
-                <div className="grid grid-cols-1 sm:grid-cols-[auto_1fr_minmax(0,1fr)] gap-2 items-center">
-                  <div className="inline-flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updateRoute({ attempts: Math.max(1, route.attempts - 1) })
-                      }
-                      aria-label={t('workout.climbing.subAttemptAria', { n: rIdx + 1 })}
-                      className="h-9 w-9 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs font-semibold text-zinc-300 cursor-pointer"
-                    >
-                      -1
-                    </button>
-                    <span className="h-9 min-w-[68px] px-2 inline-flex items-center justify-center rounded-lg bg-zinc-900/70 border border-zinc-800 text-xs font-medium text-zinc-200 tabular-nums">
-                      {route.attempts} {route.attempts === 1 ? t('workout.climbing.attemptOne') : t('workout.climbing.attemptMany')}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updateRoute({ attempts: Math.min(100, route.attempts + 1) })
-                      }
-                      aria-label={t('workout.climbing.addAttemptAria', { n: rIdx + 1 })}
-                      className="h-9 w-9 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs font-semibold text-zinc-300 cursor-pointer"
-                    >
-                      +1
-                    </button>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const nextDone = !route.isCompleted;
-                      updateRoute({
-                        isCompleted: nextDone,
-                        completedAt: nextDone ? Math.floor(Date.now() / 1000) : null,
-                      });
-                    }}
-                    aria-pressed={route.isCompleted}
-                    className={`h-9 px-3 rounded-lg border text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors touch-manipulation cursor-pointer ${
-                      route.isCompleted
-                        ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-200'
-                        : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200'
-                    }`}
-                  >
-                    <Check className="w-3.5 h-3.5" />
-                    <span>{route.isCompleted ? t('workout.climbing.topped') : t('workout.climbing.projectAttempt')}</span>
-                  </button>
-
-                  {cadenceEnabled &&
-                    route.isCompleted &&
-                    cadence.cycleSecondsByUid[route.uid] != null && (
-                      <span
-                        title={t('workout.climbing.cycleTitle')}
-                        className="h-9 px-2 inline-flex items-center gap-1 rounded-lg bg-amber-500/10 border border-amber-500/25 text-[10px] font-mono text-amber-200 tabular-nums select-none"
-                      >
-                        <Timer className="w-3 h-3 shrink-0" />
-                        {t('workout.strength.cycleLabel', { dur: formatCycleDuration(cadence.cycleSecondsByUid[route.uid]!) })}
-                      </span>
-                    )}
-
-                  <input
-                    type="text"
-                    value={route.notes}
-                    onChange={(e) => updateRoute({ notes: e.target.value })}
-                    placeholder={t('workout.climbing.routeNotePlaceholder')}
-                    aria-label={t('workout.climbing.routeNoteAria', { n: rIdx + 1 })}
-                    className="h-9 w-full rounded-lg bg-zinc-900 border border-zinc-800 px-2.5 text-xs text-zinc-200 placeholder:text-zinc-500 focus:outline-none focus:border-amber-500/60"
-                  />
-                </div>
-                {!draft.editingWorkoutId &&
-                  draft.climbingPlan &&
-                  route.attempts > draft.climbingPlan.recommendedMaxAttempts && (
-                    <p className="text-[11px] text-amber-300/90">
-                      {t('workout.climbing.overAttemptsWarn', { n: draft.climbingPlan.recommendedMaxAttempts })}
-                    </p>
-                  )}
-              </div>
+                route={route}
+                index={rIdx}
+                cadenceEnabled={cadenceEnabled}
+                cycleSeconds={cadence.cycleSecondsByUid[route.uid]}
+                recommendedMaxAttempts={
+                  !draft.editingWorkoutId && draft.climbingPlan
+                    ? draft.climbingPlan.recommendedMaxAttempts
+                    : null
+                }
+                onUpdate={updateRoute}
+                onDuplicate={() => {
+                  const copy: DraftClimbingRoute = {
+                    ...route,
+                    uid: makeUid(),
+                    colors: [...route.colors],
+                    completedAt: route.isCompleted ? Math.floor(Date.now() / 1000) : null,
+                  };
+                  const next = [...(draft.climbingRoutes ?? [])];
+                  next.splice(rIdx + 1, 0, copy);
+                  onChangeDraft({ ...draft, climbingRoutes: next });
+                }}
+                onDelete={() => {
+                  const hasData =
+                    route.colors.length > 0 ||
+                    route.manualGradeInput.trim() !== '' ||
+                    route.notes.trim() !== '';
+                  if (hasData && !window.confirm(t('workout.climbing.confirmDeleteRoute', { n: rIdx + 1 }))) {
+                    return;
+                  }
+                  const next = (draft.climbingRoutes ?? []).filter((_, i) => i !== rIdx);
+                  onChangeDraft({ ...draft, climbingRoutes: next });
+                }}
+              />
             );
           })
         )}

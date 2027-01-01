@@ -1,0 +1,44 @@
+name: Feature Request
+description: Suggest an improvement, new sport, or capability for Petao
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Train / Live Session
+        - Routines & Planning
+        - Routes & Cardio / New Endurance Sport
+        - Body & Composition
+        - Health & Wearables
+        - Analytics Engine & AI Coach
+        - Petao Wrapped
+        - Wear OS Companion App
+        - Self-Hosting / DevOps
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What training, tracking, or self-hosting need would this solve?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe how you envision this working.
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Optional mockups, references, or alternatives considered.

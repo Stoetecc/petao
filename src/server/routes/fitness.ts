@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { parseQueryInt, zJsonValidator } from '../utils/validation.js';
 import {
   applyRoutinePatchSchema,
@@ -14,6 +15,10 @@ import {
   upsertBodyMetricSchema,
 } from '../../shared/schemas.js';
 import { NotFoundError, type FitnessService } from '../services/fitness.js';
+import {
+  MAX_TRACK_IMPORT_BYTES,
+  TrackImportError,
+} from '../services/fitness/track-import.js';
 import type { LiveWorkoutService } from '../services/fitness/live-workout.js';
 import type { FitnessBannerService } from '../services/fitness-banner.js';
 import type { GoogleHealthService } from '../services/google-health.js';
@@ -22,6 +27,7 @@ import type { SettingsService } from '../services/settings.js';
 import type { TrazaMusicService } from '../services/traza-music.js';
 import type { HevyService } from '../services/hevy.js';
 import { nowUnix } from '../utils/time.js';
+import { resolveRequestLocale } from '../utils/locale.js';
 import { buildWorkoutGpxXml, buildWorkoutTcxXml } from '../utils/workout-telemetry.js';
 
 export function createFitnessRoutes(
@@ -35,6 +41,14 @@ export function createFitnessRoutes(
   liveWorkout?: LiveWorkoutService
 ): Hono {
   const app = new Hono();
+
+  app.use('*', async (c, next) => {
+    await next();
+    const contentType = c.res.headers.get('content-type') ?? '';
+    if (contentType.includes('application/json')) {
+      c.header('Vary', 'X-Petao-Locale', { append: true });
+    }
+  });
 
   app.get('/overview', (c) => {
     const yearParam = c.req.query('year');
@@ -58,6 +72,7 @@ export function createFitnessRoutes(
         sleepGoalMinutes: s?.coachGoalSleepMinutes ?? 450,
         stepsWeeklyGoal: s?.coachGoalStepsWeekly ?? 70_000,
         birthDateIso: s?.profileBirthDate ?? null,
+        locale: resolveRequestLocale(c.req.header('x-petao-locale'), settings),
       })
     );
   });
@@ -65,13 +80,16 @@ export function createFitnessRoutes(
   app.get('/body-telemetry', (c) => {
     const s = settings?.getPublicSettings();
     return c.json(
-      fitness.getBodyTelemetry({
-        birthDate: s?.profileBirthDate ?? null,
-        sex: s?.profileSex ?? null,
-        heightCm: s?.profileHeightCm ?? null,
-        goalWeightKg: s?.coachGoalWeightKg ?? null,
-        perimeterReminder: perimeterReminder?.getStatus(),
-      })
+      fitness.getBodyTelemetry(
+        {
+          birthDate: s?.profileBirthDate ?? null,
+          sex: s?.profileSex ?? null,
+          heightCm: s?.profileHeightCm ?? null,
+          goalWeightKg: s?.coachGoalWeightKg ?? null,
+          perimeterReminder: perimeterReminder?.getStatus(),
+        },
+        { locale: resolveRequestLocale(c.req.header('x-petao-locale'), settings) }
+      )
     );
   });
 
@@ -81,12 +99,22 @@ export function createFitnessRoutes(
       rawWindow === '30d' || rawWindow === '90d' || rawWindow === '365d' || rawWindow === 'all'
         ? rawWindow
         : '90d';
-    return c.json(fitness.getCardioOverview(window));
+    return c.json(
+      fitness.getCardioOverview(
+        window,
+        resolveRequestLocale(c.req.header('x-petao-locale'), settings)
+      )
+    );
   });
 
   if (banner) {
     app.get('/banner', (c) => {
-      return c.json(banner.getBanner());
+      return c.json(
+        banner.getBanner(
+          undefined,
+          resolveRequestLocale(c.req.header('x-petao-locale'), settings)
+        )
+      );
     });
   }
 
@@ -107,7 +135,13 @@ export function createFitnessRoutes(
 
   app.post('/exercises/from-library', zJsonValidator(createExercisesFromLibrarySchema), (c) => {
     try {
-      return c.json(fitness.createExercisesFromLibrary(c.req.valid('json').slugs), 201);
+      return c.json(
+        fitness.createExercisesFromLibrary(
+          c.req.valid('json').slugs,
+          resolveRequestLocale(c.req.header('x-petao-locale'), settings)
+        ),
+        201
+      );
     } catch (err) {
       return c.json(
         { error: err instanceof Error ? err.message : 'Error al importar ejercicios de la biblioteca' },
@@ -200,7 +234,8 @@ export function createFitnessRoutes(
       fitness.getRoutineAudit(
         s?.fitnessWeeklyWorkoutGoal ?? 4,
         preset,
-        s?.fitnessAuditIgnoredSubgroups ?? []
+        s?.fitnessAuditIgnoredSubgroups ?? [],
+        resolveRequestLocale(c.req.header('x-petao-locale'), settings)
       )
     );
   });
@@ -360,6 +395,47 @@ export function createFitnessRoutes(
       );
     }
   });
+
+  app.post(
+    '/workouts/import-track',
+    bodyLimit({
+      maxSize: MAX_TRACK_IMPORT_BYTES,
+      onError: (c) =>
+        c.json({ error: 'El archivo GPX/TCX excede el tamaño máximo permitido (16 MB)' }, 413),
+    }),
+    async (c) => {
+      try {
+        const contentType = (c.req.header('content-type') ?? '').toLowerCase();
+        let filename: string | undefined;
+        let content = '';
+        if (contentType.includes('multipart/form-data')) {
+          const form = await c.req.formData();
+          const file = form.get('file');
+          if (!file || typeof file === 'string') {
+            return c.json({ error: 'Adjunta un archivo .gpx o .tcx en el campo "file"' }, 400);
+          }
+          filename = file.name || undefined;
+          content = await file.text();
+        } else {
+          const body = (await c.req.json()) as { filename?: unknown; content?: unknown };
+          filename = typeof body.filename === 'string' ? body.filename : undefined;
+          content = typeof body.content === 'string' ? body.content : '';
+        }
+        const s = settings?.getPublicSettings();
+        const result = fitness.importTrack(
+          { filename, content },
+          s?.profileBirthDate ?? null
+        );
+        return c.json(result, result.duplicate ? 200 : 201);
+      } catch (err) {
+        const status = err instanceof TrackImportError ? 400 : 500;
+        return c.json(
+          { error: err instanceof Error ? err.message : 'No se pudo importar la ruta' },
+          status
+        );
+      }
+    }
+  );
 
   app.post('/workouts', zJsonValidator(createWorkoutSchema), (c) => {
     try {

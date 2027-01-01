@@ -530,5 +530,47 @@
     "category": "Cardio",
     "description": "Suma acumulada de metros ascendidos (+m) y descendidos (−m) a lo largo del perfil de la sesión, distinta de la altitud máxima alcanzada.",
     "howToRead": "A igualdad de distancia, un mayor desnivel positivo dispara la carga aeróbica y la deriva cardíaca; Petao añade +0,08 pts por metro positivo."
+  },
+  "wrapped_consistency": {
+    "id": "wrapped_consistency",
+    "title": "Constancia",
+    "category": "Perfil Atlético",
+    "description": "Mide tu regularidad de entrenamiento durante tus semanas activas del año: proporción de semanas cumpliendo tu objetivo semanal, mejor racha de semanas seguidas en objetivo, total de días activos y sesiones completadas incluso en días de baja energía percibida.",
+    "howToRead": "Escala de 15 a 99 calculada sobre tu tramo activo del año (no te penaliza si empezaste a mitad de temporada). 70–84 indica un hábito muy sólido; ≥85 refleja disciplina casi ininterrumpida."
+  },
+  "wrapped_strength": {
+    "id": "wrapped_strength",
+    "title": "Fuerza",
+    "category": "Perfil Atlético",
+    "description": "Refleja el trabajo neuromuscular y mecánico acumulado en el año: sesiones de fuerza, tonelaje movido, series efectivas (sin calentamiento) y récords personales (PRs). Si escalas sin levantar pesas, evalúa tu fuerza específica en pared mediante sesiones, vías encadenadas y tasa a vista/flash.",
+    "howToRead": "Escala de 15 a 99 que no penaliza deportes no practicados. Combina frecuencia, volumen efectivo e intensidad; ≥70 indica una carga anual de fuerza o tracción muy consistente."
+  },
+  "wrapped_endurance": {
+    "id": "wrapped_endurance",
+    "title": "Motor (Capacidad Aeróbica y Fondo)",
+    "category": "Perfil Atlético",
+    "description": "Evalúa tu capacidad de trabajo sostenido y fondo cardiovascular («motor aeróbico»): horas totales entrenando más distancia, desnivel positivo y sesiones de cardio o rutas GPS. Con Salud activa suma kilómetros de pasos diarios y minutos activos; sin wearable compensa con caminatas y racha semanal.",
+    "howToRead": "Escala de 15 a 99. Crece tanto por volumen total de horas entrenadas como por carrera, ciclismo, caminata o actividad aeróbica diaria; ≥75 refleja gran fondo y capacidad de trabajo anual."
+  },
+  "wrapped_progression": {
+    "id": "wrapped_progression",
+    "title": "Progresión",
+    "category": "Perfil Atlético",
+    "description": "Cuantifica cuánto has mejorado respecto a tu propio punto de partida en el año: mayor ganancia porcentual de 1RM estimado (ponderando más las progresiones consolidadas con ≥6 sesiones y ≥28 días), récords personales de fuerza y escalada, mejora en eficiencia aeróbica (m/latido) y crecimiento interanual de sesiones.",
+    "howToRead": "Escala de 15 a 99. A diferencia de Fuerza o Motor (que miden volumen acumulado), Progresión premia la mejora relativa: ~45–60 es habitual en fases de mantenimiento o consolidación; ≥70 indica un salto claro de marcas o eficiencia."
+  },
+  "wrapped_recovery": {
+    "id": "wrapped_recovery",
+    "title": "Recuperación y Autorregulación",
+    "category": "Perfil Atlético",
+    "description": "Mide tu descanso fisiológico y cómo regulas la fatiga. Con Salud activa (≥7 días), combina HRV nocturna media, sueño profundo + REM, noches registradas, FC en reposo y check-ins. Sin wearable, evalúa tu autorregulación mediante check-ins diarios, gestión del RIR medio (óptimo entre 1 y 3,5), dificultad percibida registrada y continuidad semanal.",
+    "howToRead": "Escala de 15 a 99 adaptada a tus módulos activos (nunca castiga por no usar reloj). ≥75 indica buen soporte de sueño y recuperación autonómica o una autorregulación constante del esfuerzo."
+  },
+  "wrapped_versatility": {
+    "id": "wrapped_versatility",
+    "title": "Versatilidad",
+    "category": "Perfil Atlético",
+    "description": "Mide lo completo y variado que es tu repertorio motor en el año: cobertura de los 5 patrones funcionales de movimiento (Empuje, Tirón, Rodilla, Cadera y Core), combinación de disciplinas activas (fuerza, escalada, cardio y caminata) y variedad de ejercicios distintos trabajados.",
+    "howToRead": "Escala de 15 a 99. Puntuaciones bajas señalan especialización estrecha o patrones olvidados; ≥80 refleja equilibrio entre los 5 patrones motores junto con variedad de ejercicios y práctica multideporte."
   }
 }

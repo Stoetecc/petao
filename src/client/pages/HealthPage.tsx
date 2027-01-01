@@ -19,6 +19,7 @@ import {
   FitnessPageSkeleton,
   FitnessSectionHeader,
 } from '../components/fitness/FitnessSectionHeader.js';
+import { FitnessQueryErrorCard } from '../components/FitnessQueryErrorCard.js';
 import {
   useFitnessOverview,
   useFitnessViewPreferences,
@@ -61,7 +62,7 @@ export function HealthPage() {
   const settingsQ = useSettings();
   const healthModuleEnabled = resolveHealthModuleEnabled(settingsQ.data);
 
-  const { data, isLoading } = useFitnessOverview(selectedYear);
+  const { data, isLoading, isError, isFetching, refetch } = useFitnessOverview(selectedYear);
   const telemetryQ = useQuery({
     queryKey: ['health-telemetry', selectedYear, windowDays],
     queryFn: () => {
@@ -275,7 +276,33 @@ export function HealthPage() {
     );
   }
 
-  if (settingsQ.isLoading || isLoading || !data || telemetryQ.isLoading || !telemetryQ.data) {
+  if (settingsQ.isLoading || (isLoading && !data) || (telemetryQ.isLoading && !telemetryQ.data)) {
+    return <FitnessPageSkeleton />;
+  }
+
+  if ((isError && !data) || (telemetryQ.isError && !telemetryQ.data)) {
+    return (
+      <div className="space-y-5">
+        <FitnessSectionHeader
+          section="health"
+          onStartEmptyWorkout={startEmptyWorkout}
+          onStartClimbingWorkout={() => {
+            void startClimbingWorkout();
+          }}
+        />
+        <FitnessQueryErrorCard
+          accent="sky"
+          isRetrying={isFetching || telemetryQ.isFetching}
+          onRetry={() => {
+            if (isError && !data) void refetch();
+            if (telemetryQ.isError && !telemetryQ.data) void telemetryQ.refetch();
+          }}
+        />
+      </div>
+    );
+  }
+
+  if (!data || !telemetryQ.data) {
     return <FitnessPageSkeleton />;
   }
 
@@ -356,7 +383,7 @@ export function HealthPage() {
                 required
                 ariaLabel={t('health.dateAria')}
                 wrapperClassName="w-full mt-1"
-                className="w-full rounded-xl bg-zinc-950 border border-zinc-800 px-2.5 py-1.5 text-xs text-zinc-100 tabular-nums focus:outline-none focus:border-sky-500/60"
+                className="w-full rounded-xl bg-zinc-950 border border-zinc-800 px-2.5 py-1.5 text-base sm:text-xs text-zinc-100 tabular-nums focus:outline-none focus:border-sky-500/60"
                 onValidityChange={setIsHlDateValid}
                 onChange={(iso) => {
                   if (iso) setHlDateIso(iso);
@@ -371,7 +398,7 @@ export function HealthPage() {
                 value={hlHrvMs}
                 onChange={(e) => setHlHrvMs(e.target.value)}
                 placeholder="62.5"
-                className="mt-1 rounded-xl bg-zinc-950 border border-zinc-800 px-2.5 py-1.5 text-xs text-zinc-100 tabular-nums"
+                className="mt-1 rounded-xl bg-zinc-950 border border-zinc-800 px-2.5 py-1.5 text-base sm:text-xs text-zinc-100 tabular-nums"
               />
             </label>
             <label className="flex flex-col text-[11px] text-zinc-400">
@@ -382,7 +409,7 @@ export function HealthPage() {
                 value={hlRestingHr}
                 onChange={(e) => setHlRestingHr(e.target.value)}
                 placeholder="54"
-                className="mt-1 rounded-xl bg-zinc-950 border border-zinc-800 px-2.5 py-1.5 text-xs text-zinc-100 tabular-nums"
+                className="mt-1 rounded-xl bg-zinc-950 border border-zinc-800 px-2.5 py-1.5 text-base sm:text-xs text-zinc-100 tabular-nums"
               />
             </label>
             <label className="flex flex-col text-[11px] text-zinc-400">
@@ -393,7 +420,7 @@ export function HealthPage() {
                 value={hlSleepHours}
                 onChange={(e) => setHlSleepHours(e.target.value)}
                 placeholder="7.5"
-                className="mt-1 rounded-xl bg-zinc-950 border border-zinc-800 px-2.5 py-1.5 text-xs text-zinc-100 tabular-nums"
+                className="mt-1 rounded-xl bg-zinc-950 border border-zinc-800 px-2.5 py-1.5 text-base sm:text-xs text-zinc-100 tabular-nums"
               />
             </label>
             <label className="flex flex-col text-[11px] text-zinc-400">
@@ -404,7 +431,7 @@ export function HealthPage() {
                 value={hlSleepDeepMin}
                 onChange={(e) => setHlSleepDeepMin(e.target.value)}
                 placeholder="90"
-                className="mt-1 rounded-xl bg-zinc-950 border border-zinc-800 px-2.5 py-1.5 text-xs text-zinc-100 tabular-nums"
+                className="mt-1 rounded-xl bg-zinc-950 border border-zinc-800 px-2.5 py-1.5 text-base sm:text-xs text-zinc-100 tabular-nums"
               />
             </label>
             <label className="flex flex-col text-[11px] text-zinc-400">
@@ -415,7 +442,7 @@ export function HealthPage() {
                 value={hlSleepRemMin}
                 onChange={(e) => setHlSleepRemMin(e.target.value)}
                 placeholder="105"
-                className="mt-1 rounded-xl bg-zinc-950 border border-zinc-800 px-2.5 py-1.5 text-xs text-zinc-100 tabular-nums"
+                className="mt-1 rounded-xl bg-zinc-950 border border-zinc-800 px-2.5 py-1.5 text-base sm:text-xs text-zinc-100 tabular-nums"
               />
             </label>
             <label className="flex flex-col text-[11px] text-zinc-400">
@@ -426,7 +453,7 @@ export function HealthPage() {
                 value={hlSleepAwakeMin}
                 onChange={(e) => setHlSleepAwakeMin(e.target.value)}
                 placeholder="20"
-                className="mt-1 rounded-xl bg-zinc-950 border border-zinc-800 px-2.5 py-1.5 text-xs text-zinc-100 tabular-nums"
+                className="mt-1 rounded-xl bg-zinc-950 border border-zinc-800 px-2.5 py-1.5 text-base sm:text-xs text-zinc-100 tabular-nums"
               />
             </label>
             <label className="flex flex-col text-[11px] text-zinc-400">
@@ -437,7 +464,7 @@ export function HealthPage() {
                 value={hlSpo2Pct}
                 onChange={(e) => setHlSpo2Pct(e.target.value)}
                 placeholder="97.4"
-                className="mt-1 rounded-xl bg-zinc-950 border border-zinc-800 px-2.5 py-1.5 text-xs text-zinc-100 tabular-nums"
+                className="mt-1 rounded-xl bg-zinc-950 border border-zinc-800 px-2.5 py-1.5 text-base sm:text-xs text-zinc-100 tabular-nums"
               />
             </label>
             <label className="flex flex-col text-[11px] text-zinc-400">
@@ -448,7 +475,7 @@ export function HealthPage() {
                 value={hlRespRate}
                 onChange={(e) => setHlRespRate(e.target.value)}
                 placeholder="14.2"
-                className="mt-1 rounded-xl bg-zinc-950 border border-zinc-800 px-2.5 py-1.5 text-xs text-zinc-100 tabular-nums"
+                className="mt-1 rounded-xl bg-zinc-950 border border-zinc-800 px-2.5 py-1.5 text-base sm:text-xs text-zinc-100 tabular-nums"
               />
             </label>
             <label className="flex flex-col text-[11px] text-zinc-400">
@@ -459,7 +486,7 @@ export function HealthPage() {
                 value={hlSkinTemp}
                 onChange={(e) => setHlSkinTemp(e.target.value)}
                 placeholder="+0.2"
-                className="mt-1 rounded-xl bg-zinc-950 border border-zinc-800 px-2.5 py-1.5 text-xs text-zinc-100 tabular-nums"
+                className="mt-1 rounded-xl bg-zinc-950 border border-zinc-800 px-2.5 py-1.5 text-base sm:text-xs text-zinc-100 tabular-nums"
               />
             </label>
             <label className="flex flex-col text-[11px] text-zinc-400">
@@ -470,7 +497,7 @@ export function HealthPage() {
                 value={hlSteps}
                 onChange={(e) => setHlSteps(e.target.value)}
                 placeholder="9500"
-                className="mt-1 rounded-xl bg-zinc-950 border border-zinc-800 px-2.5 py-1.5 text-xs text-zinc-100 tabular-nums"
+                className="mt-1 rounded-xl bg-zinc-950 border border-zinc-800 px-2.5 py-1.5 text-base sm:text-xs text-zinc-100 tabular-nums"
               />
             </label>
             <label className="flex flex-col text-[11px] text-zinc-400">
@@ -482,7 +509,7 @@ export function HealthPage() {
                   value={hlActiveMinutes}
                   onChange={(e) => setHlActiveMinutes(e.target.value)}
                   placeholder="min"
-                  className="w-1/2 rounded-xl bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-xs text-zinc-100 tabular-nums"
+                  className="w-1/2 rounded-xl bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-base sm:text-xs text-zinc-100 tabular-nums"
                 />
                 <input
                   type="text"
@@ -490,7 +517,7 @@ export function HealthPage() {
                   value={hlActiveKcal}
                   onChange={(e) => setHlActiveKcal(e.target.value)}
                   placeholder="kcal"
-                  className="w-1/2 rounded-xl bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-xs text-zinc-100 tabular-nums"
+                  className="w-1/2 rounded-xl bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-base sm:text-xs text-zinc-100 tabular-nums"
                 />
               </div>
             </label>

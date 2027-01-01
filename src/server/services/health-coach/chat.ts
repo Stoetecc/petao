@@ -43,6 +43,7 @@ interface ChatMessageRow {
   content: string;
   tool_calls_json: string;
   evidence_refs_json: string;
+  evidence_items_json: string | null;
   model: string | null;
   ms: number | null;
   created_at: number;
@@ -128,17 +129,40 @@ export function getChatThreadDetail(
 
   const msgRows = sqlite
     .prepare(
-      `SELECT id, thread_id, role, content, tool_calls_json, evidence_refs_json, model, ms, created_at
+      `SELECT id, thread_id, role, content, tool_calls_json, evidence_refs_json, evidence_items_json, model, ms, created_at
        FROM coach_chat_messages
        WHERE thread_id = ?
        ORDER BY id ASC`
     )
     .all(threadId) as ChatMessageRow[];
 
+  const mergedItems = baseCatalog ? [...baseCatalog.items] : [];
+  const mergedById: Record<string, CoachEvidenceItemDTO> = baseCatalog ? { ...baseCatalog.byId } : {};
+  for (const m of msgRows) {
+    if (!m.evidence_items_json) continue;
+    const savedItems = safeJsonParse<CoachEvidenceItemDTO[]>(m.evidence_items_json, []);
+    for (const item of savedItems) {
+      if (item && typeof item.id === 'string' && !mergedById[item.id]) {
+        mergedItems.push(item);
+        mergedById[item.id] = item;
+      }
+    }
+  }
+
+  const evidenceCatalog: CoachEvidenceCatalogDTO | null =
+    mergedItems.length > 0
+      ? {
+          version: 2,
+          generatedAtIso: baseCatalog?.generatedAtIso ?? row.context_range_start ?? '',
+          items: mergedItems,
+          byId: mergedById,
+        }
+      : baseCatalog;
+
   return {
     thread: mapThreadRow(row),
     messages: msgRows.map(mapMessageRow),
-    evidenceCatalog: baseCatalog,
+    evidenceCatalog,
   };
 }
 
@@ -237,7 +261,7 @@ export async function sendChatMessageStream(params: ChatTurnParams): Promise<voi
   // Load history BEFORE inserting new user message
   const priorRows = params.sqlite
     .prepare(
-      `SELECT id, thread_id, role, content, tool_calls_json, evidence_refs_json, model, ms, created_at
+      `SELECT id, thread_id, role, content, tool_calls_json, evidence_refs_json, evidence_items_json, model, ms, created_at
        FROM coach_chat_messages
        WHERE thread_id = ?
        ORDER BY id DESC
@@ -281,7 +305,10 @@ export async function sendChatMessageStream(params: ChatTurnParams): Promise<voi
   });
 
   const activePlaybook = listPlaybookEntries(params.sqlite, 'active').slice(0, 8);
-  const similarEpisodes = await params.memory.searchSimilar(cleanContent, { limit: 2 });
+  const similarEpisodes = await params.memory.searchSimilar(cleanContent, {
+    limit: 2,
+    maxDateIso: params.rangeEnd,
+  });
   throwIfAborted(params.signal);
 
   const initialContext = {
@@ -469,6 +496,14 @@ export async function sendChatMessageStream(params: ChatTurnParams): Promise<voi
   // If all tool rounds finished without a text response, request one final answer without tools
   if (!finalText) {
     throwIfAborted(params.signal);
+    const synthesisPrompt =
+      params.locale === 'en'
+        ? 'You have already exhausted the tool-call rounds. Provide your final, concise synthesis strictly grounded in the tool results above. Do NOT call any tools or emit <tool_call> tags.'
+        : 'Ya has agotado las rondas de consulta a herramientas. Redacta ahora tu respuesta final concisa basada estrictamente en los datos obtenidos arriba. NO llames a ninguna herramienta ni emitas etiquetas <tool_call>.';
+    messages.push({
+      role: 'user',
+      content: synthesisPrompt,
+    });
     const finalTurn = await params.llm.chatTurn({
       model: params.model,
       messages,
@@ -481,7 +516,10 @@ export async function sendChatMessageStream(params: ChatTurnParams): Promise<voi
     });
     await deltaChain;
     throwIfAborted(params.signal);
-    finalText = finalTurn.content.trim();
+    finalText = finalTurn.content
+      .replace(/<tool_call>[\s\S]*?<\/tool_call>/gi, '')
+      .replace(/<\/?tool_call>/gi, '')
+      .trim();
     if (!finalText) {
       throw new LlmOutputError(
         'El modelo devolvió una respuesta vacía tras completar las rondas de herramientas.',
@@ -495,6 +533,16 @@ export async function sendChatMessageStream(params: ChatTurnParams): Promise<voi
   const evidenceRefs =
     citedRefs.length > 0 ? citedRefs : [...toolCollectedIds].slice(0, 6);
 
+  const dynamicIds = new Set([...evidenceRefs, ...toolCollectedIds]);
+  const persistedEvidenceItems: CoachEvidenceItemDTO[] = [];
+  for (const id of dynamicIds) {
+    if (!id.startsWith('tool:') && !id.startsWith('mem:') && !id.startsWith('day:')) continue;
+    const item = sessionEvidence.get(id);
+    if (item) persistedEvidenceItems.push(item);
+  }
+  const evidenceItemsJson =
+    persistedEvidenceItems.length > 0 ? JSON.stringify(persistedEvidenceItems) : null;
+
   const assistantNow = nowUnix();
   const totalMs = Math.max(1, Date.now() - startedMs);
 
@@ -502,22 +550,23 @@ export async function sendChatMessageStream(params: ChatTurnParams): Promise<voi
     params.sqlite
       .prepare(
         `INSERT INTO coach_chat_messages
-         (thread_id, role, content, tool_calls_json, evidence_refs_json, model, ms, created_at)
-         VALUES (?, 'user', ?, '[]', '[]', NULL, NULL, ?)`
+         (thread_id, role, content, tool_calls_json, evidence_refs_json, evidence_items_json, model, ms, created_at)
+         VALUES (?, 'user', ?, '[]', '[]', NULL, NULL, NULL, ?)`
       )
       .run(params.threadId, cleanContent, userNow);
 
     const insertInfo = params.sqlite
       .prepare(
         `INSERT INTO coach_chat_messages
-         (thread_id, role, content, tool_calls_json, evidence_refs_json, model, ms, created_at)
-         VALUES (?, 'assistant', ?, ?, ?, ?, ?, ?)`
+         (thread_id, role, content, tool_calls_json, evidence_refs_json, evidence_items_json, model, ms, created_at)
+         VALUES (?, 'assistant', ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         params.threadId,
         finalText,
         JSON.stringify(executedToolCalls),
         JSON.stringify(evidenceRefs),
+        evidenceItemsJson,
         params.model,
         totalMs,
         assistantNow
@@ -534,7 +583,7 @@ export async function sendChatMessageStream(params: ChatTurnParams): Promise<voi
 
   const savedMsgRow = params.sqlite
     .prepare(
-      `SELECT id, thread_id, role, content, tool_calls_json, evidence_refs_json, model, ms, created_at
+      `SELECT id, thread_id, role, content, tool_calls_json, evidence_refs_json, evidence_items_json, model, ms, created_at
        FROM coach_chat_messages WHERE id = ?`
     )
     .get(assistantRowId) as ChatMessageRow;

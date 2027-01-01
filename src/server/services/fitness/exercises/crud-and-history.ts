@@ -2,6 +2,11 @@ import { eq } from 'drizzle-orm';
 import { fitnessExercises } from '../../../db/schema.js';
 import { EXERCISE_LIBRARY_BY_SLUG } from '../../../../shared/exercise-library.js';
 import {
+  EXERCISE_LIBRARY_EN,
+  getLocalizedLibraryExercise,
+} from '../../../../shared/exercise-library-en.js';
+import type { AppLocale } from '../../../../shared/i18n.js';
+import {
   deriveSecondaryMuscleGroupsFromSubgroups,
   inferExerciseClassification,
 } from '../../../../shared/muscle-taxonomy.js';
@@ -513,7 +518,8 @@ export function deleteExercise(ctx: FitnessDbContext, id: number): boolean {
  */
 export function createExercisesFromLibrary(
   ctx: FitnessDbContext,
-  slugs: readonly string[]
+  slugs: readonly string[],
+  locale: AppLocale = 'es'
 ): { inserted: number; unarchived: number; createdIds: number[]; exercises: FitnessExerciseDTO[] } {
   const uniqueSlugs = Array.from(new Set(slugs.map((s) => s.trim()).filter(Boolean)));
   const items = uniqueSlugs.map((slug) => {
@@ -546,8 +552,12 @@ export function createExercisesFromLibrary(
 
   ctx.sqlite.transaction(() => {
     for (const item of items) {
-      const normName = normalizeExerciseName(item.name);
-      const existing = findStmt.get(normName) as { id: number; archived: number } | undefined;
+      const esNorm = normalizeExerciseName(item.name);
+      const enMeta = EXERCISE_LIBRARY_EN[item.slug];
+      const enNorm = enMeta ? normalizeExerciseName(enMeta.name) : null;
+      const existing =
+        (findStmt.get(esNorm) as { id: number; archived: number } | undefined) ??
+        (enNorm ? (findStmt.get(enNorm) as { id: number; archived: number } | undefined) : undefined);
       if (existing) {
         if (existing.archived === 1) {
           reactivateStmt.run(
@@ -563,16 +573,18 @@ export function createExercisesFromLibrary(
         createdIds.push(existing.id);
         continue;
       }
+      const localized = getLocalizedLibraryExercise(item, locale);
+      const insertNorm = normalizeExerciseName(localized.name);
       const res = insertStmt.run(
-        item.name,
-        normName,
+        localized.name,
+        insertNorm,
         item.muscleGroup,
         JSON.stringify(item.secondaryMuscles),
         JSON.stringify(item.primarySubgroups),
         JSON.stringify(item.secondarySubgroups),
         item.equipment,
         item.loadMode,
-        item.cues,
+        localized.cues,
         now,
         now
       );
@@ -601,6 +613,7 @@ export function getExerciseHistory(
             `SELECT w.id AS workout_id,
                     w.date_iso,
                     w.name AS workout_name,
+                    e.name AS exercise_name,
                     COALESCE(s.equipment, e.equipment) AS eff_equipment,
                     e.load_mode,
                     s.weight_kg,
@@ -618,6 +631,7 @@ export function getExerciseHistory(
             `SELECT w.id AS workout_id,
                     w.date_iso,
                     w.name AS workout_name,
+                    e.name AS exercise_name,
                     COALESCE(s.equipment, e.equipment) AS eff_equipment,
                     e.load_mode,
                     s.weight_kg,
@@ -634,6 +648,7 @@ export function getExerciseHistory(
     workout_id: number;
     date_iso: string;
     workout_name: string;
+    exercise_name: string;
     eff_equipment: string | null;
     load_mode: string;
     weight_kg: number;
@@ -663,14 +678,20 @@ export function getExerciseHistory(
     }
 
     entry.setsCount += 1;
-    if (loadMode === 'weight') {
-      entry.totalVolumeKg = round1(
-        entry.totalVolumeKg +
-          computeEffectiveSetVolumeKg(loadMode, r.weight_kg, r.reps, r.eff_equipment)
-      );
-    }
 
     if (r.set_type !== 'warmup') {
+      if (loadMode === 'weight') {
+        entry.totalVolumeKg = round1(
+          entry.totalVolumeKg +
+            computeEffectiveSetVolumeKg(
+              loadMode,
+              r.weight_kg,
+              r.reps,
+              r.eff_equipment,
+              r.exercise_name
+            )
+        );
+      }
       if (loadMode === 'assisted') {
         const assistVal = Math.max(0, round1(r.weight_kg));
         if (!assistedInitialized.has(key) || assistVal < entry.maxWeightKg) {

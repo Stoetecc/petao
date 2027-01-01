@@ -23,7 +23,7 @@ const BILINGUAL_INFRA_FILES = new Set<string>([
   'src/client/components/health-coach/period-utils.ts',
   'src/client/components/health-coach/stream-utils.ts',
   'src/client/components/wrapped/WrappedPosterCanvas.ts',
-  'src/client/components/wrapped/WrappedRpgCardCanvas.ts',
+  'src/client/components/wrapped/WrappedAthleticCardCanvas.ts',
   'src/client/components/fitness/routes/route-display-helpers.tsx',
 ]);
 

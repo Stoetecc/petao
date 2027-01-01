@@ -14,13 +14,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -33,11 +37,13 @@ import androidx.wear.compose.material.PositionIndicator
 import androidx.wear.compose.material.Scaffold
 import androidx.wear.compose.material.Text
 import androidx.wear.compose.material.TimeText
+import app.petao.wear.R
 import app.petao.wear.model.ActiveWorkoutDraft
 import app.petao.wear.model.DraftClimbingRoute
 import app.petao.wear.model.NaturalClimbLevels
 import app.petao.wear.model.WorkoutDomainLogic
 import app.petao.wear.ui.theme.PetaoColors
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 
 @Composable
@@ -55,6 +61,7 @@ fun ClimbingSessionScreen(
     onOpenFinish: () -> Unit,
     onDiscard: () -> Unit
 ) {
+    val isEn = WorkoutDomainLogic.isEnglishLocale()
     val listState = rememberScalingLazyListState()
     val routes = draft.climbingRoutes
     val lastRoute = routes.lastOrNull()
@@ -62,6 +69,13 @@ fun ClimbingSessionScreen(
         WorkoutDomainLogic.findAnchorCompletedAt(draft)
     }
     val plan = draft.climbingPlan
+    var confirmDiscard by remember { mutableStateOf(false) }
+    LaunchedEffect(confirmDiscard) {
+        if (confirmDiscard) {
+            delay(3500L)
+            confirmDiscard = false
+        }
+    }
 
     Scaffold(
         timeText = { TimeText() },
@@ -84,9 +98,9 @@ fun ClimbingSessionScreen(
                 ) {
                     Text(
                         text = if (plan != null) {
-                            "Escalada · ${routes.size}/${plan.recommendedMinRoutes}-${plan.recommendedMaxRoutes}"
+                            stringResource(R.string.climb_header_plan_fmt, routes.size, plan.recommendedMinRoutes, plan.recommendedMaxRoutes)
                         } else {
-                            "Escalada · ${routes.count { it.isCompleted }}/${routes.size}"
+                            stringResource(R.string.climb_header_free_fmt, routes.count { it.isCompleted }, routes.size)
                         },
                         color = PetaoColors.Amber,
                         fontSize = 12.sp,
@@ -138,7 +152,7 @@ fun ClimbingSessionScreen(
                                 )
                             }
                             Text(
-                                text = WorkoutDomainLogic.formatClimbingRouteTitle(lastRoute),
+                                text = WorkoutDomainLogic.formatClimbingRouteTitle(lastRoute, isEnglish = isEn),
                                 color = PetaoColors.TextPrimary,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -164,7 +178,7 @@ fun ClimbingSessionScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = "+1 pegue (${lastRoute.attempts})",
+                                    text = stringResource(R.string.climb_add_attempt_fmt, lastRoute.attempts),
                                     color = PetaoColors.TextPrimary,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.SemiBold
@@ -191,7 +205,7 @@ fun ClimbingSessionScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = if (lastRoute.isCompleted) "✓ Top" else "○ Proy.",
+                                    text = if (lastRoute.isCompleted) stringResource(R.string.climb_top_short) else stringResource(R.string.climb_proj_short),
                                     color = if (lastRoute.isCompleted) PetaoColors.Emerald else PetaoColors.TextMuted,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold
@@ -215,7 +229,7 @@ fun ClimbingSessionScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "+ Precargar calentamiento",
+                            text = stringResource(R.string.climb_preload_warmups),
                             color = PetaoColors.Sky,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold
@@ -245,7 +259,7 @@ fun ClimbingSessionScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = "+ Grado",
+                                    text = stringResource(R.string.climb_manual_grade),
                                     color = PetaoColors.Amber,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold
@@ -253,7 +267,7 @@ fun ClimbingSessionScreen(
                             }
                         } else {
                             val lvl = NaturalClimbLevels.BY_ID[id]!!
-                            val role = WorkoutDomainLogic.climbingRoleForColor(plan, id)
+                            val role = WorkoutDomainLogic.climbingRoleForColor(plan, id, isEnglish = isEn)
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
@@ -280,7 +294,7 @@ fun ClimbingSessionScreen(
                                             .border(0.8.dp, Color.White.copy(alpha = 0.35f), CircleShape)
                                     )
                                     Text(
-                                        text = lvl.colorEs,
+                                        text = lvl.colorName(isEn),
                                         color = PetaoColors.TextPrimary,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
@@ -314,7 +328,7 @@ fun ClimbingSessionScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "R$num · ${WorkoutDomainLogic.formatClimbingRouteTitle(route)}",
+                            text = "R$num · ${WorkoutDomainLogic.formatClimbingRouteTitle(route, isEnglish = isEn)}",
                             color = PetaoColors.TextPrimary,
                             fontSize = 10.sp,
                             maxLines = 1,
@@ -322,7 +336,7 @@ fun ClimbingSessionScreen(
                             modifier = Modifier.weight(1f)
                         )
                         Text(
-                            text = "${route.attempts}p ${if (route.isCompleted) "✓" else "○"}",
+                            text = stringResource(R.string.climb_route_compact_fmt, route.attempts, if (route.isCompleted) "✓" else "○"),
                             color = if (route.isCompleted) PetaoColors.Emerald else PetaoColors.TextMuted,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.SemiBold
@@ -347,19 +361,28 @@ fun ClimbingSessionScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "✓ Guardar escalada",
+                            text = stringResource(R.string.climb_save_session),
                             color = if (routes.isNotEmpty()) PetaoColors.Black else PetaoColors.TextMuted,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold
                         )
                     }
                     Text(
-                        text = "Descartar borrador",
-                        color = PetaoColors.Rose,
+                        text = if (confirmDiscard) stringResource(R.string.common_discard_confirm) else stringResource(R.string.common_discard_draft),
+                        color = if (confirmDiscard) PetaoColors.Black else PetaoColors.Rose,
                         fontSize = 11.sp,
+                        fontWeight = if (confirmDiscard) FontWeight.Bold else FontWeight.Normal,
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
-                            .clickable { onDiscard() }
+                            .background(if (confirmDiscard) PetaoColors.Rose else Color.Transparent)
+                            .clickable {
+                                if (confirmDiscard) {
+                                    confirmDiscard = false
+                                    onDiscard()
+                                } else {
+                                    confirmDiscard = true
+                                }
+                            }
                             .padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 }
@@ -406,7 +429,7 @@ private fun ClimbingTimersRow(
             val label = if (restSec != null && restSec <= 900L) {
                 "⏳${WorkoutDomainLogic.formatDuration(restSec)}"
             } else {
-                if (restAlertSec > 0) "Aviso ${restAlertSec}s" else "Sin aviso"
+                if (restAlertSec > 0) stringResource(R.string.common_alert_sec_fmt, restAlertSec) else stringResource(R.string.common_no_alert)
             }
             Text(
                 text = "$label${if (dirtyPendingSync) " ⚡" else ""}",

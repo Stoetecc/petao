@@ -22,6 +22,7 @@ import {
   FitnessPageSkeleton,
   FitnessSectionHeader,
 } from '../components/fitness/FitnessSectionHeader.js';
+import { FitnessQueryErrorCard } from '../components/FitnessQueryErrorCard.js';
 import {
   useFitnessOverview,
   useFitnessViewPreferences,
@@ -49,7 +50,7 @@ export function BodyPage() {
   }, []);
 
   const { selectedYear } = useFitnessViewPreferences();
-  const { data, isLoading } = useFitnessOverview(selectedYear);
+  const { data, isLoading, isError, isFetching, refetch } = useFitnessOverview(selectedYear);
   const telemetryQ = useQuery({
     queryKey: ['body-telemetry'],
     queryFn: () => apiFetch<BodyTelemetryDTO>('/api/fitness/body-telemetry'),
@@ -165,7 +166,33 @@ export function BodyPage() {
     }, 50);
   };
 
-  if (isLoading || !data || telemetryQ.isLoading || !telemetryQ.data) {
+  if ((isLoading && !data) || (telemetryQ.isLoading && !telemetryQ.data)) {
+    return <FitnessPageSkeleton />;
+  }
+
+  if ((isError && !data) || (telemetryQ.isError && !telemetryQ.data)) {
+    return (
+      <div className="space-y-5">
+        <FitnessSectionHeader
+          section="body"
+          onStartEmptyWorkout={startEmptyWorkout}
+          onStartClimbingWorkout={() => {
+            void startClimbingWorkout();
+          }}
+        />
+        <FitnessQueryErrorCard
+          accent="cyan"
+          isRetrying={isFetching || telemetryQ.isFetching}
+          onRetry={() => {
+            if (isError && !data) void refetch();
+            if (telemetryQ.isError && !telemetryQ.data) void telemetryQ.refetch();
+          }}
+        />
+      </div>
+    );
+  }
+
+  if (!data || !telemetryQ.data) {
     return <FitnessPageSkeleton />;
   }
 
@@ -224,7 +251,7 @@ export function BodyPage() {
                 required
                 ariaLabel={t('body.dateAria')}
                 wrapperClassName="w-full mt-1"
-                className="w-full rounded-xl bg-zinc-950 border border-zinc-800 px-3 py-2 text-xs text-zinc-100 tabular-nums focus:outline-none focus:border-cyan-500/60"
+                className="w-full rounded-xl bg-zinc-950 border border-zinc-800 px-3 py-2 text-base sm:text-xs text-zinc-100 tabular-nums focus:outline-none focus:border-cyan-500/60"
                 onValidityChange={setIsBmDateValid}
                 onChange={(iso) => {
                   if (iso) setBmDateIso(iso);
@@ -239,7 +266,7 @@ export function BodyPage() {
                 value={bmWeight}
                 onChange={(e) => setBmWeight(e.target.value)}
                 placeholder="78.4"
-                className="mt-1 rounded-xl bg-zinc-950 border border-zinc-800 px-3 py-2 text-xs text-zinc-100 tabular-nums"
+                className="mt-1 rounded-xl bg-zinc-950 border border-zinc-800 px-3 py-2 text-base sm:text-xs text-zinc-100 tabular-nums"
               />
             </label>
             <label className="flex flex-col text-[11px] text-zinc-400">
@@ -250,7 +277,7 @@ export function BodyPage() {
                 value={bmFat}
                 onChange={(e) => setBmFat(e.target.value)}
                 placeholder="15.2"
-                className="mt-1 rounded-xl bg-zinc-950 border border-zinc-800 px-3 py-2 text-xs text-zinc-100 tabular-nums"
+                className="mt-1 rounded-xl bg-zinc-950 border border-zinc-800 px-3 py-2 text-base sm:text-xs text-zinc-100 tabular-nums"
               />
             </label>
             <label className="flex flex-col text-[11px] text-zinc-400">
@@ -261,7 +288,7 @@ export function BodyPage() {
                 value={bmMuscle}
                 onChange={(e) => setBmMuscle(e.target.value)}
                 placeholder={t('body.optional')}
-                className="mt-1 rounded-xl bg-zinc-950 border border-zinc-800 px-3 py-2 text-xs text-zinc-100 tabular-nums"
+                className="mt-1 rounded-xl bg-zinc-950 border border-zinc-800 px-3 py-2 text-base sm:text-xs text-zinc-100 tabular-nums"
               />
             </label>
           </div>
@@ -283,7 +310,7 @@ export function BodyPage() {
                     value={f.val}
                     onChange={(e) => f.set(e.target.value)}
                     placeholder="cm"
-                    className="mt-1 rounded-xl bg-zinc-950 border border-zinc-800 px-3 py-1.5 text-xs text-zinc-100 tabular-nums"
+                    className="mt-1 rounded-xl bg-zinc-950 border border-zinc-800 px-3 py-1.5 text-base sm:text-xs text-zinc-100 tabular-nums"
                   />
                 </label>
               ))}
@@ -296,7 +323,7 @@ export function BodyPage() {
               value={bmNotes}
               onChange={(e) => setBmNotes(e.target.value)}
               placeholder={t('body.notesPlaceholder')}
-              className="flex-1 min-w-[200px] rounded-xl bg-zinc-950 border border-zinc-800 px-3 py-2 text-xs text-zinc-200"
+              className="flex-1 min-w-[200px] rounded-xl bg-zinc-950 border border-zinc-800 px-3 py-2 text-base sm:text-xs text-zinc-200"
             />
             <button
               type="button"

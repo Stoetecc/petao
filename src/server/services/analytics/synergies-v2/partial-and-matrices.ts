@@ -1,4 +1,5 @@
 import { AFTERNOON_STIMULANT_TAG_SLUGS } from '../../../../shared/checkins.js';
+import type { AppLocale } from '../../../../shared/i18n.js';
 import type {
   CoachInteractionCellDTO,
   CoachInteractionMatrix2x2DTO,
@@ -23,6 +24,7 @@ import {
   type HealthDailyRow,
   type WorkoutLogRow,
 } from '../health-features.js';
+import { localizePartialCorrelationDto } from '../correlations-i18n.js';
 import {
   benjaminiHochberg,
   effectiveCorrelationSampleSize,
@@ -231,7 +233,9 @@ export function computePartialCorrelations(params: {
   timeZone?: string;
   sleepGoalMinutes?: number;
   precomputedDayMap?: Map<string, DayFeatureVector>;
+  locale?: AppLocale;
 }): CoachPartialCorrelationDTO[] {
+  const locale: AppLocale = params.locale ?? 'es';
   const windowDays = params.windowDays ?? 90;
   const startIso = shiftDateIso(params.rangeEnd, -(windowDays - 1));
   const byDate =
@@ -334,7 +338,9 @@ export function computePartialCorrelations(params: {
     .filter((_, idx) => fdr.significant[idx])
     .map((c) => c.dto);
 
-  return results.sort((a, b) => Math.abs(b.partialRho) - Math.abs(a.partialRho) || b.n - a.n);
+  return results
+    .sort((a, b) => Math.abs(b.partialRho) - Math.abs(a.partialRho) || b.n - a.n)
+    .map((dto) => localizePartialCorrelationDto(dto, locale));
 }
 
 function summarizeCell(vals: number[], roundFn: (n: number) => number): CoachInteractionCellDTO {

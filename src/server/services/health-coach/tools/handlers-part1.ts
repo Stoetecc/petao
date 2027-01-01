@@ -205,7 +205,16 @@ export async function executeCoreAnalysisTool(
         exerciseName: string;
         bestE1RmKg: number | null;
         repDropPct: number | null;
-        sets: Array<{ weightKg: number; reps: number; rir: number | null; isPr: boolean }>;
+        medianCycleSec: number | null;
+        sets: Array<{
+          setType: string;
+          loadMode: string;
+          loadLabel: string | null;
+          weightKg: number;
+          reps: number;
+          rir: number | null;
+          isPr: boolean;
+        }>;
       }> = [];
 
       const sortedW = [...ctx.workouts]
@@ -258,6 +267,18 @@ export async function executeCoreAnalysisTool(
           }
         }
         const fatigue = computeIntraSetFatigue(exSets);
+        const completedTimestamps = exSets
+          .map((s) => s.completedAt)
+          .filter((t): t is number => typeof t === 'number' && Number.isFinite(t) && t > 0)
+          .sort((a, b) => a - b);
+        const cycleDeltas: number[] = [];
+        for (let i = 1; i < completedTimestamps.length; i += 1) {
+          const delta = completedTimestamps[i]! - completedTimestamps[i - 1]!;
+          if (delta > 0 && delta <= 1800) {
+            cycleDeltas.push(delta);
+          }
+        }
+        const medianCycleSec = cycleDeltas.length > 0 ? Math.round(median(cycleDeltas)!) : null;
         matches.push({
           dateIso: w.dateIso,
           workoutName: sanitizeUntrustedPromptText(w.name, 140) ?? w.name,
@@ -266,7 +287,11 @@ export async function executeCoreAnalysisTool(
             sanitizeUntrustedPromptText(exSets[0]!.exerciseName, 140) ?? exSets[0]!.exerciseName,
           bestE1RmKg: bestE1Rm,
           repDropPct: fatigue.repDropPct,
+          medianCycleSec,
           sets: exSets.map((s) => ({
+            setType: s.setType,
+            loadMode: s.loadMode,
+            loadLabel: s.loadLabel ?? null,
             weightKg: s.weightKg,
             reps: s.reps,
             rir: s.rir,
@@ -508,7 +533,7 @@ export async function executeCoreAnalysisTool(
     if (toolName === 'search_similar_episodes') {
       const query = typeof rawArgs.query === 'string' ? rawArgs.query.trim() : '';
       const limit = toBoundedInt(rawArgs.limit, 3, 1, 5);
-      const hits = await ctx.memory.searchSimilar(query, { limit });
+      const hits = await ctx.memory.searchSimilar(query, { limit, maxDateIso: ctx.rangeEnd });
       const evidenceIds: string[] = [];
       for (const h of hits) {
         const cleanTitle = sanitizeUntrustedPromptText(h.title, 160) ?? h.title;

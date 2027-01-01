@@ -97,6 +97,7 @@ data class ActiveWorkoutDraft(
     val perceivedDifficulty: String? = null,
     val alreadySyncedToHevy: Boolean = false,
     val preWorkout: Boolean = false,
+    val isDeload: Boolean? = null,
     val recordItemTimestamps: Boolean = true,
     val restAlertSec: Int? = null,
     val blocks: List<DraftExerciseBlock> = emptyList(),
@@ -256,18 +257,23 @@ data class ClimbingLevelDef(
     val colorEs: String,
     val levelEs: String,
     val gradeRange: String,
-    val hex: Long
-)
+    val hex: Long,
+    val colorEn: String = colorEs,
+    val levelEn: String = levelEs
+) {
+    fun colorName(isEnglish: Boolean): String = if (isEnglish) colorEn else colorEs
+    fun levelName(isEnglish: Boolean): String = if (isEnglish) levelEn else levelEs
+}
 
 object NaturalClimbLevels {
     val ALL: List<ClimbingLevelDef> = listOf(
-        ClimbingLevelDef("blue", "Azul", "Start", "IV-V", 0xFF0EA5E9),
-        ClimbingLevelDef("green", "Verde", "Inic.", "V-6A", 0xFF10B981),
-        ClimbingLevelDef("orange", "Naranja", "Básico", "V+-6A+", 0xFFF97316),
-        ClimbingLevelDef("yellow", "Amarillo", "Medio", "6A+-6B+", 0xFFEAB308),
-        ClimbingLevelDef("purple", "Morado", "Avanz.", "6B-6C+", 0xFFA855F7),
-        ClimbingLevelDef("red", "Rojo", "Perf.", "6C-7A+", 0xFFEF4444),
-        ClimbingLevelDef("black", "Negro", "Comp.", "7A+↑", 0xFF3F3F46)
+        ClimbingLevelDef("blue", "Azul", "Start", "IV-V", 0xFF0EA5E9, "Blue", "Start"),
+        ClimbingLevelDef("green", "Verde", "Inic.", "V-6A", 0xFF10B981, "Green", "Beg."),
+        ClimbingLevelDef("orange", "Naranja", "Básico", "V+-6A+", 0xFFF97316, "Orange", "Basic"),
+        ClimbingLevelDef("yellow", "Amarillo", "Medio", "6A+-6B+", 0xFFEAB308, "Yellow", "Interm."),
+        ClimbingLevelDef("purple", "Morado", "Avanz.", "6B-6C+", 0xFFA855F7, "Purple", "Adv."),
+        ClimbingLevelDef("red", "Rojo", "Perf.", "6C-7A+", 0xFFEF4444, "Red", "Perf."),
+        ClimbingLevelDef("black", "Negro", "Comp.", "7A+↑", 0xFF3F3F46, "Black", "Comp.")
     )
 
     val BY_ID: Map<String, ClimbingLevelDef> = ALL.associateBy { it.id }
@@ -293,9 +299,23 @@ object EquipmentLabels {
         "other" to "Otro"
     )
 
-    fun labelFor(equipment: String?): String {
+    val ORDER_EN: List<Pair<String, String>> = listOf(
+        "barbell" to "Barbell",
+        "dumbbell" to "Dumbbell",
+        "machine" to "Machine",
+        "cable" to "Cable",
+        "bodyweight" to "Bodyweight",
+        "kettlebell" to "Kettlebell",
+        "band" to "Band",
+        "cardio" to "Cardio",
+        "other" to "Other"
+    )
+
+    fun order(isEnglish: Boolean): List<Pair<String, String>> = if (isEnglish) ORDER_EN else ORDER
+
+    fun labelFor(equipment: String?, isEnglish: Boolean = false): String {
         if (equipment == null) return ""
-        return ORDER.firstOrNull { it.first == equipment }?.second ?: equipment
+        return order(isEnglish).firstOrNull { it.first == equipment }?.second ?: equipment
     }
 }
 
@@ -306,4 +326,13 @@ object PerceivedDifficultyOptions {
         "hard" to "Duro",
         "max_effort" to "Al límite"
     )
+
+    val ORDER_EN: List<Pair<String, String>> = listOf(
+        "easy" to "Easy",
+        "just_right" to "Just right",
+        "hard" to "Hard",
+        "max_effort" to "Max effort"
+    )
+
+    fun order(isEnglish: Boolean): List<Pair<String, String>> = if (isEnglish) ORDER_EN else ORDER
 }

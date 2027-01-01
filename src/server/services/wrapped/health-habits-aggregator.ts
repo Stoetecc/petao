@@ -1,13 +1,22 @@
 import type Database from 'better-sqlite3';
-import { DEFAULT_TAG_BY_SLUG, DISCOMFORT_ZONE_BY_ID } from '../../../shared/checkins.js';
-import type { AnnualWrappedPayloadDTO } from '../../../shared/types.js';
+import { DEFAULT_TAG_BY_SLUG } from '../../../shared/checkins.js';
+import { computeWeightEmaSeries } from '../../../shared/body-metrics.js';
+import {
+  getLocalizedBuiltinTagLabel,
+  getLocalizedDiscomfortZoneLabel,
+} from '../../../shared/domain-i18n.js';
+import type { AppLocale } from '../../../shared/i18n.js';
+import type {
+  AnnualWrappedPayloadDTO,
+  DiscomfortZoneId,
+} from '../../../shared/types.js';
 import {
   getLocalHourMinuteInTz,
   parseLocalDateTimeIsoToUnixInTz,
 } from '../../utils/time.js';
 import { computeMultiLagCorrelations } from '../analytics/correlations.js';
 import type { HealthDailyRow, WorkoutLogRow } from '../analytics/health-features.js';
-import { loadDailyCheckinRows, loadTagLabelMap } from '../checkins.js';
+import { loadDailyCheckinRows, loadTagLabelMap, type DailyCheckinRow } from '../checkins.js';
 import { round1 } from '../fitness/shared.js';
 import { avgOf, computeMedianClock, formatGeoEquivalence, formatMonthLabel } from './helpers.js';
 
@@ -16,6 +25,33 @@ export interface HealthAndHabitsAggregation {
   health: AnnualWrappedPayloadDTO['health'];
   checkinDays: number;
   habitsAndBody: AnnualWrappedPayloadDTO['habitsAndBody'];
+}
+
+function diffIsoDays(fromIso: string, toIso: string): number {
+  const a = Date.parse(`${fromIso}T00:00:00Z`);
+  const b = Date.parse(`${toIso}T00:00:00Z`);
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return 0;
+  return Math.round((b - a) / 86_400_000);
+}
+
+function extractWindowedTrend(
+  rows: ReadonlyArray<{ dateIso: string; value: number | null }>
+): { start: number | null; end: number | null; delta: number | null } {
+  const clean = rows.filter(
+    (r): r is { dateIso: string; value: number } => r.value != null && Number.isFinite(r.value)
+  );
+  if (clean.length === 0) return { start: null, end: null, delta: null };
+  const firstDate = clean[0]!.dateIso;
+  const lastDate = clean[clean.length - 1]!.dateIso;
+  const spanDays = diffIsoDays(firstDate, lastDate);
+  const startSlice = clean.filter((r) => diffIsoDays(firstDate, r.dateIso) <= 14).map((r) => r.value);
+  const endSlice = clean.filter((r) => diffIsoDays(r.dateIso, lastDate) <= 14).map((r) => r.value);
+  const startAvg = avgOf(startSlice) ?? round1(clean[0]!.value);
+  const endAvg = avgOf(endSlice) ?? round1(clean[clean.length - 1]!.value);
+  if (spanDays < 21 || clean.length < 2) {
+    return { start: startAvg, end: endAvg, delta: null };
+  }
+  return { start: startAvg, end: endAvg, delta: round1(endAvg - startAvg) };
 }
 
 export function aggregateAnnualHealthAndHabits(
@@ -27,6 +63,9 @@ export function aggregateAnnualHealthAndHabits(
     healthModuleEnabled: boolean;
     activeDaySet: ReadonlySet<string>;
     hydratedWorkoutsForAnalytics: WorkoutLogRow[];
+    checkins?: DailyCheckinRow[];
+    tagLabels?: Record<string, string>;
+    locale?: AppLocale;
   }
 ): HealthAndHabitsAggregation {
   const {
@@ -36,6 +75,7 @@ export function aggregateAnnualHealthAndHabits(
     healthModuleEnabled,
     activeDaySet,
     hydratedWorkoutsForAnalytics,
+    locale = 'es',
   } = params;
 
   // 1. Salud y wearables
@@ -192,19 +232,29 @@ export function aggregateAnnualHealthAndHabits(
   const medianWake = computeMedianClock(wakeMinutes, false);
   const chronotypeLabel = medianBed
     ? medianBed.minutesNormalized >= 24 * 60 + 30
-      ? 'Búho nocturno'
+      ? locale === 'en'
+        ? 'Night owl'
+        : 'Búho nocturno'
       : medianBed.minutesNormalized <= 22 * 60 + 45
-        ? 'Madrugador'
-        : 'Ritmo equilibrado'
+        ? locale === 'en'
+          ? 'Early bird'
+          : 'Madrugador'
+        : locale === 'en'
+          ? 'Balanced rhythm'
+          : 'Ritmo equilibrado'
     : null;
 
-  // 2. Hábitos, Check-ins y Composición Corporal
-  const checkins = loadDailyCheckinRows(sqlite, yearStart, yearEnd);
-  const tagLabels = loadTagLabelMap(sqlite);
+  const hasValidQ1Q4Hrv = q1Hrv.length >= 7 && q4Hrv.length >= 7;
+  const hasValidQ1Q4Rhr = q1Rhr.length >= 7 && q4Rhr.length >= 7;
+
+  // 2. Hábitos, Check-ins y Composición Corporal (reutiliza checkins si ya vienen cargados)
+  const checkins = params.checkins ?? loadDailyCheckinRows(sqlite, yearStart, yearEnd);
+  const tagLabels = params.tagLabels ?? loadTagLabelMap(sqlite);
   const energyByMonth = new Map<string, number[]>();
   const tagCounts = new Map<string, number>();
   const energyScores: number[] = [];
   const stressScores: number[] = [];
+  const checkinCalendar: NonNullable<AnnualWrappedPayloadDTO['habitsAndBody']['checkinCalendar']> = [];
   const discomfortCounts = new Map<string, number>();
   let disciplinedLowEnergyWorkouts = 0;
 
@@ -217,6 +267,13 @@ export function aggregateAnnualHealthAndHabits(
       energyByMonth.set(ym, arr);
     }
     if (c.stressScore != null) stressScores.push(c.stressScore);
+    if (c.energyScore != null || c.stressScore != null) {
+      checkinCalendar.push({
+        dateIso: c.dateIso,
+        energyScore: c.energyScore,
+        stressScore: c.stressScore,
+      });
+    }
     if (
       activeDaySet.has(c.dateIso) &&
       ((c.energyScore != null && c.energyScore <= 2) ||
@@ -236,9 +293,7 @@ export function aggregateAnnualHealthAndHabits(
   const topDiscomfort = topDiscomfortEntry
     ? {
         zoneId: topDiscomfortEntry[0],
-        label:
-          DISCOMFORT_ZONE_BY_ID[topDiscomfortEntry[0] as keyof typeof DISCOMFORT_ZONE_BY_ID]
-            ?.label ?? topDiscomfortEntry[0],
+        label: getLocalizedDiscomfortZoneLabel(topDiscomfortEntry[0] as DiscomfortZoneId, locale).label,
         daysCount: topDiscomfortEntry[1],
       }
     : null;
@@ -248,7 +303,7 @@ export function aggregateAnnualHealthAndHabits(
     if (vals.length < 3) continue;
     const avg = round1(vals.reduce((a, b) => a + b, 0) / vals.length);
     if (!bestEnergyMonth || avg > bestEnergyMonth.avgEnergy) {
-      bestEnergyMonth = { monthLabel: formatMonthLabel(ym), avgEnergy: avg };
+      bestEnergyMonth = { monthLabel: formatMonthLabel(ym, locale), avgEnergy: avg };
     }
   }
 
@@ -257,7 +312,11 @@ export function aggregateAnnualHealthAndHabits(
     .slice(0, 5)
     .map(([slug, count]) => ({
       slug,
-      label: tagLabels[slug] ?? DEFAULT_TAG_BY_SLUG[slug]?.label ?? slug,
+      label: getLocalizedBuiltinTagLabel(
+        slug,
+        tagLabels[slug] ?? DEFAULT_TAG_BY_SLUG[slug]?.label ?? slug,
+        locale
+      ),
       count,
     }));
 
@@ -276,16 +335,48 @@ export function aggregateAnnualHealthAndHabits(
     muscle_mass_kg: number | null;
   }>;
 
-  const extractTrend = (values: Array<number | null>) => {
-    const clean = values.filter((v): v is number => v != null && Number.isFinite(v));
-    if (clean.length === 0) return { start: null, end: null, delta: null };
-    const start = round1(clean[0]!);
-    const end = round1(clean[clean.length - 1]!);
-    return { start, end, delta: clean.length >= 2 ? round1(end - start) : null };
-  };
-  const weightTrend = extractTrend(bodyRows.map((b) => b.weight_kg));
-  const fatTrend = extractTrend(bodyRows.map((b) => b.body_fat_pct));
-  const muscleTrend = extractTrend(bodyRows.map((b) => b.muscle_mass_kg));
+  const weightPoints = bodyRows
+    .filter((b): b is { date_iso: string; weight_kg: number; body_fat_pct: number | null; muscle_mass_kg: number | null } =>
+      b.weight_kg != null && Number.isFinite(b.weight_kg) && b.weight_kg > 0
+    )
+    .map((b) => ({ dateIso: b.date_iso, weightKg: b.weight_kg }));
+  const emaSeries = computeWeightEmaSeries(weightPoints, 0.2);
+
+  let weightStartKg: number | null = null;
+  let weightEndKg: number | null = null;
+  let weightDeltaKg: number | null = null;
+  let weightMinEmaKg: number | null = null;
+  let weightMaxEmaKg: number | null = null;
+  let weightSpanDays = 0;
+  let bodyArcKind: AnnualWrappedPayloadDTO['habitsAndBody']['bodyArcKind'] = null;
+
+  if (emaSeries.length > 0) {
+    weightStartKg = emaSeries[0]!.emaWeightKg;
+    weightEndKg = emaSeries[emaSeries.length - 1]!.emaWeightKg;
+    weightSpanDays = diffIsoDays(emaSeries[0]!.dateIso, emaSeries[emaSeries.length - 1]!.dateIso);
+    const emaVals = emaSeries.map((e) => e.emaWeightKg);
+    weightMinEmaKg = Math.min(...emaVals);
+    weightMaxEmaKg = Math.max(...emaVals);
+
+    if (weightSpanDays >= 21 && emaSeries.length >= 2) {
+      weightDeltaKg = round1(weightEndKg - weightStartKg);
+      const amplitude = round1(weightMaxEmaKg - weightMinEmaKg);
+      if (amplitude >= 3.0 && Math.abs(weightDeltaKg) <= 1.5) bodyArcKind = 'recomp_cycle';
+      else if (weightDeltaKg >= 1.5) bodyArcKind = 'gain';
+      else if (weightDeltaKg <= -1.5) bodyArcKind = 'cut';
+      else bodyArcKind = 'stable';
+    } else {
+      bodyArcKind = 'insufficient_span';
+      weightDeltaKg = null;
+    }
+  }
+
+  const fatTrend = extractWindowedTrend(
+    bodyRows.map((b) => ({ dateIso: b.date_iso, value: b.body_fat_pct }))
+  );
+  const muscleTrend = extractWindowedTrend(
+    bodyRows.map((b) => ({ dateIso: b.date_iso, value: b.muscle_mass_kg }))
+  );
 
   const yearNum = Number(yearStart.slice(0, 4));
   const isLeapYear = (yearNum % 4 === 0 && yearNum % 100 !== 0) || yearNum % 400 === 0;
@@ -296,7 +387,9 @@ export function aggregateAnnualHealthAndHabits(
     rangeEnd: yearEnd,
     windowDays: isLeapYear ? 366 : 365,
     timeZone,
+    locale,
   });
+  const strongCorr = corrs.find((c) => Math.abs(c.rho) >= 0.2 && c.n >= 15) ?? null;
 
   return {
     healthLogsForAnalytics,
@@ -304,7 +397,7 @@ export function aggregateAnnualHealthAndHabits(
       loggedDays: healthLogsForAnalytics.length,
       totalSteps,
       totalKm,
-      geoEquivalence: formatGeoEquivalence(totalKm),
+      geoEquivalence: formatGeoEquivalence(totalKm, locale),
       avgDailySteps: stepsDays > 0 ? Math.round(totalSteps / stepsDays) : null,
       totalSleepHours: Math.round(totalSleepMin / 60),
       totalSleepDays,
@@ -316,10 +409,10 @@ export function aggregateAnnualHealthAndHabits(
       avgRestingHrBpm: avgOf(rhrVals),
       bestRecoveryNight,
       q1VsQ4: {
-        q1Hrv: avgOf(q1Hrv),
-        q4Hrv: avgOf(q4Hrv),
-        q1Rhr: avgOf(q1Rhr),
-        q4Rhr: avgOf(q4Rhr),
+        q1Hrv: hasValidQ1Q4Hrv ? avgOf(q1Hrv) : null,
+        q4Hrv: hasValidQ1Q4Hrv ? avgOf(q4Hrv) : null,
+        q1Rhr: hasValidQ1Q4Rhr ? avgOf(q1Rhr) : null,
+        q4Rhr: hasValidQ1Q4Rhr ? avgOf(q4Rhr) : null,
       },
       medianBedtime: medianBed?.hhmm ?? null,
       medianWakeTime: medianWake?.hhmm ?? null,
@@ -337,12 +430,27 @@ export function aggregateAnnualHealthAndHabits(
       checkinDays: checkins.length,
       bestEnergyMonth,
       topTags,
-      topCorrelation: corrs[0] ? { label: corrs[0].label, rho: corrs[0].rho, n: corrs[0].n } : null,
-      weightStartKg: weightTrend.start,
-      weightEndKg: weightTrend.end,
-      weightDeltaKg: weightTrend.delta,
+      topCorrelation: strongCorr
+        ? {
+            label: strongCorr.label,
+            rho: strongCorr.rho,
+            n: strongCorr.n,
+            effectText:
+              locale === 'en'
+                ? `${strongCorr.direction === 'positive' ? 'Consistent positive link' : 'Consistent inverse link'} across ${strongCorr.n} days (ρ = ${strongCorr.rho}).`
+                : `${strongCorr.direction === 'positive' ? 'Relación positiva consistente' : 'Relación inversa consistente'} en ${strongCorr.n} días (ρ = ${strongCorr.rho}).`,
+          }
+        : null,
+      weightStartKg,
+      weightEndKg,
+      weightDeltaKg,
+      weightMinEmaKg,
+      weightMaxEmaKg,
+      weightSpanDays,
+      bodyArcKind,
       avgEnergyScore: avgOf(energyScores),
       avgStressScore: avgOf(stressScores),
+      checkinCalendar,
       disciplinedLowEnergyWorkouts,
       topDiscomfort,
       bodyFatStartPct: fatTrend.start,

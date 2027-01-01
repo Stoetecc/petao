@@ -162,6 +162,20 @@ export const sharedActiveWorkoutDraftSchema = z.object({
     .nullish()
     .transform((v) => (v === null ? undefined : v)),
   preWorkout: z.boolean(),
+  isDeload: z
+    .boolean()
+    .nullish()
+    .transform((v) => (v === null ? undefined : v)),
+  preDeloadSetsByBlockUid: z
+    .record(
+      z.string().max(120),
+      z.object({
+        targetHint: z.string().max(240).nullable(),
+        sets: z.array(draftSetRowSchema).max(50),
+      })
+    )
+    .nullish()
+    .transform((v) => (v === null ? undefined : v)),
   recordItemTimestamps: z
     .boolean()
     .nullish()
@@ -203,6 +217,7 @@ export const putLiveWorkoutSchema = z.object({
 export const startLiveWorkoutSchema = z.object({
   sessionKind: workoutSessionKindSchema.optional().default('strength'),
   routineId: z.number().int().positive().nullable().optional(),
+  isDeload: z.boolean().optional().default(false),
   source: liveWorkoutUpdatedBySchema.optional().default('wear'),
 });
 

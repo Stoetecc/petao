@@ -2,6 +2,8 @@ import {
   CONFOUNDER_TAG_SLUGS,
   DEFAULT_TAG_BY_SLUG,
 } from '../../../../shared/checkins.js';
+import { getLocalizedBuiltinTagLabel } from '../../../../shared/domain-i18n.js';
+import type { AppLocale } from '../../../../shared/i18n.js';
 import type {
   CoachAnalyticsResponseDTO,
   CoachConditionedComparisonDTO,
@@ -23,6 +25,7 @@ export interface DetectCoachSignalsParams {
   rangeEnd?: string;
   tagLabels?: Record<string, string>;
   weeklyWorkoutGoal?: number;
+  locale?: AppLocale;
 }
 
 export function parseClockHHMM(clock: string | null | undefined): number | null {
@@ -86,14 +89,16 @@ export function buildConfounderNote(
   anchorIso: string | undefined,
   tagLabels?: Record<string, string>,
   workouts?: readonly WorkoutLogRow[],
-  timeZone?: string
+  timeZone?: string,
+  locale: AppLocale = 'es'
 ): string {
+  const en = locale === 'en';
   if (!anchorIso || (checkinByDate.size === 0 && (!workouts || workouts.length === 0))) return '';
   const hits: string[] = [];
   const seen = new Set<string>();
   const dates: Array<{ iso: string; suffix: string }> = [
-    { iso: anchorIso, suffix: 'hoy' },
-    { iso: shiftDateIso(anchorIso, -1), suffix: 'ayer' },
+    { iso: anchorIso, suffix: en ? 'today' : 'hoy' },
+    { iso: shiftDateIso(anchorIso, -1), suffix: en ? 'yesterday' : 'ayer' },
   ];
   const workoutsByDate = new Map<string, WorkoutLogRow[]>();
   if (workouts && workouts.length > 0) {
@@ -112,7 +117,8 @@ export function buildConfounderNote(
         if (!(CONFOUNDER_TAG_SLUGS as readonly string[]).includes(slug)) continue;
         if (seen.has(`${slug}:${suffix}`)) continue;
         seen.add(`${slug}:${suffix}`);
-        const label = tagLabels?.[slug] ?? DEFAULT_TAG_BY_SLUG[slug]?.label ?? slug;
+        const rawLabel = tagLabels?.[slug] ?? DEFAULT_TAG_BY_SLUG[slug]?.label ?? slug;
+        const label = getLocalizedBuiltinTagLabel(slug, rawLabel, locale);
         hits.push(`${label} (${suffix})`);
       }
     }
@@ -123,8 +129,12 @@ export function buildConfounderNote(
       !seen.has(`afternoon_pre_workout:${suffix}`)
     ) {
       seen.add(`afternoon_pre_workout:${suffix}`);
-      hits.push(`Pre-entreno tarde (${suffix})`);
+      hits.push(en ? `Afternoon pre-workout (${suffix})` : `Pre-entreno tarde (${suffix})`);
     }
   }
-  return hits.length > 0 ? ` · Contexto registrado: ${hits.join(', ')}` : '';
+  return hits.length > 0
+    ? en
+      ? ` · Logged context: ${hits.join(', ')}`
+      : ` · Contexto registrado: ${hits.join(', ')}`
+    : '';
 }

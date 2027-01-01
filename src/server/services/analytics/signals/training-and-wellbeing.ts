@@ -2,6 +2,7 @@ import {
   DISCOMFORT_ZONE_BY_ID,
   DISCOMFORT_ZONE_IDS,
 } from '../../../../shared/checkins.js';
+import { getLocalizedDiscomfortZoneLabel } from '../../../../shared/domain-i18n.js';
 import type {
   CoachSignalDTO,
   DiscomfortZoneId,
@@ -20,6 +21,7 @@ export function appendTrainingAndWellbeingSignals(
   _maxAcwr: number
 ): void {
   const { input, assimilation, strengthVolume, bodyEnergy } = params;
+  const en = params.locale === 'en';
   const hrvZ = assimilation.hrvBaseline30d.zScore;
   const rhrZ = assimilation.rhrBaseline30d.zScore;
 
@@ -62,17 +64,29 @@ export function appendTrainingAndWellbeingSignals(
       ? findDiscomfortConvergence(top.muscleGroup, latestDateIso, params.dailyCheckins)
       : null;
 
-    const summary = isDiscomfort
-      ? `Bajón de ${
-          dropPctVsRef != null
-            ? `${Math.abs(dropPctVsRef)}%`
-            : `${top.referenceValue ?? top.startValue ?? '—'} → ${top.latestValue ?? '—'} ${top.unitLabel}`
-        } coincidiendo con molestia en ${discomfortMatch?.label ?? 'la zona implicada'}.`
-      : `Dos sesiones seguidas por debajo de tu referencia: ${
-          top.referenceValue ?? top.startValue ?? '—'
-        } → ${top.latestValue ?? '—'} ${top.unitLabel}${
-          dropPctVsRef != null ? ` (${dropPctVsRef}%)` : ''
-        }.`;
+    const summary = en
+      ? isDiscomfort
+        ? `Drop of ${
+            dropPctVsRef != null
+              ? `${Math.abs(dropPctVsRef)}%`
+              : `${top.referenceValue ?? top.startValue ?? '—'} → ${top.latestValue ?? '—'} ${top.unitLabel}`
+          } alongside discomfort in ${discomfortMatch?.label ?? 'the involved area'}.`
+        : `Two consecutive sessions below baseline: ${
+            top.referenceValue ?? top.startValue ?? '—'
+          } → ${top.latestValue ?? '—'} ${top.unitLabel}${
+            dropPctVsRef != null ? ` (${dropPctVsRef}%)` : ''
+          }.`
+      : isDiscomfort
+        ? `Bajón de ${
+            dropPctVsRef != null
+              ? `${Math.abs(dropPctVsRef)}%`
+              : `${top.referenceValue ?? top.startValue ?? '—'} → ${top.latestValue ?? '—'} ${top.unitLabel}`
+          } coincidiendo con molestia en ${discomfortMatch?.label ?? 'la zona implicada'}.`
+        : `Dos sesiones seguidas por debajo de tu referencia: ${
+            top.referenceValue ?? top.startValue ?? '—'
+          } → ${top.latestValue ?? '—'} ${top.unitLabel}${
+            dropPctVsRef != null ? ` (${dropPctVsRef}%)` : ''
+          }.`;
 
     signals.push({
       id: 'exercise_regression',
@@ -80,7 +94,7 @@ export function appendTrainingAndWellbeingSignals(
       preset: 'strength_volume',
       severity: 'warning',
       direction: 'down',
-      title: `Retroceso en ${top.name}`,
+      title: en ? `Regression on ${top.name}` : `Retroceso en ${top.name}`,
       summary,
       metricLabels: ['estimated1RmKg'],
       value: dropPctVsRef ?? top.deltaValue,
@@ -107,15 +121,20 @@ export function appendTrainingAndWellbeingSignals(
       preset: 'strength_volume',
       severity: 'warning',
       direction: 'neutral',
-      title:
-        plateaus.length === 1
+      title: en
+        ? plateaus.length === 1
+          ? `Plateau on ${plateaus[0]!.name}`
+          : `${plateaus.length} plateaued exercises`
+        : plateaus.length === 1
           ? `Estancamiento en ${plateaus[0]!.name}`
           : `${plateaus.length} ejercicios estancados`,
-      summary: `Sin subida de carga ni PR en ≥3 sesiones: ${names.join(', ')}.`,
+      summary: en
+        ? `No load increase or PR in >=3 sessions: ${names.join(', ')}.`
+        : `Sin subida de carga ni PR en ≥3 sesiones: ${names.join(', ')}.`,
       metricLabels: ['estimated1RmKg'],
       value: plateaus.length,
       baseline: 0,
-      unit: 'ejercicios',
+      unit: en ? 'exercises' : 'ejercicios',
       confidence: 'alta',
       score: 73,
     });
@@ -137,13 +156,20 @@ export function appendTrainingAndWellbeingSignals(
       preset: 'strength_volume',
       severity: 'positive',
       direction: 'up',
-      title:
-        strengthVolume.kpis.prCount > 0
+      title: en
+        ? strengthVolume.kpis.prCount > 0
+          ? `${strengthVolume.kpis.prCount} PR(s) & strength progression`
+          : `Solid progression on ${top!.name}`
+        : strengthVolume.kpis.prCount > 0
           ? `${strengthVolume.kpis.prCount} PR(s) y progresión de fuerza`
           : `Progresión sólida en ${top!.name}`,
-      summary: top
-        ? `${top.name}: ${top.startValue ?? '—'} → ${top.latestValue ?? '—'} ${top.unitLabel}${top.deltaPct != null ? ` (${top.deltaPct > 0 ? `+${top.deltaPct}` : top.deltaPct}%)` : ''}${progressions.length > 1 ? ` · +${progressions.length - 1} ejercicio(s) más` : ''}.`
-        : `${strengthVolume.kpis.prCount} nuevo(s) récord(s) personal(es) en el periodo.`,
+      summary: en
+        ? top
+          ? `${top.name}: ${top.startValue ?? '—'} → ${top.latestValue ?? '—'} ${top.unitLabel}${top.deltaPct != null ? ` (${top.deltaPct > 0 ? `+${top.deltaPct}` : top.deltaPct}%)` : ''}${progressions.length > 1 ? ` · +${progressions.length - 1} more exercise(s)` : ''}.`
+          : `${strengthVolume.kpis.prCount} new personal record(s) in this period.`
+        : top
+          ? `${top.name}: ${top.startValue ?? '—'} → ${top.latestValue ?? '—'} ${top.unitLabel}${top.deltaPct != null ? ` (${top.deltaPct > 0 ? `+${top.deltaPct}` : top.deltaPct}%)` : ''}${progressions.length > 1 ? ` · +${progressions.length - 1} ejercicio(s) más` : ''}.`
+          : `${strengthVolume.kpis.prCount} nuevo(s) récord(s) personal(es) en el periodo.`,
       metricLabels: ['prCount', 'estimated1RmKg'],
       value: top?.deltaPct ?? strengthVolume.kpis.prCount,
       baseline: 0,
@@ -195,12 +221,16 @@ export function appendTrainingAndWellbeingSignals(
       preset: 'strength_volume',
       severity: top.diffPct < 0 ? 'info' : 'warning',
       direction: top.diffPct > 0 ? 'up' : 'down',
-      title: `Cambio brusco de volumen en ${top.label}`,
-      summary: `${top.currentSets} series efectivas frente a ${top.avg4wSets} de media 4 sem (${top.diffPct > 0 ? `+${top.diffPct}` : top.diffPct}%).`,
+      title: en
+        ? `Sharp volume shift in ${top.label}`
+        : `Cambio brusco de volumen en ${top.label}`,
+      summary: en
+        ? `${top.currentSets} effective sets vs ${top.avg4wSets} 4-wk avg (${top.diffPct > 0 ? `+${top.diffPct}` : top.diffPct}%).`
+        : `${top.currentSets} series efectivas frente a ${top.avg4wSets} de media 4 sem (${top.diffPct > 0 ? `+${top.diffPct}` : top.diffPct}%).`,
       metricLabels: ['effectiveSets'],
       value: top.currentSets,
       baseline: top.avg4wSets,
-      unit: 'series',
+      unit: en ? 'sets' : 'series',
       confidence: 'alta',
       score: 64,
     });
@@ -229,15 +259,20 @@ export function appendTrainingAndWellbeingSignals(
         preset: 'strength_volume',
         severity: priorityAntagonists.length > 0 && audit.climbingSessions28d >= 3 ? 'warning' : 'info',
         direction: 'neutral',
-        title:
-          priorityAntagonists.length > 0 && audit.climbingSessions28d >= 2
+        title: en
+          ? priorityAntagonists.length > 0 && audit.climbingSessions28d >= 2
+            ? `Uncovered climbing antagonists (${priorityAntagonists.length})`
+            : `${audit.untrainedSubgroupsCount} subgroups unstimulated in 28d`
+          : priorityAntagonists.length > 0 && audit.climbingSessions28d >= 2
             ? `Antagonistas de escalada sin cubrir (${priorityAntagonists.length})`
             : `${audit.untrainedSubgroupsCount} subgrupos sin estímulo en 28d`,
-        summary: `Foco pendiente en ${highlightList.join(', ')}${audit.patches.length > 0 ? ` · ${audit.patches.length} ajuste(s) sugerido(s) en tus rutinas` : ''}.`,
+        summary: en
+          ? `Pending focus on ${highlightList.join(', ')}${audit.patches.length > 0 ? ` · ${audit.patches.length} suggested tweak(s) for your routines` : ''}.`
+          : `Foco pendiente en ${highlightList.join(', ')}${audit.patches.length > 0 ? ` · ${audit.patches.length} ajuste(s) sugerido(s) en tus rutinas` : ''}.`,
         metricLabels: ['effectiveSets'],
         value: audit.untrainedSubgroupsCount,
         baseline: audit.totalSubgroups,
-        unit: 'subgrupos',
+        unit: en ? 'subgroups' : 'subgrupos',
         confidence: 'alta',
         score: priorityAntagonists.length > 0 && audit.climbingSessions28d >= 2 ? 71 : 61,
       });
@@ -268,11 +303,16 @@ export function appendTrainingAndWellbeingSignals(
           preset: 'strength_volume',
           severity: diffPct >= 60 ? 'warning' : 'info',
           direction: diffPct > 0 ? 'up' : 'down',
-          title:
-            diffPct > 0
+          title: en
+            ? diffPct > 0
+              ? `Aerobic volume up (${cardio.totalDistanceKm} km)`
+              : `Aerobic volume down (${cardio.totalDistanceKm} km)`
+            : diffPct > 0
               ? `Subida de volumen aeróbico (${cardio.totalDistanceKm} km)`
               : `Bajada de volumen aeróbico (${cardio.totalDistanceKm} km)`,
-          summary: `${cardio.totalDistanceKm} km frente a ${cardio.prevDistanceKm} km en el periodo previo (${diffPct > 0 ? `+${diffPct}` : diffPct}%).`,
+          summary: en
+            ? `${cardio.totalDistanceKm} km vs ${cardio.prevDistanceKm} km in previous period (${diffPct > 0 ? `+${diffPct}` : diffPct}%).`
+            : `${cardio.totalDistanceKm} km frente a ${cardio.prevDistanceKm} km en el periodo previo (${diffPct > 0 ? `+${diffPct}` : diffPct}%).`,
           metricLabels: ['distanceKm'],
           value: cardio.totalDistanceKm,
           baseline: cardio.prevDistanceKm,
@@ -297,8 +337,10 @@ export function appendTrainingAndWellbeingSignals(
         preset: 'strength_volume',
         severity: driftVal > 10 || highDriftCount >= 2 ? 'warning' : 'info',
         direction: 'up',
-        title: 'Deriva cardíaca elevada en cardio',
-        summary: `Media de deriva ${driftVal > 0 ? `+${driftVal}` : driftVal}% en las rutas del periodo${highDriftCount > 0 ? ` (${highDriftCount} sesión(es) >10%)` : ''}. Vigila hidratación, calor o fatiga acumulada.`,
+        title: en ? 'High cardiac drift in cardio' : 'Deriva cardíaca elevada en cardio',
+        summary: en
+          ? `Avg drift ${driftVal > 0 ? `+${driftVal}` : driftVal}% across period routes${highDriftCount > 0 ? ` (${highDriftCount} session(s) >10%)` : ''}. Watch hydration, heat or cumulative fatigue.`
+          : `Media de deriva ${driftVal > 0 ? `+${driftVal}` : driftVal}% en las rutas del periodo${highDriftCount > 0 ? ` (${highDriftCount} sesión(es) >10%)` : ''}. Vigila hidratación, calor o fatiga acumulada.`,
         metricLabels: ['cardiacDriftPct'],
         value: cardio.avgCardiacDriftPct,
         baseline: 5,
@@ -323,12 +365,16 @@ export function appendTrainingAndWellbeingSignals(
           preset: 'body_energy',
           severity: 'warning',
           direction: weeklyRateKg > 0 ? 'up' : 'down',
-          title: 'Ritmo de peso alejándose del objetivo',
-          summary: `EMA actual ${emaWeightKg} kg (objetivo ${goalWeightKg} kg) con ritmo de ${weeklyRateKg > 0 ? `+${weeklyRateKg}` : weeklyRateKg} kg/sem.`,
+          title: en
+            ? 'Weight trend drifting away from goal'
+            : 'Ritmo de peso alejándose del objetivo',
+          summary: en
+            ? `Current EMA ${emaWeightKg} kg (goal ${goalWeightKg} kg) at ${weeklyRateKg > 0 ? `+${weeklyRateKg}` : weeklyRateKg} kg/wk.`
+            : `EMA actual ${emaWeightKg} kg (objetivo ${goalWeightKg} kg) con ritmo de ${weeklyRateKg > 0 ? `+${weeklyRateKg}` : weeklyRateKg} kg/sem.`,
           metricLabels: ['weightKg', 'weeklyRateKg'],
           value: weeklyRateKg,
           baseline: 0,
-          unit: 'kg/sem',
+          unit: en ? 'kg/wk' : 'kg/sem',
           confidence: 'alta',
           score: 71,
         });
@@ -340,12 +386,16 @@ export function appendTrainingAndWellbeingSignals(
         preset: 'body_energy',
         severity: 'warning',
         direction: weeklyRateKg > 0 ? 'up' : 'down',
-        title: 'Variación semanal rápida de peso EMA',
-        summary: `Peso EMA ${emaWeightKg} kg con ritmo de ${weeklyRateKg > 0 ? `+${weeklyRateKg}` : weeklyRateKg} kg/sem (>1,2% semanal).`,
+        title: en
+          ? 'Rapid weekly EMA weight change'
+          : 'Variación semanal rápida de peso EMA',
+        summary: en
+          ? `EMA weight ${emaWeightKg} kg moving at ${weeklyRateKg > 0 ? `+${weeklyRateKg}` : weeklyRateKg} kg/wk (>1.2% per week).`
+          : `Peso EMA ${emaWeightKg} kg con ritmo de ${weeklyRateKg > 0 ? `+${weeklyRateKg}` : weeklyRateKg} kg/sem (>1,2% semanal).`,
         metricLabels: ['weightKg', 'weeklyRateKg'],
         value: weeklyRateKg,
         baseline: 0,
-        unit: 'kg/sem',
+        unit: en ? 'kg/wk' : 'kg/sem',
         confidence: 'alta',
         score: 65,
       });
@@ -369,10 +419,14 @@ export function appendTrainingAndWellbeingSignals(
         preset: 'sleep_autonomic',
         severity: hasObjectiveStrain ? 'alert' : 'warning',
         direction: 'down',
-        title: 'Etiqueta de enfermedad registrada',
-        summary: hasIllnessToday
-          ? `Has marcado "Enfermo" hoy (${anchorIso})${hasObjectiveStrain ? ' coincidiendo con alteración nocturna/autonómica' : ''}. Prioriza descanso.`
-          : `Marcaste "Enfermo" ayer (${yesterdayIso}). Modera la carga hasta recuperar sensaciones.`,
+        title: en ? 'Illness tag logged' : 'Etiqueta de enfermedad registrada',
+        summary: en
+          ? hasIllnessToday
+            ? `You logged "Sick" today (${anchorIso})${hasObjectiveStrain ? ' alongside nocturnal/autonomic strain' : ''}. Prioritize rest.`
+            : `You logged "Sick" yesterday (${yesterdayIso}). Keep load moderate until you feel recovered.`
+          : hasIllnessToday
+            ? `Has marcado "Enfermo" hoy (${anchorIso})${hasObjectiveStrain ? ' coincidiendo con alteración nocturna/autonómica' : ''}. Prioriza descanso.`
+            : `Marcaste "Enfermo" ayer (${yesterdayIso}). Modera la carga hasta recuperar sensaciones.`,
         metricLabels: ['tag:enfermo'],
         value: 1,
         baseline: 0,
@@ -409,7 +463,8 @@ export function appendTrainingAndWellbeingSignals(
     if (flaggedZones.length > 0) {
       const hasSevere = flaggedZones.some(([, st]) => st.maxRecent2d === 3);
       const zoneNames = flaggedZones.map(
-        ([z, st]) => `${DISCOMFORT_ZONE_BY_ID[z].label} (${st.max7d}/3, ${st.daysModOrHigh}d ≥2)`
+        ([z, st]) =>
+          `${en ? getLocalizedDiscomfortZoneLabel(z, 'en').label : DISCOMFORT_ZONE_BY_ID[z].label} (${st.max7d}/3, ${st.daysModOrHigh}d ≥2)`
       );
       signals.push({
         id: 'persistent_discomfort',
@@ -417,8 +472,16 @@ export function appendTrainingAndWellbeingSignals(
         preset: 'assimilation',
         severity: hasSevere ? 'alert' : 'warning',
         direction: 'down',
-        title: hasSevere ? 'Molestia articular/muscular alta' : 'Molestia persistente en últimos 7 días',
-        summary: `Zonas afectadas: ${zoneNames.join(', ')}. Adapta volumen e intensidad en los grupos implicados.`,
+        title: en
+          ? hasSevere
+            ? 'High joint/muscle discomfort'
+            : 'Persistent discomfort in last 7 days'
+          : hasSevere
+            ? 'Molestia articular/muscular alta'
+            : 'Molestia persistente en últimos 7 días',
+        summary: en
+          ? `Affected zones: ${zoneNames.join(', ')}. Adjust volume and intensity on involved muscles.`
+          : `Zonas afectadas: ${zoneNames.join(', ')}. Adapta volumen e intensidad en los grupos implicados.`,
         metricLabels: ['maxDiscomfortSeverity'],
         value: hasSevere ? 3 : 2,
         baseline: 0,
@@ -448,12 +511,16 @@ export function appendTrainingAndWellbeingSignals(
           preset: 'assimilation',
           severity: 'warning',
           direction: 'down',
-          title: 'Fatiga subjetiva sin reflejo en biomarcadores',
-          summary: `${strainedDays.length} de los últimos 3 días con energía ≤ 2/5 o estrés ≥ 4/5 pese a HRV y FC reposo estables. Vigila fatiga central.`,
+          title: en
+            ? 'Subjective fatigue without biomarker shift'
+            : 'Fatiga subjetiva sin reflejo en biomarcadores',
+          summary: en
+            ? `${strainedDays.length} of the last 3 days with energy <= 2/5 or stress >= 4/5 despite stable HRV and resting HR. Watch central fatigue.`
+            : `${strainedDays.length} de los últimos 3 días con energía ≤ 2/5 o estrés ≥ 4/5 pese a HRV y FC reposo estables. Vigila fatiga central.`,
           metricLabels: ['perceivedEnergy', 'perceivedStress'],
           value: strainedDays.length,
           baseline: 0,
-          unit: 'días',
+          unit: en ? 'days' : 'días',
           confidence: 'alta',
           score: 70,
         });

@@ -32,6 +32,7 @@ export interface CreateWorkoutInput {
   notes?: string | null;
   perceivedDifficulty?: WorkoutPerceivedDifficulty | null;
   preWorkout?: boolean;
+  isDeload?: boolean;
   sets?: WorkoutSetInput[];
   climbingRoutes?: ClimbingRouteInput[];
 }
@@ -47,6 +48,7 @@ export interface UpdateWorkoutInput {
   notes?: string | null;
   perceivedDifficulty?: WorkoutPerceivedDifficulty | null;
   preWorkout?: boolean;
+  isDeload?: boolean;
   sets?: WorkoutSetInput[];
   climbingRoutes?: ClimbingRouteInput[];
 }
@@ -88,6 +90,7 @@ export interface WorkoutRowRaw {
   notes: string | null;
   perceived_difficulty: string | null;
   pre_workout: number;
+  is_deload?: number;
   source: string;
   external_id: string | null;
   linked_source: string | null;

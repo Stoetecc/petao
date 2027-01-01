@@ -1,3 +1,5 @@
+import { getLocalizedCardioSubtypeLabel } from '../../../../shared/domain-i18n.js';
+import type { AppLocale } from '../../../../shared/i18n.js';
 import { round2 } from '../../../../shared/math.js';
 import type {
   CardioActivitySubtype,
@@ -75,9 +77,12 @@ export interface CardioWorkoutQueryRow {
 export function classifyCardioSubtype(
   exerciseType: string | null | undefined,
   name: string,
-  activityKind?: WorkoutActivityKind
+  activityKind?: WorkoutActivityKind,
+  locale: AppLocale = 'es'
 ): { subtype: CardioActivitySubtype; label: string } {
   const haystack = `${exerciseType ?? ''} ${name}`.toUpperCase();
+  const labelFor = (subtype: CardioActivitySubtype): string =>
+    locale === 'en' ? getLocalizedCardioSubtypeLabel(subtype, 'en') : CARDIO_SUBTYPE_LABELS[subtype];
   if (
     haystack.includes('RUNNING') ||
     haystack.includes('CARRERA') ||
@@ -86,7 +91,7 @@ export function classifyCardioSubtype(
     haystack.includes('TRAIL RUN') ||
     haystack.includes('TRAIL_RUN')
   ) {
-    return { subtype: 'running', label: CARDIO_SUBTYPE_LABELS.running };
+    return { subtype: 'running', label: labelFor('running') };
   }
   if (
     haystack.includes('HIKING') ||
@@ -96,7 +101,7 @@ export function classifyCardioSubtype(
     haystack.includes('MONTANA') ||
     haystack.includes('TRAIL')
   ) {
-    return { subtype: 'hiking', label: CARDIO_SUBTYPE_LABELS.hiking };
+    return { subtype: 'hiking', label: labelFor('hiking') };
   }
   if (
     haystack.includes('BIKING') ||
@@ -106,7 +111,7 @@ export function classifyCardioSubtype(
     haystack.includes('MTB') ||
     haystack.includes('BICI')
   ) {
-    return { subtype: 'cycling', label: CARDIO_SUBTYPE_LABELS.cycling };
+    return { subtype: 'cycling', label: labelFor('cycling') };
   }
   if (
     activityKind === 'walking' ||
@@ -114,9 +119,9 @@ export function classifyCardioSubtype(
     haystack.includes('CAMINATA') ||
     haystack.includes('PASEO')
   ) {
-    return { subtype: 'walking', label: CARDIO_SUBTYPE_LABELS.walking };
+    return { subtype: 'walking', label: labelFor('walking') };
   }
-  return { subtype: 'other_cardio', label: CARDIO_SUBTYPE_LABELS.other_cardio };
+  return { subtype: 'other_cardio', label: labelFor('other_cardio') };
 }
 
 export function computeAerobicLoadScore(params: {

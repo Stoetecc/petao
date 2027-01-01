@@ -58,6 +58,7 @@ import {
 } from './dataset-loader.js';
 import { CoachLiveStreamHub } from './live-stream.js';
 import { listPlaybookEntries, updatePlaybookStatus } from './playbook-store.js';
+import { localizeHypothesis, localizePlaybookEntry } from './playbook-i18n.js';
 import {
   buildCoachLlmPayload,
   executeCoachGenerate,
@@ -123,7 +124,8 @@ export class HealthCoachService {
     this.repoDeps = {
       db: this.db,
       sqlite: this.sqlite,
-      getAnalytics: (period, rawRangeStart, window) => this.getAnalytics(period, rawRangeStart, window),
+      getAnalytics: (period, rawRangeStart, window, locale) =>
+        this.getAnalytics(period, rawRangeStart, window, locale),
     };
     this.executorDeps = {
       db: this.db,
@@ -264,7 +266,8 @@ export class HealthCoachService {
     rawRangeStart: string | undefined,
     window: CoachTrendWindow,
     musicByDate: Map<string, DailyMusicFeatures>,
-    dataset: LoadedCoachDataset
+    dataset: LoadedCoachDataset,
+    locale: AppLocale = 'es'
   ): CoachAnalyticsResponseDTO {
     const todayIso = getTodayIsoMadrid(new Date(), this.timeZone);
     const cfg = this.settings.getInternal();
@@ -291,27 +294,46 @@ export class HealthCoachService {
       profile: dataset.profile,
       timeZone: this.timeZone,
       todayIso,
+      locale,
     });
   }
 
   getAnalytics(
     period: CoachPeriod,
     rawRangeStart?: string,
-    window: CoachTrendWindow = '30d'
+    window: CoachTrendWindow = '30d',
+    locale?: AppLocale
   ): CoachAnalyticsResponseDTO {
+    const resolvedLocale = locale ?? this.settings.getInternal().locale;
     const dataset = this.loadBaseDataset(period, rawRangeStart);
     const musicByDate = this.loadCachedMusicFeatureMapSafe(dataset.dailyLogs, dataset.workouts);
-    return this.buildAnalyticsWithMusic(period, rawRangeStart, window, musicByDate, dataset);
+    return this.buildAnalyticsWithMusic(
+      period,
+      rawRangeStart,
+      window,
+      musicByDate,
+      dataset,
+      resolvedLocale
+    );
   }
 
   async getAnalyticsAsync(
     period: CoachPeriod,
     rawRangeStart?: string,
-    window: CoachTrendWindow = '30d'
+    window: CoachTrendWindow = '30d',
+    locale?: AppLocale
   ): Promise<CoachAnalyticsResponseDTO> {
+    const resolvedLocale = locale ?? this.settings.getInternal().locale;
     const dataset = this.loadBaseDataset(period, rawRangeStart);
     const musicByDate = await this.loadMusicFeatureMapSafe(dataset.dailyLogs, dataset.workouts);
-    return this.buildAnalyticsWithMusic(period, rawRangeStart, window, musicByDate, dataset);
+    return this.buildAnalyticsWithMusic(
+      period,
+      rawRangeStart,
+      window,
+      musicByDate,
+      dataset,
+      resolvedLocale
+    );
   }
 
   async adviseRoutineAdjustments(opts: {
@@ -448,8 +470,12 @@ export class HealthCoachService {
     return listCoachRuns(this.sqlite, opts);
   }
 
-  getRun(id: number, precomputedAnalytics?: CoachAnalyticsResponseDTO): CoachRunDetailDTO | null {
-    return getCoachRun(this.repoDeps, id, precomputedAnalytics);
+  getRun(
+    id: number,
+    precomputedAnalytics?: CoachAnalyticsResponseDTO,
+    locale?: AppLocale
+  ): CoachRunDetailDTO | null {
+    return getCoachRun(this.repoDeps, id, precomputedAnalytics, locale);
   }
 
   rateRun(id: number, rating: -1 | 0 | 1, note?: string): CoachRunSummaryDTO | null {
@@ -469,12 +495,33 @@ export class HealthCoachService {
     applyHypothesesFromOutput(this.repoDeps, runId, output, ts, createdHypothesisIds);
   }
 
-  listHypotheses(status?: CoachHypothesisStatus): CoachHypothesisDTO[] {
-    return listCoachHypotheses(this.sqlite, status);
+  private loadTagLabelsMap(): Record<string, string> {
+    try {
+      const rows = this.sqlite
+        .prepare('SELECT slug, label FROM daily_tag_definitions')
+        .all() as Array<{ slug: string; label: string }>;
+      return Object.fromEntries(rows.map((r) => [r.slug, r.label]));
+    } catch {
+      return {};
+    }
   }
 
-  listPlaybook(status?: CoachPlaybookStatus): CoachPlaybookEntryDTO[] {
-    return listPlaybookEntries(this.sqlite, status);
+  getConfiguredLocale(): AppLocale {
+    return this.settings.getInternal().locale;
+  }
+
+  listHypotheses(status?: CoachHypothesisStatus, locale: AppLocale = 'es'): CoachHypothesisDTO[] {
+    const items = listCoachHypotheses(this.sqlite, status);
+    if (locale !== 'en') return items;
+    const tagLabels = this.loadTagLabelsMap();
+    return items.map((h) => localizeHypothesis(h, 'en', tagLabels));
+  }
+
+  listPlaybook(status?: CoachPlaybookStatus, locale: AppLocale = 'es'): CoachPlaybookEntryDTO[] {
+    const items = listPlaybookEntries(this.sqlite, status);
+    if (locale !== 'en') return items;
+    const tagLabels = this.loadTagLabelsMap();
+    return items.map((e) => localizePlaybookEntry(e, 'en', tagLabels));
   }
 
   updatePlaybookEntry(
@@ -624,17 +671,19 @@ export class HealthCoachService {
     });
   }
 
-  getChatThread(threadId: number): CoachChatThreadDetailDTO | null {
+  getChatThread(threadId: number, locale?: AppLocale): CoachChatThreadDetailDTO | null {
     const basic = getChatThreadDetail(this.sqlite, threadId, null);
     if (!basic) return null;
     try {
       const period: CoachPeriod = basic.thread.contextPeriod ?? 'week';
       const rangeStart = basic.thread.contextRangeStart ?? undefined;
-      const analytics = this.getAnalytics(period, rangeStart, '30d');
-      return {
-        ...basic,
-        evidenceCatalog: analytics.v2?.evidenceCatalog ?? null,
-      };
+      const analytics = this.getAnalytics(
+        period,
+        rangeStart,
+        '30d',
+        locale ?? this.settings.getInternal().locale
+      );
+      return getChatThreadDetail(this.sqlite, threadId, analytics.v2?.evidenceCatalog ?? null) ?? basic;
     } catch {
       return basic;
     }

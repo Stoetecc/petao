@@ -667,7 +667,8 @@ describe('Taxonomía de Subgrupos Musculares, Biblioteca y Optimizador v1.3.0', 
     expect(advisorRes.status).toBe(200);
     const advisorBody = (await advisorRes.json()) as CoachRoutineAdvisorResponseDTO;
     expect(capturedRequestBody).not.toBeNull();
-    expect(capturedRequestBody).not.toHaveProperty('max_tokens');
+    expect(capturedRequestBody).toHaveProperty('max_tokens', 1600);
+    expect(capturedRequestBody).toHaveProperty('reasoning_effort', 'low');
     expect(advisorBody.patches).toHaveLength(1);
     expect(advisorBody.patches[0]!.librarySlug).toBe('face-pull-polea');
 

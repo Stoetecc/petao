@@ -8,6 +8,7 @@ const ACCENT_COLORS: Record<string, string> = {
   sky: '#38bdf8',
   cyan: '#22d3ee',
   violet: '#a78bfa',
+  teal: '#2dd4bf',
 };
 
 function drawRoundedRect(
@@ -75,6 +76,11 @@ const POSTER_STAT_LABEL_EN: Record<string, string> = {
   Sesiones: 'Sessions',
   'Horas activas': 'Active hours',
   Tonelaje: 'Tonnage',
+  'Cardio / GPS': 'Cardio / GPS',
+  'Distancia GPS': 'GPS distance',
+  'Desnivel +': 'Elevation +',
+  'Series efectivas': 'Effective sets',
+  'Series totales': 'Work sets',
   'Récords (PR)': 'Records (PR)',
   'Vías encadenadas': 'Routes sent',
   'Pasos anuales': 'Annual steps',
@@ -253,17 +259,17 @@ export async function renderWrappedPosterBlob(
   ctx.fillStyle = '#34d399';
   ctx.fillText(`WRAPPED ${payload.year}`, 96, 336);
 
-  // Archetype pill
+  // Athletic Identity pill
   drawRoundedRect(ctx, 96, 386, width - 192, 150, 28);
-  ctx.fillStyle = 'rgba(139, 92, 246, 0.14)';
+  ctx.fillStyle = 'rgba(16, 185, 129, 0.12)';
   ctx.fill();
-  ctx.strokeStyle = 'rgba(167, 139, 250, 0.4)';
+  ctx.strokeStyle = 'rgba(52, 211, 153, 0.42)';
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  ctx.fillStyle = '#c4b5fd';
+  ctx.fillStyle = '#6ee7b7';
   ctx.font = '600 24px system-ui, -apple-system, sans-serif';
-  ctx.fillText(locale === 'en' ? 'ATHLETIC ARCHETYPE' : 'ARQUETIPO ATLÉTICO', 132, 434);
+  ctx.fillText(locale === 'en' ? 'ATHLETIC IDENTITY' : 'IDENTIDAD ATLÉTICA', 132, 434);
   ctx.fillStyle = '#ffffff';
   const archetypeMaxW = width - 264;
   ctx.font = '800 44px system-ui, -apple-system, sans-serif';
@@ -321,51 +327,77 @@ export async function renderWrappedPosterBlob(
     });
   });
 
-  // Coach verdict, archetype tagline, extra chips & soundtrack callout
+  // Coach verdict, archetype tagline, mini-barras 12 meses, extra chips & soundtrack callout
   const boxX = 96;
-  const boxY = 1344;
+  const boxY = 1326;
   const boxW = width - 192;
-  const boxH = 408;
+  const boxH = 438;
   const boxBottom = boxY + boxH;
   const innerX = 132;
   const innerW = width - 264;
 
   drawRoundedRect(ctx, boxX, boxY, boxW, boxH, 32);
-  ctx.fillStyle = 'rgba(24, 24, 27, 0.78)';
+  ctx.fillStyle = 'rgba(24, 24, 27, 0.80)';
   ctx.fill();
-  ctx.strokeStyle = 'rgba(63, 63, 70, 0.7)';
+  ctx.strokeStyle = 'rgba(63, 63, 70, 0.72)';
   ctx.lineWidth = 2;
   ctx.stroke();
 
   ctx.fillStyle = '#34d399';
   ctx.font = '700 22px system-ui, -apple-system, sans-serif';
-  ctx.fillText(locale === 'en' ? 'VERDICT OF THE YEAR' : 'VEREDICTO DEL AÑO', innerX, boxY + 46);
+  ctx.fillText(locale === 'en' ? 'SEASON VERDICT' : 'VEREDICTO DE TEMPORADA', innerX, boxY + 44);
 
   const headlineText = (payload.coach.narrative.headline ?? '').trim();
   ctx.fillStyle = '#fafafa';
   ctx.font = '700 32px system-ui, -apple-system, sans-serif';
   const headlineLines = headlineText ? wrapLines(ctx, headlineText, innerW, 2) : [];
   headlineLines.forEach((ln, li) => {
-    ctx.fillText(ln, innerX, boxY + 94 + li * 40);
+    ctx.fillText(ln, innerX, boxY + 90 + li * 40);
   });
   let cursorY =
-    headlineLines.length > 0 ? boxY + 94 + (headlineLines.length - 1) * 40 : boxY + 94;
+    headlineLines.length > 0 ? boxY + 90 + (headlineLines.length - 1) * 40 : boxY + 90;
 
-  const taglineRaw = (
-    payload.coach.narrative.archetypeTagline ||
-    payload.coach.archetypeReason ||
-    ''
-  ).trim();
-  if (taglineRaw && taglineRaw.toLowerCase() !== headlineText.toLowerCase()) {
-    ctx.fillStyle = '#a1a1aa';
-    ctx.font = '500 24px system-ui, -apple-system, sans-serif';
-    const taglineLines = wrapLines(ctx, taglineRaw, innerW, 2);
-    if (taglineLines.length > 0) {
-      const taglineStartY = cursorY + 44;
-      taglineLines.forEach((ln, li) => {
-        ctx.fillText(ln, innerX, taglineStartY + li * 32);
-      });
-      cursorY = taglineStartY + (taglineLines.length - 1) * 32;
+  // Mini-gráfico de barras de los 12 meses
+  const monthly = payload.overview.monthlyWorkouts ?? [];
+  if (monthly.length === 12) {
+    const maxW = Math.max(1, ...monthly.map((m) => m.workouts));
+    const chartTop = cursorY + 18;
+    const chartH = 50;
+    const barGap = 10;
+    const barW = Math.floor((innerW - barGap * 11) / 12);
+    monthly.forEach((m, idx) => {
+      const bx = innerX + idx * (barW + barGap);
+      const isPeak = m.workouts > 0 && m.workouts === maxW;
+      const bh = m.workouts > 0 ? Math.max(10, Math.round((m.workouts / maxW) * chartH)) : 4;
+      drawRoundedRect(ctx, bx, chartTop + chartH - bh, barW, bh, 5);
+      ctx.fillStyle =
+        m.workouts === 0 ? 'rgba(63, 63, 70, 0.55)' : isPeak ? '#34d399' : 'rgba(52, 211, 153, 0.55)';
+      ctx.fill();
+
+      ctx.fillStyle = '#71717a';
+      ctx.font = '600 15px system-ui, -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(m.label.slice(0, 1).toUpperCase(), bx + barW / 2, chartTop + chartH + 17);
+    });
+    ctx.textAlign = 'left';
+    cursorY = chartTop + chartH + 24;
+  } else {
+    const taglineRaw = (
+      payload.coach.narrative.archetypeTagline ||
+      payload.coach.archetypeReason ||
+      ''
+    ).trim();
+    if (taglineRaw && taglineRaw.toLowerCase() !== headlineText.toLowerCase()) {
+      ctx.fillStyle = '#a1a1aa';
+      ctx.font = '500 24px system-ui, -apple-system, sans-serif';
+      const taglineLines = wrapLines(ctx, taglineRaw, innerW, 2);
+      if (taglineLines.length > 0) {
+        const taglineStartY = cursorY + 42;
+        taglineLines.forEach((ln, li) => {
+          ctx.fillText(ln, innerX, taglineStartY + li * 32);
+        });
+        cursorY = taglineStartY + (taglineLines.length - 1) * 32;
+      }
     }
   }
 
@@ -397,10 +429,10 @@ export async function renderWrappedPosterBlob(
 
   const chips = buildPosterVerdictChips(payload, locale);
   if (chips.length > 0) {
-    const chipH = 44;
+    const chipH = 40;
     const chipGap = 14;
     const padX = 18;
-    const minChipY = cursorY + 14;
+    const minChipY = cursorY + 10;
     const maxChipY = dividerY - chipH - 12;
     const chipY = Math.max(minChipY, Math.round((minChipY + maxChipY) / 2));
 
@@ -444,7 +476,7 @@ export async function renderWrappedPosterBlob(
 
         ctx.fillStyle = '#e4e4e7';
         ctx.font = '600 21px system-ui, -apple-system, sans-serif';
-        ctx.fillText(fitSingleLine(ctx, ch.text, chipW - padX * 2), chipX + padX, chipY + 29);
+        ctx.fillText(fitSingleLine(ctx, ch.text, chipW - padX * 2), chipX + padX, chipY + 27);
 
         chipX += chipW + chipGap;
       });

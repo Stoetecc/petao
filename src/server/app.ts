@@ -203,14 +203,17 @@ export function createPetaoApp(options: CreateAppOptions = {}): PetaoContext {
     })
   );
 
-  app.use(
-    '/api/*',
-    bodyLimit({
-      maxSize: 2 * 1024 * 1024,
-      onError: (c) =>
-        c.json({ error: 'El cuerpo de la petición excede el tamaño máximo permitido' }, 413),
-    })
-  );
+  const globalApiBodyLimit = bodyLimit({
+    maxSize: 2 * 1024 * 1024,
+    onError: (c) =>
+      c.json({ error: 'El cuerpo de la petición excede el tamaño máximo permitido' }, 413),
+  });
+  app.use('/api/*', async (c, next) => {
+    if (c.req.method === 'POST' && (c.req.path === '/api/backups/restore' || c.req.path === '/api/fitness/workouts/import-track')) {
+      return next();
+    }
+    return globalApiBodyLimit(c, next);
+  });
 
   app.onError((err, c) => {
     if (err instanceof HTTPException) {
@@ -258,7 +261,12 @@ export function createPetaoApp(options: CreateAppOptions = {}): PetaoContext {
   app.route('/api/checkins', createCheckinsRoutes(checkins));
   app.route('/api/health-coach', createHealthCoachRoutes(healthCoach, options.shutdownSignal));
   app.route('/api/wrapped', createWrappedRoutes(wrapped));
-  app.route('/api/backups', createBackupRoutes(backups, dbCtx.sqlite, settings, config.timeZone));
+  app.route(
+    '/api/backups',
+    createBackupRoutes(backups, dbCtx.sqlite, settings, config.timeZone, () => {
+      settings.invalidateCache();
+    })
+  );
 
   app.all('/api/*', (c) => c.json({ error: 'Ruta API no encontrada' }, 404));
 

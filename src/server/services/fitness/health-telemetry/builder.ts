@@ -346,7 +346,8 @@ export function buildHealthTelemetry(
   const { referenceDateIso, snap, autonomicSnapshot } = buildAutonomicSnapshot(
     rawLogs,
     todayIso,
-    computeForDate
+    computeForDate,
+    options.locale ?? 'es'
   );
 
   // Circadian summary over selected window

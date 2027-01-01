@@ -57,6 +57,7 @@ describe('Coach i18n (ES / EN)', () => {
         content TEXT NOT NULL,
         tool_calls_json TEXT NOT NULL,
         evidence_refs_json TEXT NOT NULL,
+        evidence_items_json TEXT,
         model TEXT,
         ms INTEGER,
         created_at INTEGER NOT NULL

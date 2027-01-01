@@ -191,6 +191,119 @@ export function parseTcxPayload(rawText: string): RawTcxTrackpoint[] {
   return deduped;
 }
 
+export interface ParsedGpxPayload {
+  name: string | null;
+  activityType: string | null;
+  trackpoints: RawTcxTrackpoint[];
+}
+
+function parseXmlAttrNumber(attrs: string, name: string): number | null {
+  const re = new RegExp(`\\b${name}\\s*=\\s*["']([^"']+)["']`, 'i');
+  const match = attrs.match(re);
+  if (!match || !match[1]) return null;
+  const n = Number(match[1].trim());
+  return Number.isFinite(n) ? n : null;
+}
+
+/**
+ * Parsea un archivo GPX 1.1 (con soporte para extensiones Garmin `gpxtpx:hr` / `gpxtpx:cad`
+ * con o sin prefijo de namespace) devolviendo nombre, tipo de actividad y trackpoints
+ * cronológicos con distancia acumulada coherente.
+ */
+export function parseGpxPayload(rawXml: string): ParsedGpxPayload {
+  const xml = rawXml.trim();
+  if (!xml) return { name: null, activityType: null, trackpoints: [] };
+
+  const trkBlock = extractXmlTagText(xml, 'trk') ?? '';
+  const metaBlock = extractXmlTagText(xml, 'metadata') ?? '';
+  const name =
+    extractXmlTagText(trkBlock, 'name') ??
+    extractXmlTagText(metaBlock, 'name') ??
+    null;
+  const activityType = extractXmlTagText(trkBlock, 'type') ?? null;
+
+  const trkptRe = /<(?:[\w-]+:)?trkpt\b([^>]*)(?:\/>|>([\s\S]*?)<\/(?:[\w-]+:)?trkpt>)/gi;
+  const points: RawTcxTrackpoint[] = [];
+  let match: RegExpExecArray | null;
+
+  while ((match = trkptRe.exec(xml)) !== null) {
+    const attrs = match[1] ?? '';
+    const block = match[2] ?? '';
+
+    const timeStr = extractXmlTagText(block, 'time');
+    if (!timeStr) continue;
+    const timeMs = Date.parse(timeStr);
+    if (!Number.isFinite(timeMs) || timeMs < MIN_SAFE_EPOCH_MS || timeMs > MAX_SAFE_EPOCH_MS) {
+      continue;
+    }
+
+    const rawLat = parseXmlAttrNumber(attrs, 'lat');
+    const rawLon = parseXmlAttrNumber(attrs, 'lon');
+    const validCoord = isValidCoordinatePair(rawLat, rawLon);
+    const lat = validCoord ? round6(rawLat!) : null;
+    const lon = validCoord ? round6(rawLon!) : null;
+
+    const rawAlt = extractXmlNumber(block, 'ele');
+    const altMeters = rawAlt !== null && rawAlt >= -500 && rawAlt <= 9000 ? round1(rawAlt) : null;
+
+    const rawHr = extractXmlNumber(block, 'hr');
+    const hrBpm = rawHr !== null && rawHr >= 30 && rawHr <= 240 ? Math.round(rawHr) : null;
+
+    const rawCad = extractXmlNumber(block, 'cad');
+    const cadenceSpm = rawCad !== null && rawCad > 0 && rawCad <= 260 ? Math.round(rawCad) : null;
+
+    points.push({
+      timeMs,
+      lat,
+      lon,
+      altMeters,
+      distMeters: null,
+      hrBpm,
+      cadenceSpm,
+    });
+  }
+
+  points.sort((a, b) => a.timeMs - b.timeMs);
+
+  const deduped: RawTcxTrackpoint[] = [];
+  for (const pt of points) {
+    const prev = deduped[deduped.length - 1];
+    if (prev && prev.timeMs === pt.timeMs) {
+      prev.lat = prev.lat ?? pt.lat;
+      prev.lon = prev.lon ?? pt.lon;
+      prev.altMeters = prev.altMeters ?? pt.altMeters;
+      prev.hrBpm = prev.hrBpm ?? pt.hrBpm;
+      prev.cadenceSpm = prev.cadenceSpm ?? pt.cadenceSpm;
+      continue;
+    }
+    deduped.push(pt);
+  }
+
+  let accDist = 0;
+  let lastGps: RawTcxTrackpoint | null = null;
+  for (const pt of deduped) {
+    if (pt.lat !== null && pt.lon !== null) {
+      if (lastGps && lastGps.lat !== null && lastGps.lon !== null) {
+        const stepMeters = haversineMeters(lastGps.lat, lastGps.lon, pt.lat, pt.lon);
+        const dtSec = Math.max(0.5, (pt.timeMs - lastGps.timeMs) / 1000);
+        const speedMps = stepMeters / dtSec;
+        if (speedMps > 25) {
+          pt.lat = null;
+          pt.lon = null;
+        } else if (stepMeters >= 0.5) {
+          accDist += stepMeters;
+          lastGps = pt;
+        }
+      } else {
+        lastGps = pt;
+      }
+    }
+    pt.distMeters = round1(accDist);
+  }
+
+  return { name, activityType, trackpoints: deduped };
+}
+
 
 export function buildWorkoutGpxXml(
   workout: Pick<FitnessWorkoutDTO, 'name' | 'dateIso' | 'startedAt' | 'activityKind'>,

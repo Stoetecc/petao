@@ -15,6 +15,7 @@ docker-compose.override.yml
 .DS_Store
 Thumbs.db
 wear/.gradle/
+wear/.kotlin/
 wear/build/
 wear/app/build/
 wear/local.properties

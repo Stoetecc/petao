@@ -796,6 +796,7 @@ describe('PWA assets, manifest, precache build & service worker', () => {
       '/api/health-coach/generate',
       '/api/health-coach/chat/threads/1/messages',
       '/api/wrapped/2026/generate',
+      '/api/wrapped/2026/regenerate-profile',
       '/api/wrapped/2026/reroll-character',
     ];
     for (const p of longMutationPaths) {

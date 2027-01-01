@@ -114,8 +114,13 @@ export function PostWorkoutDebriefModal({ workoutId, onClose }: PostWorkoutDebri
             <p className="text-[11px] uppercase tracking-wider text-violet-400 font-semibold">
               {t('coach.post.title')}
             </p>
-            <h3 className="text-base font-bold text-zinc-100 mt-0.5">
-              {data ? data.workoutName : t('coach.post.loading')}
+            <h3 className="text-base font-bold text-zinc-100 mt-0.5 flex flex-wrap items-center gap-2">
+              <span>{data ? data.workoutName : t('coach.post.loading')}</span>
+              {data?.isDeload && (
+                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-200 border border-cyan-500/35">
+                  {t('coach.post.deloadBadge')}
+                </span>
+              )}
             </h3>
             {data && (
               <p className="text-xs text-zinc-400 tabular-nums">

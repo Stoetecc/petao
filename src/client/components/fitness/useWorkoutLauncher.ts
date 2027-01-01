@@ -18,6 +18,7 @@ import {
   resolveNumericWeightInput,
   toDraftClimbingPlan,
 } from '../../lib/active-workout.js';
+import { applyDeloadToStrengthDraft } from '../../../shared/workout-deload.js';
 import { getActiveWorkoutDraft, useActiveWorkoutDraft } from '../../lib/active-workout-store.js';
 import { apiFetch } from '../../lib/api.js';
 import { t } from '../../i18n/index.js';
@@ -121,6 +122,12 @@ export function useWorkoutLauncher(exercises?: ReadonlyArray<FitnessExerciseDTO>
     );
   };
 
+  const scrollToTop = () => {
+    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
   const startEmptyWorkout = () => {
     if (!confirmReplaceActiveDraft()) return;
     setDraft({
@@ -138,6 +145,7 @@ export function useWorkoutLauncher(exercises?: ReadonlyArray<FitnessExerciseDTO>
       climbingRoutes: [],
     });
     navigate(SECTION_PATHS.sessions);
+    scrollToTop();
   };
 
   const startClimbingWorkout = async (preloadedBriefing?: CoachPreWorkoutBriefingDTO) => {
@@ -190,6 +198,7 @@ export function useWorkoutLauncher(exercises?: ReadonlyArray<FitnessExerciseDTO>
           : null,
       });
       navigate(SECTION_PATHS.sessions);
+      scrollToTop();
     } finally {
       startingClimbingRef.current = false;
     }
@@ -220,6 +229,7 @@ export function useWorkoutLauncher(exercises?: ReadonlyArray<FitnessExerciseDTO>
       })),
     });
     navigate(SECTION_PATHS.sessions);
+    scrollToTop();
   };
 
   const repeatClimbingWorkout = (workout: FitnessWorkoutDTO) => {
@@ -246,12 +256,14 @@ export function useWorkoutLauncher(exercises?: ReadonlyArray<FitnessExerciseDTO>
       })),
     });
     navigate(SECTION_PATHS.sessions);
+    scrollToTop();
   };
 
   const startFromRoutine = async (
     routine: FitnessRoutineDTO,
     preloadedTargets?: CoachExerciseTargetDTO[],
-    preloadedBriefing?: CoachPreWorkoutBriefingDTO
+    preloadedBriefing?: CoachPreWorkoutBriefingDTO,
+    opts?: { deload?: boolean }
   ) => {
     if (startingRoutineRef.current) return;
     if (!confirmReplaceActiveDraft()) return;
@@ -325,9 +337,9 @@ export function useWorkoutLauncher(exercises?: ReadonlyArray<FitnessExerciseDTO>
         };
       });
 
-      setDraft({
+      const baseDraft = {
         clientRequestId: makeWorkoutRequestId(),
-        sessionKind: 'strength',
+        sessionKind: 'strength' as const,
         editingWorkoutId: null,
         routineId: routine.id,
         name: routine.name,
@@ -343,8 +355,14 @@ export function useWorkoutLauncher(exercises?: ReadonlyArray<FitnessExerciseDTO>
               llmAdvice: briefing.llmAdvice,
             }
           : null,
-      });
+      };
+      setDraft(
+        opts?.deload
+          ? applyDeloadToStrengthDraft(baseDraft, exerciseMap, Date.now(), makeUid)
+          : baseDraft
+      );
       navigate(SECTION_PATHS.sessions);
+      scrollToTop();
     } finally {
       startingRoutineRef.current = false;
     }
@@ -401,10 +419,12 @@ export function useWorkoutLauncher(exercises?: ReadonlyArray<FitnessExerciseDTO>
       perceivedDifficulty: workout.perceivedDifficulty ?? null,
       alreadySyncedToHevy: workout.hevySync?.status === 'synced',
       preWorkout: workout.preWorkout,
+      isDeload: Boolean(workout.isDeload),
       blocks,
       climbingRoutes: [],
     });
     navigate(SECTION_PATHS.sessions);
+    scrollToTop();
   };
 
   const repeatPastWorkout = (workout: FitnessWorkoutDTO) => {
@@ -424,6 +444,7 @@ export function useWorkoutLauncher(exercises?: ReadonlyArray<FitnessExerciseDTO>
       blocks,
     });
     navigate(SECTION_PATHS.sessions);
+    scrollToTop();
   };
 
   const addExerciseToDraft = (exerciseId: number) => {

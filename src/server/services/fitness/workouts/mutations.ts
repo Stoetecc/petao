@@ -484,6 +484,7 @@ export function createWorkout(
         notes: normalizeOptionalText(input.notes),
         perceivedDifficulty: input.perceivedDifficulty ?? null,
         preWorkout: input.preWorkout ? 1 : 0,
+        isDeload: input.isDeload ? 1 : 0,
         source: 'manual',
         externalId: null,
         clientRequestId,
@@ -615,6 +616,7 @@ export function updateWorkout(
       patch.perceivedDifficulty = input.perceivedDifficulty ?? null;
     }
     if (input.preWorkout !== undefined) patch.preWorkout = input.preWorkout ? 1 : 0;
+    if (input.isDeload !== undefined) patch.isDeload = input.isDeload ? 1 : 0;
 
     if (input.climbingRoutes !== undefined || input.sets !== undefined) {
       if (existing.source === 'google_health' && existing.external_id) {

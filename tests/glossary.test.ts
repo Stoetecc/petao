@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   GLOSSARY,
+  loadEnglishGlossary,
   tokenizeGlossaryText,
   type GlossaryTermId,
 } from '../src/client/lib/glossary.js';
@@ -12,14 +13,30 @@ function matchedTerms(text: string, opts?: Parameters<typeof tokenizeGlossaryTex
 }
 
 describe('glossary', () => {
-  it('has complete non-empty entries for every glossary term', () => {
+  it('has complete non-empty entries for every glossary term', async () => {
     const entries = Object.values(GLOSSARY);
-    expect(entries.length).toBe(76);
+    expect(entries.length).toBe(82);
     for (const entry of entries) {
       expect(entry.title.trim().length).toBeGreaterThan(2);
       expect(entry.category.trim().length).toBeGreaterThan(1);
       expect(entry.description.trim().length).toBeGreaterThan(15);
       expect(entry.howToRead?.trim().length ?? 0).toBeGreaterThan(10);
+    }
+
+    const wrappedIds: GlossaryTermId[] = [
+      'wrapped_consistency',
+      'wrapped_strength',
+      'wrapped_endurance',
+      'wrapped_progression',
+      'wrapped_recovery',
+      'wrapped_versatility',
+    ];
+    const enGlossary = await loadEnglishGlossary();
+    for (const id of wrappedIds) {
+      expect(GLOSSARY[id]?.id).toBe(id);
+      expect(GLOSSARY[id]?.description.trim().length).toBeGreaterThan(15);
+      expect(enGlossary[id]?.id).toBe(id);
+      expect(enGlossary[id]?.description.trim().length).toBeGreaterThan(15);
     }
   });
 

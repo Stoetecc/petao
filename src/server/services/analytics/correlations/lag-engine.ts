@@ -2,6 +2,7 @@ import {
   BEDTIME_SENSITIVE_TAG_SLUGS,
   DEFAULT_TAG_BY_SLUG,
 } from '../../../../shared/checkins.js';
+import type { AppLocale } from '../../../../shared/i18n.js';
 import type {
   CoachCorrelationDTO,
   CoachCorrelationPointDTO,
@@ -23,6 +24,7 @@ import {
   type HealthDailyRow,
   type WorkoutLogRow,
 } from '../health-features.js';
+import { localizeCorrelationDto } from '../correlations-i18n.js';
 import { buildDayFeatureMap, type DayFeatureVector } from './day-features.js';
 
 interface CorrelationPairSpec {
@@ -311,7 +313,9 @@ export function computeMultiLagCorrelations(params: {
   timeZone?: string;
   sleepGoalMinutes?: number;
   precomputedDayMap?: Map<string, DayFeatureVector>;
+  locale?: AppLocale;
 }): CoachCorrelationDTO[] {
+  const locale: AppLocale = params.locale ?? 'es';
   const windowDays = params.windowDays ?? 90;
   const startIso = shiftDateIso(params.rangeEnd, -(windowDays - 1));
   const byDate =
@@ -463,6 +467,8 @@ export function computeMultiLagCorrelations(params: {
     });
   }
 
-  return filtered.sort((a, b) => Math.abs(b.rho) - Math.abs(a.rho) || b.n - a.n);
+  return filtered
+    .sort((a, b) => Math.abs(b.rho) - Math.abs(a.rho) || b.n - a.n)
+    .map((dto) => localizeCorrelationDto(dto, locale));
 }
 

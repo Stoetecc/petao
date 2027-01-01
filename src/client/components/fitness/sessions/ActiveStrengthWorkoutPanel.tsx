@@ -1,7 +1,20 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { Check, Clock, Search, Sparkles, Timer } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { Check, Clock, Feather, Search, Sparkles, Timer } from 'lucide-react';
+import {
+  applyDeloadToStrengthDraft,
+  revertDeloadFromStrengthDraft,
+} from '../../../../shared/workout-deload.js';
+import {
+  applyExerciseSubstitutionToDraft,
+  buildWarmupSetsForBlock,
+  canSuggestWarmupSets,
+} from '../../../../shared/workout-substitution.js';
 import { useOnlineStatus } from '../../../lib/offline-workout-queue.js';
 import type {
+  CoachPreWorkoutBriefingDTO,
+  DailyDiscomfortMap,
+  ExerciseEquipment,
   ExerciseLoadMode,
   FitnessExerciseDTO,
 } from '../../../../shared/types.js';
@@ -18,6 +31,7 @@ import { LiveTacticalBriefingCard } from '../../health-coach/PreWorkoutBriefingC
 import { useSettings } from '../../../lib/useSettings.js';
 import { useI18n } from '../../../i18n/index.js';
 import { AddStrengthExerciseModal } from './AddStrengthExerciseModal.js';
+import { SubstituteExerciseModal } from './SubstituteExerciseModal.js';
 import { ElapsedWorkoutClock } from './ElapsedWorkoutClock.js';
 import { InterSetCadenceTimer } from './InterSetCadenceTimer.js';
 import { LiveRestTimerBar } from './LiveRestTimerBar.js';
@@ -54,11 +68,82 @@ export function ActiveStrengthWorkoutPanel({
   onSave,
 }: ActiveStrengthWorkoutPanelProps) {
   const [showAddExerciseModal, setShowAddExerciseModal] = useState(false);
+  const [substitutingBlockIdx, setSubstitutingBlockIdx] = useState<number | null>(null);
   const [isDateValid, setIsDateValid] = useState(true);
   const [pendingDeleteBlockIdx, setPendingDeleteBlockIdx] = useState<number | null>(null);
   const [pendingUncheckedSave, setPendingUncheckedSave] = useState<number>(0);
+  const qc = useQueryClient();
   const isOnline = useOnlineStatus();
   const { t } = useI18n();
+
+  const activeDiscomforts = useMemo<DailyDiscomfortMap | null>(() => {
+    const entries = qc.getQueriesData<CoachPreWorkoutBriefingDTO>({
+      queryKey: ['coach-pre-workout'],
+    });
+    for (const [, val] of entries) {
+      if (!val || val.dateIso !== draft.dateIso) continue;
+      if (val.dailyCheckin?.discomforts && Object.keys(val.dailyCheckin.discomforts).length > 0) {
+        return val.dailyCheckin.discomforts;
+      }
+      if (val.discomfortAlerts && val.discomfortAlerts.length > 0) {
+        const mapped: DailyDiscomfortMap = {};
+        for (const a of val.discomfortAlerts) {
+          mapped[a.zone] = a.severity;
+        }
+        return mapped;
+      }
+    }
+    return null;
+  }, [qc, draft.dateIso]);
+
+  const exerciseIdsInDraft = useMemo(
+    () => new Set(draft.blocks.map((b) => b.exerciseId)),
+    [draft.blocks]
+  );
+
+  const handleInsertWarmupSets = useCallback(
+    (blockIdx: number) => {
+      const cur = draftRef.current;
+      const targetBlock = cur.blocks[blockIdx];
+      if (!targetBlock) return;
+      const ex = exerciseMap.get(targetBlock.exerciseId);
+      const warmups = buildWarmupSetsForBlock({
+        block: targetBlock,
+        exercise: ex,
+        makeUid,
+        nowMs: Date.now(),
+      });
+      if (warmups.length === 0) return;
+      const nextBlocks = cur.blocks.map((b, idx) =>
+        idx === blockIdx ? { ...b, sets: [...warmups, ...b.sets], updatedAtMs: Date.now() } : b
+      );
+      onChangeDraft({
+        ...cur,
+        blocks: nextBlocks,
+        metaUpdatedAtMs: Date.now(),
+        structureUpdatedAtMs: Date.now(),
+      });
+    },
+    [exerciseMap, onChangeDraft]
+  );
+
+  const handleSubstituteSelect = useCallback(
+    (replacementExercise: FitnessExerciseDTO, preferredEquipment: ExerciseEquipment | null) => {
+      if (substitutingBlockIdx === null) return;
+      const cur = draftRef.current;
+      const nextDraft = applyExerciseSubstitutionToDraft({
+        draft: cur,
+        blockIndex: substitutingBlockIdx,
+        replacementExercise,
+        preferredEquipment,
+        makeUid,
+        nowMs: Date.now(),
+      });
+      onChangeDraft(nextDraft);
+      setSubstitutingBlockIdx(null);
+    },
+    [substitutingBlockIdx, onChangeDraft]
+  );
   const settingsQ = useSettings();
   const cadenceEnabled =
     (settingsQ.data?.workoutCadenceTimerEnabled ?? true) && draft.recordItemTimestamps !== false;
@@ -249,6 +334,37 @@ export function ActiveStrengthWorkoutPanel({
             onChangeDraft({ ...draft, restAlertSec: nextSec, metaUpdatedAtMs: Date.now() })
           }
         />
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+          <button
+            type="button"
+            onClick={() => {
+              const cur = draftRef.current;
+              if (cur.isDeload) {
+                onChangeDraft(revertDeloadFromStrengthDraft(cur, Date.now(), makeUid));
+              } else {
+                onChangeDraft(applyDeloadToStrengthDraft(cur, exerciseMap, Date.now(), makeUid));
+              }
+            }}
+            className={`inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border text-[11px] font-medium transition-colors cursor-pointer touch-manipulation ${
+              draft.isDeload
+                ? 'bg-cyan-500/20 border-cyan-400/50 text-cyan-200'
+                : 'bg-zinc-950/70 border-zinc-800 text-zinc-400 hover:text-zinc-200 hover:border-zinc-700'
+            }`}
+          >
+            <Feather className="w-3.5 h-3.5 shrink-0" />
+            <span>
+              {draft.isDeload
+                ? t('workout.strength.deloadActiveBtn')
+                : t('workout.strength.deloadToggleBtn')}
+            </span>
+          </button>
+          {draft.isDeload && (
+            <span className="text-[10px] text-cyan-300/90 leading-tight">
+              {t('workout.strength.deloadActiveHint')}
+            </span>
+          )}
+        </div>
       </div>
 
       {/* Editable session name & date */}
@@ -326,6 +442,13 @@ export function ActiveStrengthWorkoutPanel({
             cadenceEnabled={cadenceEnabled}
             cycleSecondsByUid={cadence.cycleSecondsByUid}
             onMoveBlock={handleMoveBlock}
+            onRequestSubstituteBlock={setSubstitutingBlockIdx}
+            canSuggestWarmup={canSuggestWarmupSets({
+              blocks: draft.blocks,
+              blockIndex: bIdx,
+              exerciseMap,
+            })}
+            onInsertWarmupSets={handleInsertWarmupSets}
             onRequestDeleteBlock={setPendingDeleteBlockIdx}
             onDeleteBlockDirect={handleDeleteBlockDirect}
             onSelectBlockEquipment={handleSelectBlockEquipment}
@@ -407,6 +530,23 @@ export function ActiveStrengthWorkoutPanel({
         exercises={exercises}
         onClose={() => setShowAddExerciseModal(false)}
         onAddExercise={onAddExercise}
+      />
+
+      <SubstituteExerciseModal
+        open={substitutingBlockIdx !== null}
+        sourceExercise={
+          substitutingBlockIdx !== null
+            ? (exerciseMap.get(draft.blocks[substitutingBlockIdx]?.exerciseId ?? -1) ?? null)
+            : null
+        }
+        currentBlock={
+          substitutingBlockIdx !== null ? (draft.blocks[substitutingBlockIdx] ?? null) : null
+        }
+        exercises={exercises}
+        exerciseIdsInDraft={exerciseIdsInDraft}
+        activeDiscomforts={activeDiscomforts}
+        onClose={() => setSubstitutingBlockIdx(null)}
+        onSelectExercise={handleSubstituteSelect}
       />
 
       <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2.5 pt-2 border-t border-zinc-800">

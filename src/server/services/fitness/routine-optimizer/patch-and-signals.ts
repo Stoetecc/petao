@@ -1,3 +1,9 @@
+import {
+  getLocalizedDiscomfortZoneLabel,
+  getLocalizedMuscleSubgroupLabel,
+} from '../../../../shared/domain-i18n.js';
+import { getLocalizedLibraryExercise } from '../../../../shared/exercise-library-en.js';
+import type { AppLocale } from '../../../../shared/i18n.js';
 import { round1 } from '../../../../shared/math.js';
 import { DISCOMFORT_ZONE_BY_ID } from '../../../../shared/checkins.js';
 import { MUSCLE_SUBGROUP_BY_ID } from '../../../../shared/muscle-taxonomy.js';
@@ -31,6 +37,7 @@ export interface GenerateRoutinePatchesInput {
   directExercisesBySubgroup: ReadonlyMap<MuscleSubgroup, FitnessExerciseDTO[]>;
   existingNormNames: ReadonlySet<string>;
   discomforts: ReadonlyMap<DiscomfortZoneId, DiscomfortSeverity>;
+  locale?: AppLocale;
 }
 
 export function generateRoutinePatches(
@@ -45,6 +52,8 @@ export function generateRoutinePatches(
     existingNormNames,
     discomforts,
   } = input;
+  const locale: AppLocale = input.locale ?? 'es';
+  const en = locale === 'en';
 
   const patches: RoutinePatchProposalDTO[] = [];
   const usedSwapItemIds = new Set<number>();
@@ -170,12 +179,17 @@ export function generateRoutinePatches(
           targetRepsMin: existingEntry.item.targetRepsMin,
           targetRepsMax: existingEntry.item.targetRepsMax,
           deltaSets: delta,
-          reason:
-            `Según tu objetivo (~${freq} ses/sem de "${targetRt.routine.name}"), ${existingEntry.item.targetSets} series/sesión ` +
-            `aportan ~${currentWeekly} series/sem (efectivas de ${sg.shortLabel}: ${sg.plannedEffectiveWeeklySets}, MEV ${def.mevWeeklySets}). ` +
-            (reachesMev
-              ? `Subir a ${nextSets} series/sesión alcanza ~${nextWeekly}/sem.`
-              : `Subir a ${nextSets} series/sesión te acerca (~${nextWeekly}/sem) sin inflar el volumen por sesión.`),
+          reason: en
+            ? `Based on your goal (~${freq} ses/wk of "${targetRt.routine.name}"), ${existingEntry.item.targetSets} sets/session ` +
+              `yield ~${currentWeekly} sets/wk (effective ${sg.shortLabel}: ${sg.plannedEffectiveWeeklySets}, MEV ${def.mevWeeklySets}). ` +
+              (reachesMev
+                ? `Increasing to ${nextSets} sets/session reaches ~${nextWeekly}/wk.`
+                : `Increasing to ${nextSets} sets/session gets you closer (~${nextWeekly}/wk) without bloating session volume.`)
+            : `Según tu objetivo (~${freq} ses/sem de "${targetRt.routine.name}"), ${existingEntry.item.targetSets} series/sesión ` +
+              `aportan ~${currentWeekly} series/sem (efectivas de ${sg.shortLabel}: ${sg.plannedEffectiveWeeklySets}, MEV ${def.mevWeeklySets}). ` +
+              (reachesMev
+                ? `Subir a ${nextSets} series/sesión alcanza ~${nextWeekly}/sem.`
+                : `Subir a ${nextSets} series/sesión te acerca (~${nextWeekly}/sem) sin inflar el volumen por sesión.`),
           priorityScore: sg.priorityScore,
         });
         targetRt.simulatedTotalSets += delta;
@@ -195,7 +209,9 @@ export function generateRoutinePatches(
       : pickBestLibraryCandidate(sg.subgroup, existingNormNames, addedLibSlugs, rtItemNormNames);
     if (!chosenUserEx && !chosenLib) continue;
 
-    const exName = chosenUserEx ? chosenUserEx.name : chosenLib!.name;
+    const exName = chosenUserEx
+      ? chosenUserEx.name
+      : getLocalizedLibraryExercise(chosenLib!, locale).name;
     const exEquip: ExerciseEquipment | null = chosenUserEx
       ? chosenUserEx.equipment
       : chosenLib!.equipment;
@@ -242,7 +258,7 @@ export function generateRoutinePatches(
         });
         if (replaceable) {
           swapCandidate = replaceable.item;
-          swapSubgroupLabel = MUSCLE_SUBGROUP_BY_ID[ovSg].shortLabel;
+          swapSubgroupLabel = getLocalizedMuscleSubgroupLabel(ovSg, locale).shortLabel;
           swapSubgroupId = ovSg;
           break;
         }
@@ -294,7 +310,9 @@ export function generateRoutinePatches(
         targetRepsMin: defaultRepsMin,
         targetRepsMax: defaultRepsMax,
         deltaSets: 0,
-        reason: `En "${targetRt.routine.name}" ya hay solapamiento en ${swapSubgroupLabel}. Sustituir "${swapCandidate.exerciseName}" por "${exName}" activa ${sg.shortLabel} (0 → ${targetSets} ser/sesión) sin alargar el entreno.`,
+        reason: en
+          ? `"${targetRt.routine.name}" already has overlap in ${swapSubgroupLabel}. Swapping "${swapCandidate.exerciseName}" for "${exName}" activates ${sg.shortLabel} (0 → ${targetSets} sets/session) without lengthening the workout.`
+          : `En "${targetRt.routine.name}" ya hay solapamiento en ${swapSubgroupLabel}. Sustituir "${swapCandidate.exerciseName}" por "${exName}" activa ${sg.shortLabel} (0 → ${targetSets} ser/sesión) sin alargar el entreno.`,
         priorityScore: sg.priorityScore,
       });
       patchCountByRoutine.set(targetRt.routine.id, (patchCountByRoutine.get(targetRt.routine.id) ?? 0) + 1);
@@ -324,7 +342,9 @@ export function generateRoutinePatches(
         targetRepsMin: defaultRepsMin,
         targetRepsMax: defaultRepsMax,
         deltaSets: setsToAdd,
-        reason: `"${targetRt.routine.name}" (${targetRt.simulatedTotalSets} series) encaja con ${sg.shortLabel}${sg.isPriorityAntagonist ? ' y equilibra tu carga de escalada' : ''}. Añadir ${setsToAdd}×${defaultRepsMin}-${defaultRepsMax} cubre este hueco.`,
+        reason: en
+          ? `"${targetRt.routine.name}" (${targetRt.simulatedTotalSets} sets) fits ${sg.shortLabel}${sg.isPriorityAntagonist ? ' and balances your climbing load' : ''}. Adding ${setsToAdd}×${defaultRepsMin}-${defaultRepsMax} covers this gap.`
+          : `"${targetRt.routine.name}" (${targetRt.simulatedTotalSets} series) encaja con ${sg.shortLabel}${sg.isPriorityAntagonist ? ' y equilibra tu carga de escalada' : ''}. Añadir ${setsToAdd}×${defaultRepsMin}-${defaultRepsMax} cubre este hueco.`,
         priorityScore: sg.priorityScore,
       });
       targetRt.simulatedTotalSets += setsToAdd;
@@ -343,6 +363,7 @@ export interface GenerateEvolutionSignalsInput {
   subgroups: ReadonlyArray<SubgroupCoverageItemDTO>;
   climbingSessions28d: number;
   strengthSessions28d: number;
+  locale?: AppLocale;
 }
 
 export function generateEvolutionSignals(
@@ -357,6 +378,8 @@ export function generateEvolutionSignals(
     climbingSessions28d,
     strengthSessions28d,
   } = input;
+  const locale: AppLocale = input.locale ?? 'es';
+  const en = locale === 'en';
 
   // Real evolution signals (plateaus, discomfort conflicts, session duration, climbing antagonists, low adherence)
   const evolutionSignals: RoutineEvolutionSignalDTO[] = [];
@@ -408,14 +431,21 @@ export function generateEvolutionSignals(
           exerciseId: it.exerciseId,
           exerciseName: it.exerciseName,
           subgroup: primary[0] ?? null,
-          title: `Posible estancamiento en ${it.exerciseName}`,
-          detail:
-            `${dates.length} sesiones registradas: sin mejora de e1RM en las últimas ${stagnantCount} ` +
-            `(e1RM ~${round1(maxRecentE1rm)} kg vs ${round1(baselineE1rm)} kg` +
-            (avgRir !== null ? `, RIR medio ${round1(avgRir)}` : '') +
-            ').',
-          suggestedAction:
-            'Prueba variar el rango de repeticiones, añadir microcarga o rotar a una variante equivalente durante un bloque.',
+          title: en
+            ? `Possible plateau on ${it.exerciseName}`
+            : `Posible estancamiento en ${it.exerciseName}`,
+          detail: en
+            ? `${dates.length} logged sessions: no e1RM gain over the last ${stagnantCount} ` +
+              `(e1RM ~${round1(maxRecentE1rm)} kg vs ${round1(baselineE1rm)} kg` +
+              (avgRir !== null ? `, avg RIR ${round1(avgRir)}` : '') +
+              ').'
+            : `${dates.length} sesiones registradas: sin mejora de e1RM en las últimas ${stagnantCount} ` +
+              `(e1RM ~${round1(maxRecentE1rm)} kg vs ${round1(baselineE1rm)} kg` +
+              (avgRir !== null ? `, RIR medio ${round1(avgRir)}` : '') +
+              ').',
+          suggestedAction: en
+            ? 'Try adjusting the rep range, adding micro-loading, or rotating to an equivalent variant for a block.'
+            : 'Prueba variar el rango de repeticiones, añadir microcarga o rotar a una variante equivalente durante un bloque.',
         },
       });
     }
@@ -441,7 +471,10 @@ export function generateEvolutionSignals(
           const key = `${rt.routine.id}:${zone}`;
           if (seenDiscomfortKeys.has(key)) continue;
           seenDiscomfortKeys.add(key);
-          const zoneLabel = DISCOMFORT_ZONE_BY_ID[zone]?.label ?? zone;
+          const zoneLabel = en
+            ? getLocalizedDiscomfortZoneLabel(zone, 'en').label
+            : (DISCOMFORT_ZONE_BY_ID[zone]?.label ?? zone);
+          const sgShort = getLocalizedMuscleSubgroupLabel(sg, locale).shortLabel;
           evolutionSignals.push({
             id: `sig-disc-${rt.routine.id}-${zone}`,
             kind: 'discomfort_conflict',
@@ -451,10 +484,17 @@ export function generateEvolutionSignals(
             exerciseId: it.exerciseId,
             exerciseName: it.exerciseName,
             subgroup: sg,
-            title: `Molestia reciente en ${zoneLabel} (${sev}/3) · ${rt.routine.name}`,
-            detail: `"${it.exerciseName}" carga principalmente ${def.shortLabel}, relacionado con la molestia que has registrado.`,
-            suggestedAction:
-              sev >= 3
+            title: en
+              ? `Recent discomfort in ${zoneLabel} (${sev}/3) · ${rt.routine.name}`
+              : `Molestia reciente en ${zoneLabel} (${sev}/3) · ${rt.routine.name}`,
+            detail: en
+              ? `"${it.exerciseName}" primarily loads ${sgShort}, which matches the discomfort you logged.`
+              : `"${it.exerciseName}" carga principalmente ${def.shortLabel}, relacionado con la molestia que has registrado.`,
+            suggestedAction: en
+              ? sev >= 3
+                ? 'Avoid or temporarily swap this exercise until pain subsides.'
+                : 'Lower intensity/range of motion or consider a more joint-friendly variant.'
+              : sev >= 3
                 ? 'Evita o sustituye este ejercicio temporalmente hasta que remita el dolor.'
                 : 'Reduce intensidad/rango o valora sustituirlo por una variante más amigable para la articulación.',
           });
@@ -479,9 +519,15 @@ export function generateEvolutionSignals(
         exerciseId: null,
         exerciseName: null,
         subgroup: null,
-        title: `"${rt.routine.name}" dura ${avgDur} min de media`,
-        detail: `Planifica ${rt.profile.totalSets} series totales (${rt.profile.exercisesCount} ejercicios). A partir de ~75–80 min suele caer la calidad del estímulo.`,
-        suggestedAction: 'Si quieres introducir un cambio, sustituye un ejercicio solapado antes que añadir más series.',
+        title: en
+          ? `"${rt.routine.name}" averages ${avgDur} min`
+          : `"${rt.routine.name}" dura ${avgDur} min de media`,
+        detail: en
+          ? `Plans ${rt.profile.totalSets} total sets (${rt.profile.exercisesCount} exercises). Beyond ~75–80 min, stimulus quality tends to drop.`
+          : `Planifica ${rt.profile.totalSets} series totales (${rt.profile.exercisesCount} ejercicios). A partir de ~75–80 min suele caer la calidad del estímulo.`,
+        suggestedAction: en
+          ? 'When making a change, swap an overlapping exercise instead of adding more sets.'
+          : 'Si quieres introducir un cambio, sustituye un ejercicio solapado antes que añadir más series.',
       });
     }
   }
@@ -508,9 +554,15 @@ export function generateEvolutionSignals(
         exerciseId: null,
         exerciseName: null,
         subgroup: missingAntagonists[0]!.subgroup,
-        title: `Antagonistas de escalada sin trabajo directo (${missingAntagonists.length})`,
-        detail: `Llevas ${climbingSessions28d} sesiones de escalada en 28d sin series directas registradas de: ${names}.`,
-        suggestedAction: 'Si ya los haces en calentamiento fuera de Petao, puedes ignorarlos en la pestaña Cobertura y ajustes.',
+        title: en
+          ? `Climbing antagonists with no direct work (${missingAntagonists.length})`
+          : `Antagonistas de escalada sin trabajo directo (${missingAntagonists.length})`,
+        detail: en
+          ? `You have ${climbingSessions28d} climbing sessions in 28d with zero direct sets logged for: ${names}.`
+          : `Llevas ${climbingSessions28d} sesiones de escalada en 28d sin series directas registradas de: ${names}.`,
+        suggestedAction: en
+          ? 'If you already do them in a warm-up outside Petao, you can ignore them in Coverage & settings.'
+          : 'Si ya los haces en calentamiento fuera de Petao, puedes ignorarlos en la pestaña Cobertura y ajustes.',
       });
     }
   }
@@ -528,9 +580,15 @@ export function generateEvolutionSignals(
           exerciseId: null,
           exerciseName: null,
           subgroup: null,
-          title: `Baja frecuencia real en "${rt.routine.name}"`,
-          detail: `Solo ${rt.profile.sessionsLast28d} ${rt.profile.sessionsLast28d === 1 ? 'sesión' : 'sesiones'} en los últimos 28d frente a ${strengthSessions28d} sesiones totales de fuerza.`,
-          suggestedAction: 'Es un tema de frecuencia/rotación, no de falta de series por sesión. No se inflará la plantilla.',
+          title: en
+            ? `Low real frequency for "${rt.routine.name}"`
+            : `Baja frecuencia real en "${rt.routine.name}"`,
+          detail: en
+            ? `Only ${rt.profile.sessionsLast28d} ${rt.profile.sessionsLast28d === 1 ? 'session' : 'sessions'} in the last 28d out of ${strengthSessions28d} total strength sessions.`
+            : `Solo ${rt.profile.sessionsLast28d} ${rt.profile.sessionsLast28d === 1 ? 'sesión' : 'sesiones'} en los últimos 28d frente a ${strengthSessions28d} sesiones totales de fuerza.`,
+          suggestedAction: en
+            ? 'This is a rotation/frequency issue, not a shortage of sets per session. The template will not be inflated.'
+            : 'Es un tema de frecuencia/rotación, no de falta de series por sesión. No se inflará la plantilla.',
         });
       }
     }

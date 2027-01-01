@@ -39,6 +39,8 @@ import {
 import { classifyWorkoutActivity, computeEstimated1Rm, type FitnessService } from '../fitness.js';
 import type { SettingsService } from '../settings.js';
 
+import { getLocalizedMuscleGroupLabel } from '../../../shared/domain-i18n.js';
+import type { MuscleGroup } from '../../../shared/types.js';
 import {
   computeBestWeeklyStreak,
   computeVolumeBetween,
@@ -58,10 +60,14 @@ export const WIDGET_CATALOG_PART1: WidgetDefinition[] = [
     id: 'week_goal',
     title: 'Entrenos semana',
     description: 'Progreso hacia tu objetivo semanal con los días L‑D marcados.',
+    titleEn: 'Weekly workouts',
+    descriptionEn: 'Progress toward your weekly goal with Mon–Sun dots.',
     defaultIcon: 'dumbbell',
     defaultAccent: 'emerald',
     emptyHint: 'Registra entrenos para verlo',
+    emptyHintEn: 'Log workouts to see this',
     build: (ctx) => {
+      const en = ctx.locale === 'en';
       const target = ctx.weeklyGoal;
       const current = ctx.summary.workoutsThisWeek;
       const remaining = Math.max(0, target - current);
@@ -70,8 +76,11 @@ export const WIDGET_CATALOG_PART1: WidgetDefinition[] = [
       for (let i = 0; i < 7; i += 1) {
         weekDots.push(workoutDatesSet.has(shiftDateIso(ctx.weekMonday, i)));
       }
-      const subtitle =
-        remaining > 0
+      const subtitle = en
+        ? remaining > 0
+          ? `${ctx.summary.workoutsThisMonth} this month · ${remaining} left`
+          : `${ctx.summary.workoutsThisMonth} this month · goal reached`
+        : remaining > 0
           ? `${ctx.summary.workoutsThisMonth} este mes · falta${remaining === 1 ? '' : 'n'} ${remaining}`
           : `${ctx.summary.workoutsThisMonth} este mes · objetivo cumplido`;
 
@@ -81,18 +90,18 @@ export const WIDGET_CATALOG_PART1: WidgetDefinition[] = [
       if (ctx.dow >= 5 && remaining > 0) {
         relevance = 70;
         severity = 'warning';
-        reason = 'Recta final';
+        reason = en ? 'Final stretch' : 'Recta final';
       } else if (remaining === 0) {
         relevance = 35;
         severity = 'positive';
-        reason = 'Objetivo cumplido';
+        reason = en ? 'Goal reached' : 'Objetivo cumplido';
       }
 
       return {
         relevance,
         card: {
           id: 'week_goal',
-          title: 'Entrenos semana',
+          title: en ? 'Weekly workouts' : 'Entrenos semana',
           icon: 'dumbbell',
           accent: 'emerald',
           value: current,
@@ -111,10 +120,14 @@ export const WIDGET_CATALOG_PART1: WidgetDefinition[] = [
     id: 'streak',
     title: 'Racha semanal',
     description: 'Semanas consecutivas entrenando, récord personal y aviso si está en riesgo.',
+    titleEn: 'Weekly streak',
+    descriptionEn: 'Consecutive training weeks, personal best and risk alert.',
     defaultIcon: 'flame',
     defaultAccent: 'orange',
     emptyHint: 'Sin sesiones registradas todavía',
+    emptyHintEn: 'No workouts logged yet',
     build: (ctx) => {
+      const en = ctx.locale === 'en';
       const streak = ctx.summary.currentStreakWeeks;
       const best = Math.max(streak, computeBestWeeklyStreak(ctx.allWorkoutDates));
       const trainedThisWeek = ctx.workouts90d.some(
@@ -128,31 +141,35 @@ export const WIDGET_CATALOG_PART1: WidgetDefinition[] = [
       if (inDanger && ctx.dow >= 4) {
         relevance = 90;
         severity = 'alert';
-        reason = 'Racha en peligro';
+        reason = en ? 'Streak at risk' : 'Racha en peligro';
       } else if (inDanger) {
         relevance = 60;
         severity = 'warning';
-        reason = 'Racha en peligro';
+        reason = en ? 'Streak at risk' : 'Racha en peligro';
       } else if (streak > 0 && streak >= best) {
         relevance = 40;
         severity = 'positive';
-        reason = 'Mejor racha';
+        reason = en ? 'Best streak' : 'Mejor racha';
       }
 
-      const subtitle = inDanger
-        ? 'Entrena antes del domingo para mantenerla'
-        : `Mejor: ${best} sem. · ${ctx.summary.workoutsTotal} sesiones`;
+      const subtitle = en
+        ? inDanger
+          ? 'Train before Sunday to keep it alive'
+          : `Best: ${best} wk · ${ctx.summary.workoutsTotal} sessions`
+        : inDanger
+          ? 'Entrena antes del domingo para mantenerla'
+          : `Mejor: ${best} sem. · ${ctx.summary.workoutsTotal} sesiones`;
 
       return {
         relevance,
         card: {
           id: 'streak',
-          title: 'Racha semanal',
+          title: en ? 'Weekly streak' : 'Racha semanal',
           icon: 'flame',
           accent: 'orange',
           value: streak,
           decimals: 0,
-          unit: 'sem.',
+          unit: en ? 'wk' : 'sem.',
           subtitle,
           severity,
           reason,
@@ -164,10 +181,14 @@ export const WIDGET_CATALOG_PART1: WidgetDefinition[] = [
     id: 'volume_trend',
     title: 'Volumen semanal',
     description: 'Tonelaje levantado esta semana con tendencia de 8 semanas.',
+    titleEn: 'Weekly volume',
+    descriptionEn: 'Tonnage lifted this week with an 8-week trend.',
     defaultIcon: 'award',
     defaultAccent: 'amber',
     emptyHint: 'Registra series con peso para verlo',
+    emptyHintEn: 'Log weighted sets to see this',
     build: (ctx) => {
+      const en = ctx.locale === 'en';
       const weeklyVolumes: number[] = [];
       for (let i = 7; i >= 0; i -= 1) {
         const mon = shiftDateIso(ctx.weekMonday, -7 * i);
@@ -201,22 +222,28 @@ export const WIDGET_CATALOG_PART1: WidgetDefinition[] = [
           ? 'warning'
           : 'info';
       const reason = isPositiveAlert
-        ? 'Subida de volumen'
+        ? en
+          ? 'Volume up'
+          : 'Subida de volumen'
         : isNegativeAlert
-          ? 'Bajada de volumen'
+          ? en
+            ? 'Volume down'
+            : 'Bajada de volumen'
           : null;
 
       return {
         relevance,
         card: {
           id: 'volume_trend',
-          title: 'Volumen semanal',
+          title: en ? 'Weekly volume' : 'Volumen semanal',
           icon: 'award',
           accent: 'amber',
           value,
           decimals,
           unit,
-          subtitle: `Media 4 sem: ${formatVolShort(prev4Avg)} · ${formatVolShort(ctx.summary.volumeKgThisMonth)} mes`,
+          subtitle: en
+            ? `4-wk avg: ${formatVolShort(prev4Avg)} · ${formatVolShort(ctx.summary.volumeKgThisMonth)} mo`
+            : `Media 4 sem: ${formatVolShort(prev4Avg)} · ${formatVolShort(ctx.summary.volumeKgThisMonth)} mes`,
           severity,
           reason,
           trend: deltaPct !== null ? { deltaPct, direction, goodWhen: 'up' } : null,
@@ -229,10 +256,14 @@ export const WIDGET_CATALOG_PART1: WidgetDefinition[] = [
     id: 'weight_trend',
     title: 'Peso corporal',
     description: 'Último registro de peso, evolución de 30 días y distancia al objetivo.',
+    titleEn: 'Body weight',
+    descriptionEn: 'Latest weigh-in, 30-day trend and distance to your goal.',
     defaultIcon: 'scale',
     defaultAccent: 'cyan',
     emptyHint: 'Registra tu peso para verlo',
+    emptyHintEn: 'Log your weight to see this',
     build: (ctx) => {
+      const en = ctx.locale === 'en';
       const latestWeight = ctx.summary.latestWeightKg;
       if (latestWeight == null) return null;
 
@@ -284,10 +315,14 @@ export const WIDGET_CATALOG_PART1: WidgetDefinition[] = [
       const deltaStr =
         d30 != null
           ? `${d30 > 0 ? '+' : ''}${round1(d30)} kg vs ~30d`
-          : 'Sin histórico de 30d';
+          : en
+            ? 'No 30d history'
+            : 'Sin histórico de 30d';
       const goalStr =
         ctx.goalWeightKg != null
-          ? ` · a ${round1(Math.abs(latestWeight - ctx.goalWeightKg))} kg del objetivo`
+          ? en
+            ? ` · ${round1(Math.abs(latestWeight - ctx.goalWeightKg))} kg from goal`
+            : ` · a ${round1(Math.abs(latestWeight - ctx.goalWeightKg))} kg del objetivo`
           : '';
 
       const rapidChange = delta7d != null && Math.abs(delta7d) >= 1;
@@ -297,7 +332,7 @@ export const WIDGET_CATALOG_PART1: WidgetDefinition[] = [
         relevance,
         card: {
           id: 'weight_trend',
-          title: 'Peso corporal',
+          title: en ? 'Body weight' : 'Peso corporal',
           icon: 'scale',
           accent: 'cyan',
           value: round1(latestWeight),
@@ -305,7 +340,7 @@ export const WIDGET_CATALOG_PART1: WidgetDefinition[] = [
           unit: 'kg',
           subtitle: `${deltaStr}${goalStr}`,
           severity: 'info',
-          reason: rapidChange ? 'Cambio rápido de peso' : null,
+          reason: rapidChange ? (en ? 'Rapid weight change' : 'Cambio rápido de peso') : null,
           trend: d30 != null ? { deltaPct, direction, goodWhen } : null,
           sparkline: sparkline.length >= 2 ? sparkline : null,
         },
@@ -316,10 +351,14 @@ export const WIDGET_CATALOG_PART1: WidgetDefinition[] = [
     id: 'readiness',
     title: 'Recuperación',
     description: 'Preparación diaria calculada con HRV, FC en reposo y deuda de sueño.',
+    titleEn: 'Readiness',
+    descriptionEn: 'Daily readiness from HRV, resting HR and sleep debt.',
     defaultIcon: 'heart',
     defaultAccent: 'sky',
     emptyHint: 'Conecta Google Health para verlo',
+    emptyHintEn: 'Connect Google Health to see this',
     build: (ctx) => {
+      const en = ctx.locale === 'en';
       const yesterday = shiftDateIso(ctx.todayIso, -1);
       const recentCandidates = ctx.healthLogs35d
         .filter(
@@ -392,32 +431,38 @@ export const WIDGET_CATALOG_PART1: WidgetDefinition[] = [
         );
       }
       if (latest.sleep_minutes != null && latest.sleep_minutes > 0) {
-        parts.push(`sueño ${round1(latest.sleep_minutes / 60)}h`);
+        parts.push(
+          en ? `sleep ${round1(latest.sleep_minutes / 60)}h` : `sueño ${round1(latest.sleep_minutes / 60)}h`
+        );
       } else if (latest.resting_hr_bpm != null) {
-        parts.push(`FC ${Math.round(latest.resting_hr_bpm)} ppm`);
+        parts.push(
+          en ? `HR ${Math.round(latest.resting_hr_bpm)} bpm` : `FC ${Math.round(latest.resting_hr_bpm)} ppm`
+        );
       }
 
       let relevance = 25;
       let severity: BannerCardDTO['severity'] = 'info';
       let reason: string | null = null;
-      let subtitle = parts.join(' · ') || 'Señales biométricas activas';
+      let subtitle =
+        parts.join(' · ') || (en ? 'Biometric signals active' : 'Señales biométricas activas');
 
       if (readiness.label === 'baja') {
         relevance = 95;
         severity = 'alert';
-        reason = 'Recuperación baja';
-        subtitle = parts.length > 0 ? `Sesión ligera o movilidad · ${parts.join(' · ')}` : 'Sesión ligera o movilidad';
+        reason = en ? 'Low readiness' : 'Recuperación baja';
+        const lightMsg = en ? 'Light session or mobility' : 'Sesión ligera o movilidad';
+        subtitle = parts.length > 0 ? `${lightMsg} · ${parts.join(' · ')}` : lightMsg;
       } else if (readiness.label === 'alta') {
         relevance = 55;
         severity = 'positive';
-        reason = 'Buena recuperación';
+        reason = en ? 'High readiness' : 'Buena recuperación';
       }
 
       return {
         relevance,
         card: {
           id: 'readiness',
-          title: 'Recuperación',
+          title: en ? 'Readiness' : 'Recuperación',
           icon: 'heart',
           accent: readiness.label === 'baja' ? 'rose' : 'sky',
           value: readiness.score,
@@ -434,10 +479,14 @@ export const WIDGET_CATALOG_PART1: WidgetDefinition[] = [
     id: 'sleep_last_night',
     title: 'Sueño anoche',
     description: 'Horas dormidas anoche frente a tu objetivo y media de 7 días.',
+    titleEn: 'Sleep last night',
+    descriptionEn: 'Hours slept last night vs. your goal and 7-day average.',
     defaultIcon: 'moon',
     defaultAccent: 'violet',
     emptyHint: 'Conecta Google Health para verlo',
+    emptyHintEn: 'Connect Google Health to see this',
     build: (ctx) => {
+      const en = ctx.locale === 'en';
       const yesterday = shiftDateIso(ctx.todayIso, -1);
       const sleepRow = ctx.healthLogs35d
         .filter(
@@ -484,15 +533,15 @@ export const WIDGET_CATALOG_PART1: WidgetDefinition[] = [
         relevance,
         card: {
           id: 'sleep_last_night',
-          title: 'Sueño anoche',
+          title: en ? 'Sleep last night' : 'Sueño anoche',
           icon: 'moon',
           accent: 'violet',
           value: hours,
           decimals: 1,
           unit: 'h',
-          subtitle: `Objetivo ${goalH}h · media 7d: ${avg7H}`,
+          subtitle: en ? `Goal ${goalH}h · 7d avg: ${avg7H}` : `Objetivo ${goalH}h · media 7d: ${avg7H}`,
           severity,
-          reason: lowSleep ? 'Déficit de sueño' : null,
+          reason: lowSleep ? (en ? 'Sleep deficit' : 'Déficit de sueño') : null,
           trend,
         },
       };
@@ -502,23 +551,39 @@ export const WIDGET_CATALOG_PART1: WidgetDefinition[] = [
     id: 'last_pr',
     title: 'Último PR',
     description: 'Tu marca personal más reciente con 1RM estimado.',
+    titleEn: 'Latest PR',
+    descriptionEn: 'Your most recent personal record with estimated 1RM.',
     defaultIcon: 'trophy',
     defaultAccent: 'amber',
     emptyHint: 'Registra entrenos para verlo',
+    emptyHintEn: 'Log workouts to see this',
     build: (ctx) => {
+      const en = ctx.locale === 'en';
       const pr = ctx.lastPr;
       if (!pr) return null;
 
       const daysAgo = Math.max(0, daysDiff(pr.date_iso, ctx.todayIso));
       const e1rm = computeEstimated1Rm(pr.weight_kg, pr.reps);
-      const agoLabel =
-        daysAgo === 0 ? 'hoy' : daysAgo === 1 ? 'ayer' : `hace ${daysAgo} d`;
+      const agoLabel = en
+        ? daysAgo === 0
+          ? 'today'
+          : daysAgo === 1
+            ? 'yesterday'
+            : `${daysAgo}d ago`
+        : daysAgo === 0
+          ? 'hoy'
+          : daysAgo === 1
+            ? 'ayer'
+            : `hace ${daysAgo} d`;
 
       let value: string;
       if (pr.load_mode === 'weight') {
         value = `${round1(pr.weight_kg)} kg × ${pr.reps}`;
       } else if (pr.load_mode === 'assisted') {
-        value = pr.weight_kg > 0 ? `-${round1(pr.weight_kg)} kg × ${pr.reps}` : `0 kg asist. × ${pr.reps}`;
+        value =
+          pr.weight_kg > 0
+            ? `-${round1(pr.weight_kg)} kg × ${pr.reps}`
+            : `0 kg ${en ? 'assist' : 'asist.'} × ${pr.reps}`;
       } else if (pr.load_mode === 'custom_number') {
         const unitSuffix = pr.load_unit ? ` ${pr.load_unit}` : '';
         value = `${round1(pr.weight_kg)}${unitSuffix} × ${pr.reps}`;
@@ -536,18 +601,18 @@ export const WIDGET_CATALOG_PART1: WidgetDefinition[] = [
       if (daysAgo <= 3) {
         relevance = 85;
         severity = 'positive';
-        reason = 'Nuevo PR';
+        reason = en ? 'New PR' : 'Nuevo PR';
       } else if (daysAgo <= 7) {
         relevance = 40;
         severity = 'positive';
-        reason = 'PR reciente';
+        reason = en ? 'Recent PR' : 'PR reciente';
       }
 
       return {
         relevance,
         card: {
           id: 'last_pr',
-          title: 'Último PR',
+          title: en ? 'Latest PR' : 'Último PR',
           icon: 'trophy',
           accent: 'amber',
           value,
@@ -562,10 +627,14 @@ export const WIDGET_CATALOG_PART1: WidgetDefinition[] = [
     id: 'neglected_muscle',
     title: 'Músculo olvidado',
     description: 'El grupo muscular que lleva más días sin recibir trabajo directo.',
+    titleEn: 'Neglected muscle',
+    descriptionEn: 'The muscle group with the longest gap since direct work.',
     defaultIcon: 'target',
     defaultAccent: 'orange',
     emptyHint: 'Registra entrenos para verlo',
+    emptyHintEn: 'Log workouts to see this',
     build: (ctx) => {
+      const en = ctx.locale === 'en';
       const lastByGroup = new Map<string, string>();
       for (const s of ctx.sets90d) {
         if (!MUSCLE_GROUPS_TRACKED.has(s.muscle_group)) continue;
@@ -605,30 +674,32 @@ export const WIDGET_CATALOG_PART1: WidgetDefinition[] = [
         }
       }
 
-      const label = MUSCLE_LABELS_ES[oldestGroup] ?? oldestGroup;
+      const label = en
+        ? getLocalizedMuscleGroupLabel(oldestGroup as MuscleGroup, 'en')
+        : (MUSCLE_LABELS_ES[oldestGroup] ?? oldestGroup);
       let relevance = 5;
       let severity: BannerCardDTO['severity'] = 'info';
       let reason: string | null = null;
       if (maxDays >= 10) {
         relevance = 65;
         severity = 'warning';
-        reason = 'Grupo atrasado';
+        reason = en ? 'Overdue group' : 'Grupo atrasado';
       } else if (maxDays >= 7) {
         relevance = 45;
-        reason = 'Toca darle caña';
+        reason = en ? 'Due for work' : 'Toca darle caña';
       }
 
       return {
         relevance,
         card: {
           id: 'neglected_muscle',
-          title: 'Músculo olvidado',
+          title: en ? 'Neglected muscle' : 'Músculo olvidado',
           icon: 'target',
           accent: 'orange',
           value: maxDays,
           decimals: 0,
-          unit: maxDays === 1 ? 'día' : 'días',
-          subtitle: `${label} sin entrenar directo`,
+          unit: en ? (maxDays === 1 ? 'day' : 'days') : maxDays === 1 ? 'día' : 'días',
+          subtitle: en ? `${label} without direct work` : `${label} sin entrenar directo`,
           severity,
           reason,
         },

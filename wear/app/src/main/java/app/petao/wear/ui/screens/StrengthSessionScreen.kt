@@ -14,12 +14,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -32,11 +37,13 @@ import androidx.wear.compose.material.PositionIndicator
 import androidx.wear.compose.material.Scaffold
 import androidx.wear.compose.material.Text
 import androidx.wear.compose.material.TimeText
+import app.petao.wear.R
 import app.petao.wear.model.ActiveWorkoutDraft
 import app.petao.wear.model.EquipmentLabels
 import app.petao.wear.model.LiveExerciseLite
 import app.petao.wear.model.WorkoutDomainLogic
 import app.petao.wear.ui.theme.PetaoColors
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 
 @Composable
@@ -52,6 +59,7 @@ fun StrengthSessionScreen(
     onOpenFinish: () -> Unit,
     onDiscard: () -> Unit
 ) {
+    val isEn = WorkoutDomainLogic.isEnglishLocale()
     val exerciseMap = remember(exercises) { exercises.associateBy { it.id } }
     val firstPendingBlock = remember(draft.blocks) {
         draft.blocks.indexOfFirst { b -> b.sets.any { !it.isCompleted } }.coerceAtLeast(0)
@@ -62,6 +70,13 @@ fun StrengthSessionScreen(
     val totalSets = remember(draft.blocks) { draft.blocks.sumOf { it.sets.size } }
     val anchor = remember(draft.blocks, draft.recordItemTimestamps) {
         WorkoutDomainLogic.findAnchorCompletedAt(draft)
+    }
+    var confirmDiscard by remember { mutableStateOf(false) }
+    LaunchedEffect(confirmDiscard) {
+        if (confirmDiscard) {
+            delay(3500L)
+            confirmDiscard = false
+        }
     }
 
     Scaffold(
@@ -83,13 +98,21 @@ fun StrengthSessionScreen(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
-                        text = draft.name.ifBlank { "Entreno" },
+                        text = draft.name.ifBlank { stringResource(R.string.common_workout) },
                         color = PetaoColors.TextPrimary,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    if (draft.isDeload == true) {
+                        Text(
+                            text = stringResource(R.string.common_deload),
+                            color = Color(0xFF67E8F9),
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                     StrengthTimersRow(
                         startedAt = draft.startedAt,
                         anchorCompletedAt = anchor,
@@ -134,7 +157,7 @@ fun StrengthSessionScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = ex?.name ?: "Ejercicio #${block.exerciseId}",
+                            text = ex?.name ?: stringResource(R.string.common_exercise_num_fmt, block.exerciseId),
                             color = PetaoColors.TextPrimary,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -155,7 +178,11 @@ fun StrengthSessionScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        val equipLabel = if (needsEquip) "Elegir equipo" else EquipmentLabels.labelFor(block.equipment ?: ex?.equipment)
+                        val equipLabel = if (needsEquip) {
+                            stringResource(R.string.strength_choose_equipment)
+                        } else {
+                            EquipmentLabels.labelFor(block.equipment ?: ex?.equipment, isEnglish = isEn)
+                        }
                         Text(
                             text = equipLabel.ifBlank { block.targetHint.orEmpty() },
                             color = if (needsEquip) PetaoColors.Amber else PetaoColors.TextMuted,
@@ -198,19 +225,28 @@ fun StrengthSessionScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "✓ Guardar entreno",
+                            text = stringResource(R.string.strength_save_workout),
                             color = PetaoColors.Black,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold
                         )
                     }
                     Text(
-                        text = "Descartar borrador",
-                        color = PetaoColors.Rose,
+                        text = if (confirmDiscard) stringResource(R.string.common_discard_confirm) else stringResource(R.string.common_discard_draft),
+                        color = if (confirmDiscard) PetaoColors.Black else PetaoColors.Rose,
                         fontSize = 11.sp,
+                        fontWeight = if (confirmDiscard) FontWeight.Bold else FontWeight.Normal,
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
-                            .clickable { onDiscard() }
+                            .background(if (confirmDiscard) PetaoColors.Rose else Color.Transparent)
+                            .clickable {
+                                if (confirmDiscard) {
+                                    confirmDiscard = false
+                                    onDiscard()
+                                } else {
+                                    confirmDiscard = true
+                                }
+                            }
                             .padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 }
@@ -262,7 +298,7 @@ private fun StrengthTimersRow(
             val label = if (restSec != null && restSec <= 900L) {
                 "⏳${WorkoutDomainLogic.formatDuration(restSec)}"
             } else {
-                if (restAlertSec > 0) "Aviso ${restAlertSec}s" else "Sin aviso"
+                if (restAlertSec > 0) stringResource(R.string.common_alert_sec_fmt, restAlertSec) else stringResource(R.string.common_no_alert)
             }
             Text(
                 text = label,

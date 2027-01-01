@@ -83,6 +83,16 @@ export function renderSwWithPrecache(
   return rendered;
 }
 
+const DEFERRED_PRECACHE_ASSET_RE = /^\/assets\/(en|glossary\.en|charts|WrappedPage|CoachPage)-/;
+
+/**
+ * Excluye de `PRECACHE_ASSETS` los chunks diferidos pesados (se cachean *Cache-First* al abrirse),
+ * manteniendo el hash `computeSwBuildId` sobre todos los assets del build.
+ */
+export function filterPrecacheAssetUrls(assetUrls: ReadonlyArray<string>): string[] {
+  return assetUrls.filter((url) => !DEFERRED_PRECACHE_ASSET_RE.test(url));
+}
+
 /**
  * Actualiza `distDir/sw.js` tras el build de Vite inyectando el hash de build y los bundles de `/assets/`.
  */
@@ -96,9 +106,10 @@ export function injectPrecacheIntoDistSw(
   }
 
   const assetUrls = collectDistAssetUrls(distDir);
+  const precacheUrls = filterPrecacheAssetUrls(assetUrls);
   const buildId = computeSwBuildId(distDir, assetUrls, appVersion);
   const template = fs.readFileSync(swPath, 'utf-8');
-  const rendered = renderSwWithPrecache(template, buildId, assetUrls);
+  const rendered = renderSwWithPrecache(template, buildId, precacheUrls);
   fs.writeFileSync(swPath, rendered, 'utf-8');
-  return { buildId, assetUrls };
+  return { buildId, assetUrls: precacheUrls };
 }

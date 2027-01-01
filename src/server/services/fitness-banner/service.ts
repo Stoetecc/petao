@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3';
+import type { AppLocale } from '../../../shared/i18n.js';
 import type {
   BannerAccent,
   BannerCardDTO,
@@ -72,8 +73,12 @@ export class FitnessBannerService {
     private readonly timeZone = DEFAULT_TIME_ZONE
   ) {}
 
-  getBanner(todayIso = getTodayIsoMadrid(new Date(), this.timeZone)): FitnessBannerDTO {
-    const ctx = this.buildContext(todayIso);
+  getBanner(
+    todayIso = getTodayIsoMadrid(new Date(), this.timeZone),
+    locale?: AppLocale
+  ): FitnessBannerDTO {
+    const resolvedLocale: AppLocale = locale ?? this.settings.getInternal().locale;
+    const ctx = this.buildContext(todayIso, resolvedLocale);
     const publicSettings = this.settings.getPublicSettings();
     const slots = publicSettings.fitnessBannerSlots;
     const slotSet = new Set<BannerWidgetId>(slots);
@@ -87,7 +92,7 @@ export class FitnessBannerService {
       const def = WIDGET_BY_ID.get(id)!;
       const res = builtMap.get(id);
       if (!res) {
-        return placeholderCard(def);
+        return placeholderCard(def, resolvedLocale);
       }
       return { ...res.card, reason: null };
     });
@@ -121,13 +126,13 @@ export class FitnessBannerService {
 
     for (const def of unavailableDynamic) {
       if (dynamic.length >= 4) break;
-      dynamic.push(placeholderCard(def));
+      dynamic.push(placeholderCard(def, resolvedLocale));
     }
 
     const catalog = WIDGET_CATALOG.map((def) => ({
       id: def.id,
-      title: def.title,
-      description: def.description,
+      title: resolvedLocale === 'en' ? def.titleEn : def.title,
+      description: resolvedLocale === 'en' ? def.descriptionEn : def.description,
       available: builtMap.get(def.id) !== null,
     }));
 
@@ -140,7 +145,7 @@ export class FitnessBannerService {
     };
   }
 
-  private buildContext(todayIso: string): BannerContext {
+  private buildContext(todayIso: string, locale: AppLocale = 'es'): BannerContext {
     const internal = this.settings.getInternal();
     const summary = this.fitness.getSummary(todayIso);
     const cutoff90 = shiftDateIso(todayIso, -90);
@@ -149,7 +154,9 @@ export class FitnessBannerService {
 
     const workouts90d = this.sqlite
       .prepare(
-        `SELECT id, date_iso, routine_id, duration_minutes, source, exercise_type, name
+        `SELECT id, date_iso, routine_id, duration_minutes, source, exercise_type, name,
+                avg_hr_bpm, active_zone_minutes,
+                hr_zone_light_sec, hr_zone_moderate_sec, hr_zone_vigorous_sec, hr_zone_peak_sec
          FROM fitness_workouts
          WHERE date_iso >= ? AND date_iso <= ?
          ORDER BY date_iso ASC, started_at ASC`
@@ -197,7 +204,7 @@ export class FitnessBannerService {
       .prepare(
         `SELECT s.workout_id, w.date_iso, s.exercise_id, e.name AS exercise_name,
                 e.muscle_group, COALESCE(s.equipment, e.equipment) AS equipment,
-                e.load_mode, s.set_type, s.weight_kg, s.reps, s.is_pr
+                e.load_mode, s.set_type, s.weight_kg, s.reps, s.rir, s.is_pr
          FROM fitness_workout_sets s
          JOIN fitness_workouts w ON w.id = s.workout_id
          JOIN fitness_exercises e ON e.id = s.exercise_id
@@ -307,6 +314,7 @@ export class FitnessBannerService {
         : [];
 
     return {
+      locale,
       todayIso,
       weekMonday: getMondayOfWeekIso(todayIso),
       dow: weekdayMondayFirst(todayIso),

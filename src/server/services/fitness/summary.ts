@@ -15,6 +15,7 @@ import { listRoutines } from './routines.js';
 import {
   ACTIVITY_DISPLAY_ORDER,
   classifyWorkoutActivity,
+  computeEffectiveSetVolumeKg,
   round1,
   type FitnessDbContext,
 } from './shared.js';
@@ -96,14 +97,24 @@ function buildHeatmap(
   const volRows = sqlite
     .prepare(
       `SELECT w.date_iso,
-              COALESCE(SUM(CASE WHEN e.load_mode = 'weight' THEN s.weight_kg * (CASE WHEN COALESCE(s.equipment, e.equipment) = 'dumbbell' THEN 2 ELSE 1 END) * s.reps ELSE 0 END), 0) AS vol_kg
+              e.name AS exercise_name,
+              e.load_mode,
+              COALESCE(s.equipment, e.equipment) AS eff_equipment,
+              s.weight_kg,
+              s.reps
        FROM fitness_workout_sets s
        JOIN fitness_workouts w ON w.id = s.workout_id
        JOIN fitness_exercises e ON e.id = s.exercise_id
-       WHERE s.is_completed = 1 AND w.date_iso >= ? AND w.date_iso <= ?
-       GROUP BY w.date_iso`
+       WHERE s.is_completed = 1 AND s.set_type != 'warmup' AND w.date_iso >= ? AND w.date_iso <= ?`
     )
-    .all(startIso, endIso) as Array<{ date_iso: string; vol_kg: number }>;
+    .all(startIso, endIso) as Array<{
+    date_iso: string;
+    exercise_name: string;
+    load_mode: string;
+    eff_equipment: string | null;
+    weight_kg: number;
+    reps: number;
+  }>;
 
   const dayMap = new Map<
     string,
@@ -132,7 +143,17 @@ function buildHeatmap(
 
   for (const v of volRows) {
     const cur = dayMap.get(v.date_iso);
-    if (cur) cur.volumeKg = round1(v.vol_kg);
+    if (!cur) continue;
+    cur.volumeKg = round1(
+      cur.volumeKg +
+        computeEffectiveSetVolumeKg(
+          v.load_mode,
+          v.weight_kg,
+          v.reps,
+          v.eff_equipment,
+          v.exercise_name
+        )
+    );
   }
 
   const cells: Array<{
@@ -203,31 +224,58 @@ export function getSummary(
   const currentYearStart = `${currentYear}-01-01`;
   const currentYearEnd = `${currentYear}-12-31`;
 
-  const volRow = ctx.sqlite
+  const summarySetRows = ctx.sqlite
     .prepare(
-      `SELECT SUM(CASE WHEN w.date_iso LIKE ? AND e.load_mode = 'weight' THEN s.weight_kg * (CASE WHEN COALESCE(s.equipment, e.equipment) = 'dumbbell' THEN 2 ELSE 1 END) * s.reps ELSE 0 END) AS vol_year,
-              SUM(CASE WHEN w.date_iso LIKE ? AND e.load_mode = 'weight' THEN s.weight_kg * (CASE WHEN COALESCE(s.equipment, e.equipment) = 'dumbbell' THEN 2 ELSE 1 END) * s.reps ELSE 0 END) AS vol_month,
-              SUM(CASE WHEN w.date_iso >= ? AND w.date_iso <= ? AND e.load_mode = 'weight' THEN s.weight_kg * (CASE WHEN COALESCE(s.equipment, e.equipment) = 'dumbbell' THEN 2 ELSE 1 END) * s.reps ELSE 0 END) AS vol_week,
-              SUM(CASE WHEN w.date_iso LIKE ? AND s.is_pr = 1 THEN 1 ELSE 0 END) AS prs_year
+      `SELECT w.date_iso,
+              e.name AS exercise_name,
+              e.load_mode,
+              COALESCE(s.equipment, e.equipment) AS eff_equipment,
+              s.weight_kg,
+              s.reps,
+              s.is_pr
        FROM fitness_workout_sets s
        JOIN fitness_workouts w ON w.id = s.workout_id
        JOIN fitness_exercises e ON e.id = s.exercise_id
        WHERE s.is_completed = 1 AND s.set_type != 'warmup' AND w.date_iso >= ? AND w.date_iso <= ?`
     )
-    .get(
-      currentYearPrefix,
-      currentMonthPrefix,
-      weekStartIso,
-      todayIso,
-      currentYearPrefix,
+    .all(
       weekStartIso < currentYearStart ? weekStartIso : currentYearStart,
       todayIso
-    ) as {
-    vol_year: number | null;
-    vol_month: number | null;
-    vol_week: number | null;
-    prs_year: number | null;
-  };
+    ) as Array<{
+    date_iso: string;
+    exercise_name: string;
+    load_mode: string;
+    eff_equipment: string | null;
+    weight_kg: number;
+    reps: number;
+    is_pr: number;
+  }>;
+
+  let volYear = 0;
+  let volMonth = 0;
+  let volWeek = 0;
+  let prsYear = 0;
+  const yearPrefix = currentYearPrefix.slice(0, -1);
+  const monthPrefix = currentMonthPrefix.slice(0, -1);
+  for (const s of summarySetRows) {
+    const vol = computeEffectiveSetVolumeKg(
+      s.load_mode,
+      s.weight_kg,
+      s.reps,
+      s.eff_equipment,
+      s.exercise_name
+    );
+    if (s.date_iso.startsWith(yearPrefix)) {
+      volYear += vol;
+      if (s.is_pr === 1) prsYear += 1;
+    }
+    if (s.date_iso.startsWith(monthPrefix)) {
+      volMonth += vol;
+    }
+    if (s.date_iso >= weekStartIso && s.date_iso <= todayIso) {
+      volWeek += vol;
+    }
+  }
   const climbPrsYear = countClimbingPrsInYear(ctx.sqlite, currentYearStart, currentYearEnd);
   const currentStreakWeeks = computeWeeklyStreak(ctx.sqlite, todayIso);
   const { latestWeightKg, weightDelta30dKg, latestBodyFatPct, latestWaistCm } =
@@ -239,10 +287,10 @@ export function getSummary(
     workoutsThisMonth: totals.this_month ?? 0,
     workoutsThisWeek: totals.this_week ?? 0,
     minutesThisYear: totals.minutes_year ?? 0,
-    volumeKgThisYear: round1(volRow.vol_year ?? 0),
-    volumeKgThisMonth: round1(volRow.vol_month ?? 0),
-    volumeKgThisWeek: round1(volRow.vol_week ?? 0),
-    prsThisYear: (volRow.prs_year ?? 0) + climbPrsYear,
+    volumeKgThisYear: round1(volYear),
+    volumeKgThisMonth: round1(volMonth),
+    volumeKgThisWeek: round1(volWeek),
+    prsThisYear: prsYear + climbPrsYear,
     currentStreakWeeks,
     latestWeightKg,
     weightDelta30dKg,

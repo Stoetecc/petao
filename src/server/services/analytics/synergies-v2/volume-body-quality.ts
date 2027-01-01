@@ -1,4 +1,6 @@
 import { computeWeightEmaSeries } from '../../../../shared/body-metrics.js';
+import { getLocalizedMuscleGroupLabel } from '../../../../shared/domain-i18n.js';
+import type { AppLocale } from '../../../../shared/i18n.js';
 import { MUSCLE_GROUP_LABELS } from '../../../../shared/muscle-taxonomy.js';
 import type {
   CoachBodyPerimetersSummaryDTO,
@@ -52,7 +54,9 @@ export function computeMuscleVolumeCurves(params: {
   rangeEnd: string;
   weeksWindow?: number;
   maxDataDateIso?: string;
+  locale?: AppLocale;
 }): CoachMuscleVolumeCurveDTO[] {
+  const en = params.locale === 'en';
   const weeksWindow = params.weeksWindow ?? 20;
   const currentMonday = getMondayOfWeekIso(params.rangeEnd);
   const firstMonday = shiftDateIso(currentMonday, -(weeksWindow - 1) * 7);
@@ -302,10 +306,14 @@ export function computeMuscleVolumeCurves(params: {
       }
     }
 
-    const label = MUSCLE_LABELS_V2[mg] ?? mg;
-    let interpretation = `${label}: media de ${totalAvg} series/sem (${directAvg} directas + ${indirectAvg} indirectas a 0.5x).`;
+  const label = en ? getLocalizedMuscleGroupLabel(mg, 'en') : (MUSCLE_LABELS_V2[mg] ?? mg);
+    let interpretation = en
+      ? `${label}: avg ${totalAvg} sets/wk (${directAvg} direct + ${indirectAvg} indirect at 0.5x).`
+      : `${label}: media de ${totalAvg} series/sem (${directAvg} directas + ${indirectAvg} indirectas a 0.5x).`;
     if (sweetSpotMinSets !== null && sweetSpotMaxSets !== null) {
-      interpretation += ` Mejor progresión observada entre ${sweetSpotMinSets} y ${sweetSpotMaxSets} series/sem.`;
+      interpretation += en
+        ? ` Best progression observed between ${sweetSpotMinSets} and ${sweetSpotMaxSets} sets/wk.`
+        : ` Mejor progresión observada entre ${sweetSpotMinSets} y ${sweetSpotMaxSets} series/sem.`;
     }
 
     curves.push({

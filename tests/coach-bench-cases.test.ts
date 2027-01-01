@@ -164,4 +164,37 @@ describe('Coach Benchmark Historical Cases (48-72h)', () => {
       'peak_performance',
     ]);
   });
+
+  it('searchEmbeddingDocs filtra por maxDateIso para aislar corridas históricas de coach:bench', async () => {
+    const { searchEmbeddingDocs, upsertEmbeddingDoc } = await import(
+      '../src/server/services/health-coach/playbook-store.js'
+    );
+    const sqlite = createMemoryDb();
+    runMigrations(sqlite);
+
+    upsertEmbeddingDoc(sqlite, {
+      docKey: 'workout:past',
+      docType: 'workout_note',
+      dateIso: '2026-10-01',
+      title: 'Nota pasada',
+      contentText: 'Buena sesión previa',
+      embedding: [1, 0, 0],
+      model: 'emb-test',
+    });
+    upsertEmbeddingDoc(sqlite, {
+      docKey: 'workout:future',
+      docType: 'workout_note',
+      dateIso: '2026-11-15',
+      title: 'Nota futura',
+      contentText: 'Dato futuro que no debe filtrarse',
+      embedding: [1, 0, 0],
+      model: 'emb-test',
+    });
+
+    const hits = searchEmbeddingDocs(sqlite, [1, 0, 0], {
+      maxDateIso: '2026-10-15',
+      model: 'emb-test',
+    });
+    expect(hits.map((h) => h.docKey)).toEqual(['workout:past']);
+  });
 });

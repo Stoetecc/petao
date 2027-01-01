@@ -1,24 +1,22 @@
 import type Database from 'better-sqlite3';
 import type { AppLocale } from '../../../shared/i18n.js';
-import { round1, round2, safeJsonParse } from '../../../shared/math.js';
+import { round1, safeJsonParse } from '../../../shared/math.js';
 import {
   formatClimbingRouteLabel,
   formatClimbingRouteShortBadge,
   normalizeClimbingColors,
   normalizeManualClimbingGrade,
 } from '../../../shared/climbing.js';
-import { classifyCardioSubtype } from '../fitness/cardio-overview.js';
 import type {
   ClimbingColorId,
   CoachPostWorkoutDebriefDTO,
   CoachPostWorkoutLlmDebriefDTO,
   ExerciseEquipment,
-  ExerciseLoadMode,
   MuscleGroup,
   WorkoutActivityKind,
   WorkoutPerceivedDifficulty,
 } from '../../../shared/types.js';
-import { daysDistanceIso, getTodayIsoMadrid, nowUnix, shiftDateIso } from '../../utils/time.js';
+import { nowUnix } from '../../utils/time.js';
 import {
   buildCoachPresetsAnalytics,
   computeIntraSetFatigue,
@@ -29,11 +27,16 @@ import {
 } from '../analytics/index.js';
 import {
   classifyWorkoutActivity,
-  computeAssistedPerformanceScore,
   computeEffectiveSetVolumeKg,
   computeEstimated1Rm,
 } from '../fitness.js';
 import type { LlmClient } from '../llm-client.js';
+import {
+  buildPostWorkoutCardioSummary,
+  buildPostWorkoutCompactContext,
+  buildPostWorkoutKeyExercises,
+  verifyPostWorkoutDebriefNumbers,
+} from './post-workout-context.js';
 import { formatAthleteIdentity, UNTRUSTED_DATA_GUARD } from './prompts.js';
 import {
   computeContextHash,
@@ -41,45 +44,19 @@ import {
   type PreWorkoutDataset,
 } from './workout-briefing-cache.js';
 
-function buildPostWorkoutCompactContext(
-  base: Omit<
-    CoachPostWorkoutDebriefDTO,
-    'llmDebrief' | 'llmRunId' | 'llmCached' | 'llmModel' | 'llmMs'
-  >
-) {
-  return {
-    entreno: base.workoutName,
-    tipoActividad: base.activityKind ?? 'strength',
-    fecha: base.dateIso,
-    duracionMin: base.durationMinutes,
-    series: base.totalSets,
-    volumenKg: base.totalVolumeKg,
-    prs: base.prCount,
-    cargaSesion: base.sessionLoadScore,
-    caidaIntraSeriePct: base.intraSetFatigueDropPct,
-    rirMedio: base.avgRir,
-    volumenVsMediaPct: base.volumeVsRoutineAvgPct,
-    mejorasE1Rm: base.estimated1RmGains.slice(0, 5),
-    ...(base.climbingSummary ? { escalada: base.climbingSummary } : {}),
-    ...(base.cardioSummary ? { cardio: base.cardioSummary } : {}),
-    acwrPost: base.acwrAfter,
-    recomendacionSuenoBase: base.nextSessionSleepRecommendation,
-  };
-}
-
-export function buildPostWorkoutDebrief(params: {
+function buildPostWorkoutDebriefWithContext(params: {
   sqlite: Database.Database;
   dataset: PreWorkoutDataset;
   workoutId: number;
   model?: string;
   timeZone: string;
   locale?: AppLocale;
-}): CoachPostWorkoutDebriefDTO | null {
+}): { dto: CoachPostWorkoutDebriefDTO; compactContext: ReturnType<typeof buildPostWorkoutCompactContext> } | null {
   const { sqlite, dataset, workoutId, timeZone } = params;
 
   const workoutRow = sqlite
     .prepare(
-      `SELECT id, routine_id, date_iso, started_at, duration_minutes, name, pre_workout, perceived_difficulty, notes,
+      `SELECT id, routine_id, date_iso, started_at, duration_minutes, name, pre_workout, is_deload, perceived_difficulty, notes,
               source, exercise_type, calories_kcal, avg_hr_bpm, distance_meters, pace_sec_per_km,
               elevation_gain_meters, steps, active_zone_minutes,
               has_gps, gps_imported, route_place_label, max_hr_bpm, cadence_avg_spm,
@@ -96,6 +73,7 @@ export function buildPostWorkoutDebrief(params: {
         duration_minutes: number;
         name: string;
         pre_workout: number;
+        is_deload: number;
         perceived_difficulty: string | null;
         notes: string | null;
         source: string;
@@ -212,7 +190,8 @@ export function buildPostWorkoutDebrief(params: {
           s.loadMode,
           Math.max(0, s.weightKg),
           Math.max(0, s.reps),
-          s.equipment
+          s.equipment,
+          s.exerciseName
         ),
       0
     )
@@ -232,6 +211,7 @@ export function buildPostWorkoutDebrief(params: {
     name: workoutRow.name,
     routineName: null,
     preWorkout: workoutRow.pre_workout === 1,
+    isDeload: workoutRow.is_deload === 1,
     notes: workoutRow.notes,
     source: workoutRow.source,
     exerciseType: workoutRow.exercise_type,
@@ -263,38 +243,47 @@ export function buildPostWorkoutDebrief(params: {
   const avgRir = rirValues.length > 0 ? round1(rirValues.reduce((a, b) => a + b, 0) / rirValues.length) : null;
 
   // Compare volume vs prior sessions of same routine (or workout name)
-  const priorVolumeRows = (
-    workoutRow.routine_id != null
-      ? sqlite
-          .prepare(
-            `SELECT SUM(CASE WHEN e.load_mode = 'weight' THEN s.weight_kg * (CASE WHEN COALESCE(s.equipment, e.equipment) = 'dumbbell' THEN 2 ELSE 1 END) * s.reps ELSE 0 END) AS vol
-             FROM fitness_workouts w
-             JOIN fitness_workout_sets s ON s.workout_id = w.id
-             JOIN fitness_exercises e ON e.id = s.exercise_id
-             WHERE w.routine_id = ? AND w.id != ? AND (w.date_iso < ? OR (w.date_iso = ? AND w.id < ?)) AND w.source = 'manual'
-               AND s.is_completed = 1 AND s.set_type != 'warmup'
-             GROUP BY w.id
-             HAVING vol > 0`
-          )
-          .all(workoutRow.routine_id, workoutId, workoutRow.date_iso, workoutRow.date_iso, workoutId)
-      : sqlite
-          .prepare(
-            `SELECT SUM(CASE WHEN e.load_mode = 'weight' THEN s.weight_kg * (CASE WHEN COALESCE(s.equipment, e.equipment) = 'dumbbell' THEN 2 ELSE 1 END) * s.reps ELSE 0 END) AS vol
-             FROM fitness_workouts w
-             JOIN fitness_workout_sets s ON s.workout_id = w.id
-             JOIN fitness_exercises e ON e.id = s.exercise_id
-             WHERE w.name = ? AND w.id != ? AND (w.date_iso < ? OR (w.date_iso = ? AND w.id < ?)) AND w.source = 'manual'
-               AND s.is_completed = 1 AND s.set_type != 'warmup'
-             GROUP BY w.id
-             HAVING vol > 0`
-          )
-          .all(workoutRow.name, workoutId, workoutRow.date_iso, workoutRow.date_iso, workoutId)
-  ) as Array<{ vol: number }>;
-
+  const priorSetRows = sqlite
+    .prepare(
+      `SELECT w.id AS workout_id, e.name AS exercise_name, e.load_mode,
+              COALESCE(s.equipment, e.equipment) AS eff_equipment, s.weight_kg, s.reps
+       FROM fitness_workouts w
+       JOIN fitness_workout_sets s ON s.workout_id = w.id
+       JOIN fitness_exercises e ON e.id = s.exercise_id
+       WHERE ${workoutRow.routine_id != null ? 'w.routine_id = ?' : 'w.name = ?'}
+         AND w.id != ? AND (w.date_iso < ? OR (w.date_iso = ? AND w.id < ?)) AND w.source = 'manual'
+         AND s.is_completed = 1 AND s.set_type != 'warmup'`
+    )
+    .all(
+      workoutRow.routine_id != null ? workoutRow.routine_id : workoutRow.name,
+      workoutId,
+      workoutRow.date_iso,
+      workoutRow.date_iso,
+      workoutId
+    ) as Array<{
+    workout_id: number;
+    exercise_name: string;
+    load_mode: string;
+    eff_equipment: string | null;
+    weight_kg: number;
+    reps: number;
+  }>;
+  const priorVolByWorkout = new Map<number, number>();
+  for (const r of priorSetRows) {
+    const vol = computeEffectiveSetVolumeKg(
+      r.load_mode,
+      Math.max(0, r.weight_kg),
+      Math.max(0, r.reps),
+      r.eff_equipment,
+      r.exercise_name
+    );
+    if (vol > 0) {
+      priorVolByWorkout.set(r.workout_id, (priorVolByWorkout.get(r.workout_id) ?? 0) + vol);
+    }
+  }
+  const priorVols = [...priorVolByWorkout.values()].filter((v) => v > 0);
   const avgPriorVol =
-    priorVolumeRows.length > 0
-      ? priorVolumeRows.reduce((a, b) => a + b.vol, 0) / priorVolumeRows.length
-      : 0;
+    priorVols.length > 0 ? priorVols.reduce((a, b) => a + b, 0) / priorVols.length : 0;
   const volumeVsRoutineAvgPct =
     avgPriorVol > 0 && totalVolumeKg > 0
       ? round1(((totalVolumeKg - avgPriorVol) / avgPriorVol) * 100)
@@ -436,157 +425,13 @@ export function buildPostWorkoutDebrief(params: {
     };
   }
 
-  let cardioSummary: CoachPostWorkoutDebriefDTO['cardioSummary'] = null;
   const isCardioOrOutdoorSession =
     activityKind === 'walking' ||
     (activityKind === 'other' && totalSets === 0 && climbingRoutes.length === 0);
 
-  if (isCardioOrOutdoorSession) {
-    const win90Start = shiftDateIso(workoutRow.date_iso, -90);
-    const currentSubtype = classifyCardioSubtype(
-      workoutRow.exercise_type,
-      workoutRow.name,
-      activityKind
-    ).subtype;
-    const priorCardioRows = sqlite
-      .prepare(
-        `SELECT distance_meters, pace_sec_per_km, source, exercise_type, name
-         FROM fitness_workouts
-         WHERE id != ? AND date_iso >= ?
-           AND (date_iso < ? OR (date_iso = ? AND id < ?))
-           AND (distance_meters IS NOT NULL OR pace_sec_per_km IS NOT NULL)`
-      )
-      .all(workoutId, win90Start, workoutRow.date_iso, workoutRow.date_iso, workoutId) as Array<{
-      distance_meters: number | null;
-      pace_sec_per_km: number | null;
-      source: string;
-      exercise_type: string | null;
-      name: string;
-    }>;
-    const sameKindPrior = priorCardioRows.filter((r) => {
-      const k = classifyWorkoutActivity(r.source, r.exercise_type, r.name);
-      if (k === 'strength' || k === 'indoor_climbing') return false;
-      return classifyCardioSubtype(r.exercise_type, r.name, k).subtype === currentSubtype;
-    });
-    const priorDists = sameKindPrior
-      .map((r) => r.distance_meters)
-      .filter((v): v is number => v != null && v > 0);
-    const priorPaces = sameKindPrior
-      .map((r) => r.pace_sec_per_km)
-      .filter((v): v is number => v != null && v > 0);
-
-    const avgPriorDist =
-      priorDists.length > 0 ? priorDists.reduce((a, b) => a + b, 0) / priorDists.length : null;
-    const avgPriorPace =
-      priorPaces.length > 0 ? priorPaces.reduce((a, b) => a + b, 0) / priorPaces.length : null;
-
-    const distanceVsAvg90dPct =
-      avgPriorDist != null && avgPriorDist > 0 && workoutRow.distance_meters != null && workoutRow.distance_meters > 0
-        ? round1(((workoutRow.distance_meters - avgPriorDist) / avgPriorDist) * 100)
-        : null;
-    const paceVsAvg90dPct =
-      avgPriorPace != null && avgPriorPace > 0 && workoutRow.pace_sec_per_km != null && workoutRow.pace_sec_per_km > 0
-        ? round1(((workoutRow.pace_sec_per_km - avgPriorPace) / avgPriorPace) * 100)
-        : null;
-
-    let hrZones: CoachPostWorkoutDebriefDTO['cardioSummary'] extends infer T
-      ? T extends { hrZones: infer Z }
-        ? Z
-        : null
-      : null = null;
-    if (
-      workoutRow.hr_zone_light_sec != null ||
-      workoutRow.hr_zone_moderate_sec != null ||
-      workoutRow.hr_zone_vigorous_sec != null ||
-      workoutRow.hr_zone_peak_sec != null
-    ) {
-      const lightSec = Math.max(0, Math.round(workoutRow.hr_zone_light_sec ?? 0));
-      const moderateSec = Math.max(0, Math.round(workoutRow.hr_zone_moderate_sec ?? 0));
-      const vigorousSec = Math.max(0, Math.round(workoutRow.hr_zone_vigorous_sec ?? 0));
-      const peakSec = Math.max(0, Math.round(workoutRow.hr_zone_peak_sec ?? 0));
-      const totalSec = lightSec + moderateSec + vigorousSec + peakSec;
-      if (totalSec > 0) {
-        hrZones = { lightSec, moderateSec, vigorousSec, peakSec, totalSec };
-      }
-    }
-
-    const elevBonus = (workoutRow.elevation_gain_meters ?? 0) * 0.08;
-    const aerobicLoadScore = round1(
-      hrZones
-        ? (hrZones.lightSec / 60) * 0.4 +
-            (hrZones.moderateSec / 60) * 1.0 +
-            (hrZones.vigorousSec / 60) * 1.8 +
-            (hrZones.peakSec / 60) * 2.5 +
-            elevBonus
-        : workoutRow.active_zone_minutes != null && workoutRow.active_zone_minutes > 0
-          ? workoutRow.active_zone_minutes + elevBonus
-          : workoutRow.duration_minutes * 0.5 + elevBonus
-    );
-
-    let cardiacDriftPct: number | null = null;
-    let hasGpsTrack = workoutRow.gps_imported === 1;
-    let telPlaceLabel: string | null = null;
-    let telElevationGain: number | null = null;
-    let telAvgCadence: number | null = null;
-    let telMaxHr: number | null = null;
-    try {
-      const telRow = sqlite
-        .prepare('SELECT has_gps_track, place_label, summary_json FROM fitness_workout_telemetry WHERE workout_id = ? LIMIT 1')
-        .get(workoutId) as { has_gps_track: number; place_label: string | null; summary_json: string } | undefined;
-      if (telRow) {
-        hasGpsTrack = telRow.has_gps_track === 1;
-        telPlaceLabel = telRow.place_label;
-        const parsedSummary = safeJsonParse<{
-          cardiacDriftPct?: number | null;
-          elevationGainMeters?: number | null;
-          avgCadenceSpm?: number | null;
-          maxHrBpm?: number | null;
-        }>(telRow.summary_json, {});
-        if (typeof parsedSummary.cardiacDriftPct === 'number' && Number.isFinite(parsedSummary.cardiacDriftPct)) {
-          cardiacDriftPct = parsedSummary.cardiacDriftPct;
-        }
-        if (typeof parsedSummary.elevationGainMeters === 'number' && Number.isFinite(parsedSummary.elevationGainMeters)) {
-          telElevationGain = parsedSummary.elevationGainMeters;
-        }
-        if (typeof parsedSummary.avgCadenceSpm === 'number' && Number.isFinite(parsedSummary.avgCadenceSpm)) {
-          telAvgCadence = parsedSummary.avgCadenceSpm;
-        }
-        if (typeof parsedSummary.maxHrBpm === 'number' && Number.isFinite(parsedSummary.maxHrBpm)) {
-          telMaxHr = parsedSummary.maxHrBpm;
-        }
-      }
-    } catch {
-      // ignore optional telemetry table error
-    }
-
-    const effectiveElevation = workoutRow.elevation_gain_meters ?? telElevationGain;
-    const strideLengthMeters =
-      workoutRow.distance_meters != null &&
-      workoutRow.distance_meters >= 100 &&
-      workoutRow.steps != null &&
-      workoutRow.steps >= 100
-        ? round2(workoutRow.distance_meters / workoutRow.steps)
-        : null;
-
-    cardioSummary = {
-      distanceMeters: workoutRow.distance_meters != null ? round1(workoutRow.distance_meters) : null,
-      paceSecPerKm: workoutRow.pace_sec_per_km,
-      paceVsAvg90dPct,
-      distanceVsAvg90dPct,
-      elevationGainMeters: effectiveElevation != null ? round1(effectiveElevation) : null,
-      steps: workoutRow.steps,
-      cadenceAvgSpm: workoutRow.cadence_avg_spm ?? telAvgCadence,
-      strideLengthMeters,
-      avgHrBpm: workoutRow.avg_hr_bpm,
-      maxHrBpm: workoutRow.max_hr_bpm ?? telMaxHr,
-      activeZoneMinutes: workoutRow.active_zone_minutes,
-      aerobicLoadScore,
-      cardiacDriftPct,
-      routePlaceLabel: workoutRow.route_place_label ?? telPlaceLabel,
-      hasGpsTrack,
-      hrZones,
-    };
-  }
+  const cardioSummary: CoachPostWorkoutDebriefDTO['cardioSummary'] = isCardioOrOutdoorSession
+    ? buildPostWorkoutCardioSummary({ sqlite, workoutId, activityKind, workoutRow })
+    : null;
 
   const dayCheckinForWorkout = (dataset.dailyCheckins ?? []).find(
     (c) => c.dateIso === workoutRow.date_iso
@@ -595,25 +440,36 @@ export function buildPostWorkoutDebrief(params: {
     ? dayCheckinForWorkout.tags.includes('pre_workout')
     : workoutRow.pre_workout === 1;
 
+  const en = params.locale === 'en';
   const goalSleepHours = Math.round((dataset.goals.sleepMinutes / 60) * 10) / 10;
   const heavySleepHours = Math.min(14, Math.round((goalSleepHours + 0.5) * 10) / 10);
-  let sleepRec = `Apunta a ${goalSleepHours} h de sueño y buena hidratación para consolidar adaptaciones.`;
+  let sleepRec = en
+    ? `Aim for ${goalSleepHours} h of sleep and steady hydration to consolidate adaptations.`
+    : `Apunta a ${goalSleepHours} h de sueño y buena hidratación para consolidar adaptaciones.`;
   if (cardioSummary) {
-    sleepRec =
-      workoutRow.duration_minutes >= 75 || (workoutRow.elevation_gain_meters ?? 0) >= 150
+    sleepRec = en
+      ? workoutRow.duration_minutes >= 75 || (workoutRow.elevation_gain_meters ?? 0) >= 150
+        ? `Long aerobic session (${workoutRow.duration_minutes} min${workoutRow.elevation_gain_meters ? `, +${round1(workoutRow.elevation_gain_meters)} m` : ''}): prioritize water + electrolytes, carb-rich dinner and >= ${goalSleepHours} h of sleep. Consider lighter leg work over the next 24 h.`
+        : `Solid aerobic dose: stay hydrated and aim for ${goalSleepHours} h of sleep to consolidate recovery.`
+      : workoutRow.duration_minutes >= 75 || (workoutRow.elevation_gain_meters ?? 0) >= 150
         ? `Sesión aeróbica larga (${workoutRow.duration_minutes} min${workoutRow.elevation_gain_meters ? `, +${round1(workoutRow.elevation_gain_meters)} m` : ''}): prioriza agua + electrolitos, cena con carbohidratos y ≥ ${goalSleepHours} h de sueño. Valora moderar pierna pesada en las próximas 24 h.`
         : `Buena dosis aeróbica: mantén hidratación y apunta a ${goalSleepHours} h de sueño para consolidar la recuperación.`;
   } else if (activityKind === 'indoor_climbing') {
-    sleepRec =
-      sessionLoadScore >= 60 || completedRoutes.length >= 8
+    sleepRec = en
+      ? sessionLoadScore >= 60 || completedRoutes.length >= 8
+        ? `Demanding climbing session: prioritize >= ${heavySleepHours} h of sleep, hydration and 24–48 h before heavy pulling to recover forearms and tendons.`
+        : 'Climbing logged: take care of finger flexor and back recovery; avoid overloading pulling over the next 24–48 h.'
+      : sessionLoadScore >= 60 || completedRoutes.length >= 8
         ? `Sesión exigente de escalada: prioriza ≥ ${heavySleepHours} h de sueño, hidratación y deja 24–48 h de margen antes de tirón pesado para recuperar antebrazos y tendones.`
         : 'Escalada registrada: cuida la recuperación de flexores de dedos y espalda; evita sobrecargar el tirón en las próximas 24–48 h.';
   } else if ((acwrAfter != null && acwrAfter >= 1.3) || sessionLoadScore >= 80 || intraSetDropClass === 'high') {
-    sleepRec =
-      `Carga metabólica/neuromuscular exigente: prioriza ≥ ${heavySleepHours} h de sueño, proteína temprana y cena rica en carbohidratos.`;
+    sleepRec = en
+      ? `High metabolic/neuromuscular load: prioritize >= ${heavySleepHours} h of sleep, early protein and a carb-rich dinner.`
+      : `Carga metabólica/neuromuscular exigente: prioriza ≥ ${heavySleepHours} h de sueño, proteína temprana y cena rica en carbohidratos.`;
   } else if (usedPreWorkout) {
-    sleepRec =
-      'Usaste pre-entreno: evita cafeína adicional hoy y adelanta desconexión de pantallas para proteger el sueño profundo.';
+    sleepRec = en
+      ? 'You used pre-workout: skip additional caffeine today and wind down screens earlier to protect deep sleep.'
+      : 'Usaste pre-entreno: evita cafeína adicional hoy y adelanta desconexión de pantallas para proteger el sueño profundo.';
   }
 
   const cacheScope = `workout:${workoutId}`;
@@ -627,6 +483,7 @@ export function buildPostWorkoutDebrief(params: {
     durationMinutes: workoutRow.duration_minutes,
     activityKind,
     perceivedDifficulty: (workoutRow.perceived_difficulty as WorkoutPerceivedDifficulty | null) ?? null,
+    isDeload: workoutRow.is_deload === 1,
     totalSets,
     totalVolumeKg,
     prCount,
@@ -643,7 +500,16 @@ export function buildPostWorkoutDebrief(params: {
   };
 
   const locale: AppLocale = params.locale ?? 'es';
-  const compactContext = buildPostWorkoutCompactContext(baseCore);
+  const keyExercises = buildPostWorkoutKeyExercises({
+    sqlite,
+    workoutId,
+    dateIso: workoutRow.date_iso,
+    effSets,
+  });
+  const compactContext = buildPostWorkoutCompactContext(baseCore, {
+    notes: workoutRow.notes,
+    keyExercises,
+  });
   const inputHash = computeContextHash(locale === 'es' ? compactContext : { ...compactContext, locale });
   const cached = findCachedCoachRun<CoachPostWorkoutLlmDebriefDTO>({
     sqlite,
@@ -654,14 +520,28 @@ export function buildPostWorkoutDebrief(params: {
   });
 
   return {
-    ...baseCore,
-    llmDebrief: cached?.data ?? null,
-    llmRunId: cached ? cached.row.id : null,
-    llmCached: Boolean(cached),
-    llmModel: cached ? cached.row.model : null,
-    llmMs: cached?.totalMs ?? null,
-    llmLocale: cached ? cached.locale : null,
+    dto: {
+      ...baseCore,
+      llmDebrief: cached?.data ?? null,
+      llmRunId: cached ? cached.row.id : null,
+      llmCached: Boolean(cached),
+      llmModel: cached ? cached.row.model : null,
+      llmMs: cached?.totalMs ?? null,
+      llmLocale: cached ? cached.locale : null,
+    },
+    compactContext,
   };
+}
+
+export function buildPostWorkoutDebrief(params: {
+  sqlite: Database.Database;
+  dataset: PreWorkoutDataset;
+  workoutId: number;
+  model?: string;
+  timeZone: string;
+  locale?: AppLocale;
+}): CoachPostWorkoutDebriefDTO | null {
+  return buildPostWorkoutDebriefWithContext(params)?.dto ?? null;
 }
 
 const POST_WORKOUT_LLM_SCHEMA = {
@@ -713,7 +593,7 @@ export async function generatePostWorkoutDebrief(params: {
   locale?: AppLocale;
 }): Promise<CoachPostWorkoutDebriefDTO | null> {
   const locale: AppLocale = params.locale ?? 'es';
-  const base = buildPostWorkoutDebrief({
+  const built = buildPostWorkoutDebriefWithContext({
     sqlite: params.sqlite,
     dataset: params.dataset,
     workoutId: params.workoutId,
@@ -721,13 +601,12 @@ export async function generatePostWorkoutDebrief(params: {
     timeZone: params.timeZone,
     locale,
   });
-  if (!base) return null;
+  if (!built) return null;
+  const { dto: base, compactContext } = built;
 
   if (!params.forceRefresh && base.llmDebrief) {
     return base;
   }
-
-  const compactContext = buildPostWorkoutCompactContext(base);
   const langInstruction =
     locale === 'en'
       ? 'Summarize the just-finished session in clear, motivating ENGLISH strictly grounded in the provided metrics. Keep JSON keys intact.'
@@ -743,6 +622,7 @@ export async function generatePostWorkoutDebrief(params: {
     validate: validatePostWorkoutLlmDebrief,
   });
 
+  const softNumberCheck = verifyPostWorkoutDebriefNumbers(res.data, compactContext);
   const now = nowUnix();
   const cacheScope = `workout:${params.workoutId}`;
   const inputHash = computeContextHash(locale === 'es' ? compactContext : { ...compactContext, locale });
@@ -764,7 +644,13 @@ export async function generatePostWorkoutDebrief(params: {
       inputHash,
       JSON.stringify(compactContext),
       JSON.stringify(res.data),
-      JSON.stringify({ totalMs: res.ms, promptTokens: res.promptTokens, completionTokens: res.completionTokens, locale }),
+      JSON.stringify({
+        totalMs: res.ms,
+        promptTokens: res.promptTokens,
+        completionTokens: res.completionTokens,
+        locale,
+        numberCheck: softNumberCheck,
+      }),
       now,
       now
     );

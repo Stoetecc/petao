@@ -1,4 +1,5 @@
-import { HeartPulse, MapPin, Watch } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { HeartPulse, MapPin } from 'lucide-react';
 import type { CardioActivitySubtype, CardioRouteSessionItemDTO } from '../../../../shared/types.js';
 import { formatPace } from '../../../lib/fitness-constants.js';
 import { formatDateIso } from '../../../lib/format.js';
@@ -9,6 +10,8 @@ import {
   SUBTYPE_BADGE_CLS,
   type SubtypeFilter,
 } from './route-display-helpers.js';
+
+const PAGE_SIZE = 24;
 
 export function RoutesGallerySection(props: {
   allWorkouts: ReadonlyArray<CardioRouteSessionItemDTO>;
@@ -34,6 +37,14 @@ export function RoutesGallerySection(props: {
     selectWorkout,
   } = props;
   const selectedWorkout = selectedWorkoutId != null ? { id: selectedWorkoutId } : null;
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+
+  useEffect(() => {
+    setVisibleCount(PAGE_SIZE);
+  }, [subtypeFilter, placeFilter]);
+
+  const visibleWorkouts = filteredWorkouts.slice(0, visibleCount);
+  const remainingCount = Math.max(0, filteredWorkouts.length - visibleWorkouts.length);
 
   return (
     <>
@@ -102,8 +113,9 @@ export function RoutesGallerySection(props: {
               </button>
             </div>
           ) : (
+          <>
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
-            {filteredWorkouts.map((w) => {
+            {visibleWorkouts.map((w) => {
               const isSelected = selectedWorkout?.id === w.id;
               return (
                 <button
@@ -161,6 +173,18 @@ export function RoutesGallerySection(props: {
               );
             })}
           </div>
+          {remainingCount > 0 && (
+            <div className="pt-2 flex justify-center">
+              <button
+                type="button"
+                onClick={() => setVisibleCount((prev) => prev + PAGE_SIZE)}
+                className="px-4 py-2 rounded-xl bg-zinc-950/80 hover:bg-zinc-800 border border-zinc-700/80 text-xs font-medium text-teal-200 cursor-pointer transition-colors"
+              >
+                {t('routes.showMore', { n: remainingCount })}
+              </button>
+            </div>
+          )}
+          </>
           )}
         </section>
       )}

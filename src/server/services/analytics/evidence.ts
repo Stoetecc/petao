@@ -1,3 +1,4 @@
+import type { AppLocale } from '../../../shared/i18n.js';
 import type {
   CoachAnalyticsResponseDTO,
   CoachBodyPerimetersSummaryDTO,
@@ -46,7 +47,9 @@ export function buildEvidenceCatalog(params: {
   assimilationSeries: CoachAnalyticsResponseDTO['presets']['assimilation']['series'];
   postPeriodWakeup?: CoachPostPeriodWakeupDTO | null;
   checkinsSummary?: CoachCheckinSummaryDTO | null;
+  locale?: AppLocale;
 }): CoachEvidenceCatalogDTO {
+  const en = params.locale === 'en';
   const items: CoachEvidenceItemDTO[] = [];
   const byId: Record<string, CoachEvidenceItemDTO> = {};
 
@@ -74,7 +77,9 @@ export function buildEvidenceCatalog(params: {
       kind: 'correlation',
       domain: `${c.domainA} → ${c.domainB}`,
       title: c.label,
-      summary: `Spearman rho=${c.rho} (n=${c.n}, cobertura=${Math.round(c.coverage * 100)}%).`,
+      summary: en
+        ? `Spearman rho=${c.rho} (n=${c.n}, coverage=${Math.round(c.coverage * 100)}%).`
+        : `Spearman rho=${c.rho} (n=${c.n}, cobertura=${Math.round(c.coverage * 100)}%).`,
       metrics: {
         rho: c.rho,
         lagDays: c.lagDays,
@@ -135,8 +140,8 @@ export function buildEvidenceCatalog(params: {
     pushEvidence(items, byId, {
       id: `mrv:${curve.muscleGroup}`,
       kind: 'muscle_volume',
-      domain: 'entrenamiento',
-      title: `Volumen semanal de ${curve.label}`,
+      domain: en ? 'training' : 'entrenamiento',
+      title: en ? `Weekly volume for ${curve.label}` : `Volumen semanal de ${curve.label}`,
       summary: curve.interpretation,
       metrics: {
         currentWeeklySets: curve.currentWeeklySets,
@@ -147,7 +152,7 @@ export function buildEvidenceCatalog(params: {
         sweetSpotMaxSets: curve.sweetSpotMaxSets,
         status: curve.status,
       },
-      unit: 'series/sem',
+      unit: en ? 'sets/wk' : 'series/sem',
       direction:
         curve.status === 'sobre_volumen'
           ? 'up'
@@ -163,9 +168,11 @@ export function buildEvidenceCatalog(params: {
     pushEvidence(items, byId, {
       id: `ex:${ex.key}`,
       kind: 'exercise',
-      domain: 'entrenamiento',
+      domain: en ? 'training' : 'entrenamiento',
       title: `${ex.name}${ex.equipment ? ` (${ex.equipment})` : ''}`,
-      summary: `${ex.trend}: ${ex.startValue ?? '—'} → ${ex.latestValue ?? '—'} ${ex.unitLabel} en ${ex.sessionsCount} sesiones.`,
+      summary: en
+        ? `${ex.trend}: ${ex.startValue ?? '—'} → ${ex.latestValue ?? '—'} ${ex.unitLabel} across ${ex.sessionsCount} sessions.`
+        : `${ex.trend}: ${ex.startValue ?? '—'} → ${ex.latestValue ?? '—'} ${ex.unitLabel} en ${ex.sessionsCount} sesiones.`,
       metrics: {
         startValue: ex.startValue,
         latestValue: ex.latestValue,
@@ -188,14 +195,16 @@ export function buildEvidenceCatalog(params: {
       pushEvidence(items, byId, {
         id: 'climb:summary',
         kind: 'exercise',
-        domain: 'escalada',
-        title: 'Escalada indoor en el periodo',
+        domain: en ? 'climbing' : 'escalada',
+        title: en ? 'Indoor climbing in period' : 'Escalada indoor en el periodo',
         summary: [
-          `${cl.sessionsCount} sesiones (${cl.totalMinutes} min)`,
+          en ? `${cl.sessionsCount} sessions (${cl.totalMinutes} min)` : `${cl.sessionsCount} sesiones (${cl.totalMinutes} min)`,
           cl.totalRoutes > 0
-            ? `${cl.completedRoutes}/${cl.totalRoutes} rutas encadenadas${cl.sendRatePct != null ? ` (${cl.sendRatePct}%)` : ''}`
+            ? en
+              ? `${cl.completedRoutes}/${cl.totalRoutes} routes sent${cl.sendRatePct != null ? ` (${cl.sendRatePct}%)` : ''}`
+              : `${cl.completedRoutes}/${cl.totalRoutes} rutas encadenadas${cl.sendRatePct != null ? ` (${cl.sendRatePct}%)` : ''}`
             : null,
-          cl.bestGradeLabel ? `grado máx. ${cl.bestGradeLabel}` : null,
+          cl.bestGradeLabel ? (en ? `max grade ${cl.bestGradeLabel}` : `grado máx. ${cl.bestGradeLabel}`) : null,
           cl.flashRatePct != null ? `flash ${cl.flashRatePct}%` : null,
         ]
           .filter(Boolean)
@@ -258,8 +267,10 @@ export function buildEvidenceCatalog(params: {
       id: 'cardio:summary',
       kind: 'session_quality',
       domain: 'cardio',
-      title: 'Cardio y rutas GPS del periodo',
-      summary: `${cs.sessionsCount} ${cs.sessionsCount === 1 ? 'sesión' : 'sesiones'}${cs.totalDistanceKm > 0 ? ` · ${cs.totalDistanceKm} km` : ''}${cs.totalElevationGainMeters > 0 ? ` · +${cs.totalElevationGainMeters} m` : ''}${cs.avgHrBpm != null ? ` · FC media ${cs.avgHrBpm} bpm` : ''}${cs.avgCardiacDriftPct != null ? ` · deriva ${cs.avgCardiacDriftPct}%` : ''}.`,
+      title: en ? 'Cardio & GPS routes in period' : 'Cardio y rutas GPS del periodo',
+      summary: en
+        ? `${cs.sessionsCount} ${cs.sessionsCount === 1 ? 'session' : 'sessions'}${cs.totalDistanceKm > 0 ? ` · ${cs.totalDistanceKm} km` : ''}${cs.totalElevationGainMeters > 0 ? ` · +${cs.totalElevationGainMeters} m` : ''}${cs.avgHrBpm != null ? ` · Avg HR ${cs.avgHrBpm} bpm` : ''}${cs.avgCardiacDriftPct != null ? ` · drift ${cs.avgCardiacDriftPct}%` : ''}.`
+        : `${cs.sessionsCount} ${cs.sessionsCount === 1 ? 'sesión' : 'sesiones'}${cs.totalDistanceKm > 0 ? ` · ${cs.totalDistanceKm} km` : ''}${cs.totalElevationGainMeters > 0 ? ` · +${cs.totalElevationGainMeters} m` : ''}${cs.avgHrBpm != null ? ` · FC media ${cs.avgHrBpm} bpm` : ''}${cs.avgCardiacDriftPct != null ? ` · deriva ${cs.avgCardiacDriftPct}%` : ''}.`,
       metrics: {
         sessionsCount: cs.sessionsCount,
         totalDistanceKm: cs.totalDistanceKm,
@@ -288,9 +299,11 @@ export function buildEvidenceCatalog(params: {
     pushEvidence(items, byId, {
       id: 'body:weight_ema',
       kind: 'body',
-      domain: 'composicion',
-      title: 'Tendencia de peso (EMA)',
-      summary: `Peso EMA ${params.bodyKpis.emaWeightKg} kg${params.bodyKpis.weeklyRateKg != null ? ` (${params.bodyKpis.weeklyRateKg > 0 ? `+${params.bodyKpis.weeklyRateKg}` : params.bodyKpis.weeklyRateKg} kg/sem)` : ''}.`,
+      domain: en ? 'body_composition' : 'composicion',
+      title: en ? 'Weight trend (EMA)' : 'Tendencia de peso (EMA)',
+      summary: en
+        ? `EMA weight ${params.bodyKpis.emaWeightKg} kg${params.bodyKpis.weeklyRateKg != null ? ` (${params.bodyKpis.weeklyRateKg > 0 ? `+${params.bodyKpis.weeklyRateKg}` : params.bodyKpis.weeklyRateKg} kg/wk)` : ''}.`
+        : `Peso EMA ${params.bodyKpis.emaWeightKg} kg${params.bodyKpis.weeklyRateKg != null ? ` (${params.bodyKpis.weeklyRateKg > 0 ? `+${params.bodyKpis.weeklyRateKg}` : params.bodyKpis.weeklyRateKg} kg/sem)` : ''}.`,
       metrics: {
         latestWeightKg: params.bodyKpis.latestWeightKg,
         emaWeightKg: params.bodyKpis.emaWeightKg,
@@ -323,13 +336,13 @@ export function buildEvidenceCatalog(params: {
     pushEvidence(items, byId, {
       id: 'body:perimeters',
       kind: 'body',
-      domain: 'composicion',
-      title: 'Perímetros y masa muscular',
+      domain: en ? 'body_composition' : 'composicion',
+      title: en ? 'Perimeters & muscle mass' : 'Perímetros y masa muscular',
       summary: [
-        bp.waistCm != null ? `Cintura ${bp.waistCm} cm` : null,
-        bp.muscleMassKg != null ? `Masa muscular ${bp.muscleMassKg} kg` : null,
-        bp.armCm != null ? `Brazo ${bp.armCm} cm` : null,
-        bp.thighCm != null ? `Muslo ${bp.thighCm} cm` : null,
+        bp.waistCm != null ? `${en ? 'Waist' : 'Cintura'} ${bp.waistCm} cm` : null,
+        bp.muscleMassKg != null ? `${en ? 'Muscle mass' : 'Masa muscular'} ${bp.muscleMassKg} kg` : null,
+        bp.armCm != null ? `${en ? 'Arm' : 'Brazo'} ${bp.armCm} cm` : null,
+        bp.thighCm != null ? `${en ? 'Thigh' : 'Muslo'} ${bp.thighCm} cm` : null,
       ]
         .filter(Boolean)
         .join(' · '),
@@ -354,22 +367,28 @@ export function buildEvidenceCatalog(params: {
     const pct = bp.watchUncertaintyPct ?? 15;
     const intakePart =
       bp.implicitIntakeRange != null
-        ? ` · Ingesta implícita ${bp.implicitIntakeRange[0]}–${bp.implicitIntakeRange[1]} kcal/día (±${pct}% reloj)`
+        ? en
+          ? ` · Implicit intake ${bp.implicitIntakeRange[0]}–${bp.implicitIntakeRange[1]} kcal/day (±${pct}% watch)`
+          : ` · Ingesta implícita ${bp.implicitIntakeRange[0]}–${bp.implicitIntakeRange[1]} kcal/día (±${pct}% reloj)`
         : bp.implicitIntakeKcal != null
-          ? ` · Ingesta implícita ~${bp.implicitIntakeKcal} kcal/día (±${pct}% reloj)`
+          ? en
+            ? ` · Implicit intake ~${bp.implicitIntakeKcal} kcal/day (±${pct}% watch)`
+            : ` · Ingesta implícita ~${bp.implicitIntakeKcal} kcal/día (±${pct}% reloj)`
           : '';
     pushEvidence(items, byId, {
       id: 'body:tdee',
       kind: 'body',
-      domain: 'composicion',
-      title: 'Balance energético implícito',
-      summary: `Balance estimado ${bp.implicitEnergyBalanceKcal > 0 ? `+${bp.implicitEnergyBalanceKcal}` : bp.implicitEnergyBalanceKcal} kcal/día${intakePart}.`,
+      domain: en ? 'body_composition' : 'composicion',
+      title: en ? 'Implicit energy balance' : 'Balance energético implícito',
+      summary: en
+        ? `Estimated balance ${bp.implicitEnergyBalanceKcal > 0 ? `+${bp.implicitEnergyBalanceKcal}` : bp.implicitEnergyBalanceKcal} kcal/day${intakePart}.`
+        : `Balance estimado ${bp.implicitEnergyBalanceKcal > 0 ? `+${bp.implicitEnergyBalanceKcal}` : bp.implicitEnergyBalanceKcal} kcal/día${intakePart}.`,
       metrics: {
         implicitEnergyBalanceKcal: bp.implicitEnergyBalanceKcal,
         implicitIntakeKcal: bp.implicitIntakeKcal,
         watchUncertaintyPct: pct,
       },
-      unit: 'kcal/día',
+      unit: en ? 'kcal/day' : 'kcal/día',
       direction: bp.implicitEnergyBalanceKcal >= 0 ? 'up' : 'down',
       confidence: 'media',
     });
@@ -384,13 +403,23 @@ export function buildEvidenceCatalog(params: {
     pushEvidence(items, byId, {
       id: 'quality:sessions',
       kind: 'session_quality',
-      domain: 'entrenamiento',
-      title: 'Calidad y eficiencia de sesión (60d)',
+      domain: en ? 'training' : 'entrenamiento',
+      title: en ? 'Session quality & efficiency (60d)' : 'Calidad y eficiencia de sesión (60d)',
       summary: [
-        sq.avgIntraSetRepDropPct != null ? `Caída intra-sesión ${sq.avgIntraSetRepDropPct}% reps` : null,
-        sq.avgCardiacEfficiency != null ? `Eficiencia FC ${sq.avgCardiacEfficiency}` : null,
+        sq.avgIntraSetRepDropPct != null
+          ? en
+            ? `Intra-session drop ${sq.avgIntraSetRepDropPct}% reps`
+            : `Caída intra-sesión ${sq.avgIntraSetRepDropPct}% reps`
+          : null,
+        sq.avgCardiacEfficiency != null
+          ? en
+            ? `HR efficiency ${sq.avgCardiacEfficiency}`
+            : `Eficiencia FC ${sq.avgCardiacEfficiency}`
+          : null,
         sq.cardiacEfficiencyTrendPct != null
-          ? `Tendencia eficiencia ${sq.cardiacEfficiencyTrendPct > 0 ? `+${sq.cardiacEfficiencyTrendPct}` : sq.cardiacEfficiencyTrendPct}%`
+          ? en
+            ? `Efficiency trend ${sq.cardiacEfficiencyTrendPct > 0 ? `+${sq.cardiacEfficiencyTrendPct}` : sq.cardiacEfficiencyTrendPct}%`
+            : `Tendencia eficiencia ${sq.cardiacEfficiencyTrendPct > 0 ? `+${sq.cardiacEfficiencyTrendPct}` : sq.cardiacEfficiencyTrendPct}%`
           : null,
       ]
         .filter(Boolean)
@@ -424,16 +453,16 @@ export function buildEvidenceCatalog(params: {
     pushEvidence(items, byId, {
       id: `day:${p.dateIso}`,
       kind: 'day',
-      domain: 'diario',
-      title: `Registro del ${p.dateIso}`,
+      domain: en ? 'daily' : 'diario',
+      title: en ? `Log for ${p.dateIso}` : `Registro del ${p.dateIso}`,
       summary: [
         p.hrvMs != null ? `HRV ${p.hrvMs} ms` : null,
-        p.rhrBpm != null ? `FC rep ${p.rhrBpm} ppm` : null,
+        p.rhrBpm != null ? `${en ? 'RHR' : 'FC rep'} ${p.rhrBpm} ${en ? 'bpm' : 'ppm'}` : null,
         p.readinessScore != null ? `Readiness ${p.readinessScore}` : null,
-        p.workoutLabel ? `Entreno: ${p.workoutLabel}` : null,
+        p.workoutLabel ? `${en ? 'Workout' : 'Entreno'}: ${p.workoutLabel}` : null,
       ]
         .filter(Boolean)
-        .join(' · ') || 'Sin registros destacados',
+        .join(' · ') || (en ? 'No standout logs' : 'Sin registros destacados'),
       metrics: {
         hrvMs: p.hrvMs,
         rhrBpm: p.rhrBpm,
@@ -456,13 +485,15 @@ export function buildEvidenceCatalog(params: {
     pushEvidence(items, byId, {
       id: `wakeup:${w.dateIso}`,
       kind: 'day',
-      domain: 'despertar',
-      title: `Despertar post-periodo (${w.dateIso})`,
+      domain: en ? 'wake-up' : 'despertar',
+      title: en ? `Post-period wake-up (${w.dateIso})` : `Despertar post-periodo (${w.dateIso})`,
       summary: [
-        `Sueño ${h}h ${m}min (${w.sleepMinutes} min, ${deltaSign} min vs objetivo)`,
-        w.waketimeClock ? `despertar ${w.waketimeClock}` : null,
+        en
+          ? `Sleep ${h}h ${m}min (${w.sleepMinutes} min, ${deltaSign} min vs goal)`
+          : `Sueño ${h}h ${m}min (${w.sleepMinutes} min, ${deltaSign} min vs objetivo)`,
+        w.waketimeClock ? `${en ? 'wake' : 'despertar'} ${w.waketimeClock}` : null,
         w.hrvMs != null ? `HRV ${w.hrvMs} ms` : null,
-        w.restingHrBpm != null ? `FC rep ${w.restingHrBpm} ppm` : null,
+        w.restingHrBpm != null ? `${en ? 'RHR' : 'FC rep'} ${w.restingHrBpm} ${en ? 'bpm' : 'ppm'}` : null,
         w.readiness.score != null ? `Readiness ${w.readiness.score}` : null,
       ]
         .filter(Boolean)
@@ -489,13 +520,13 @@ export function buildEvidenceCatalog(params: {
     pushEvidence(items, byId, {
       id: 'checkin:latest',
       kind: 'checkin',
-      domain: 'check-in diario',
+      domain: en ? 'daily check-in' : 'check-in diario',
       title: `Micro check-in (${latest.dateIso})`,
       summary: [
-        latest.energyScore != null ? `Energía ${latest.energyScore}/5` : null,
-        latest.stressScore != null ? `Estrés ${latest.stressScore}/5` : null,
-        latest.tags.length > 0 ? `Etiquetas: ${latest.tags.join(', ')}` : null,
-        cs.avgEnergy7d != null ? `Media energía 7d: ${cs.avgEnergy7d}/5` : null,
+        latest.energyScore != null ? `${en ? 'Energy' : 'Energía'} ${latest.energyScore}/5` : null,
+        latest.stressScore != null ? `${en ? 'Stress' : 'Estrés'} ${latest.stressScore}/5` : null,
+        latest.tags.length > 0 ? `${en ? 'Tags' : 'Etiquetas'}: ${latest.tags.join(', ')}` : null,
+        cs.avgEnergy7d != null ? `${en ? '7d avg energy' : 'Media energía 7d'}: ${cs.avgEnergy7d}/5` : null,
       ]
         .filter(Boolean)
         .join(' · '),
@@ -519,8 +550,8 @@ export function buildEvidenceCatalog(params: {
     pushEvidence(items, byId, {
       id: 'checkin:discomforts',
       kind: 'checkin',
-      domain: 'molestias',
-      title: 'Molestias articulares/musculares recientes',
+      domain: en ? 'discomforts' : 'molestias',
+      title: en ? 'Recent joint/muscle discomfort' : 'Molestias articulares/musculares recientes',
       summary: ad
         .map((d) => `${d.label} (${d.severity}/3, ${d.daysInLast7d}d/7d)`)
         .join(' · '),

@@ -586,12 +586,29 @@ export function mergeLiveWorkoutDrafts(
       ? Math.min(...validStartedAt)
       : Math.max(serverDraft.startedAt || 0, incomingDraft.startedAt || 0);
 
+  const resolvedIsDeload =
+    metaWinner.isDeload !== undefined
+      ? metaWinner.isDeload
+      : incomingDraft.isDeload !== undefined
+        ? incomingDraft.isDeload
+        : serverDraft.isDeload;
+
   return {
     ...metaWinner,
     clientRequestId: incomingDraft.clientRequestId,
     sessionKind: incomingDraft.sessionKind ?? serverDraft.sessionKind ?? 'strength',
     routineId: metaWinner.routineId ?? serverDraft.routineId ?? incomingDraft.routineId ?? null,
     startedAt,
+    ...(resolvedIsDeload !== undefined ? { isDeload: resolvedIsDeload } : {}),
+    ...(incomingDraft.preDeloadSetsByBlockUid !== undefined ||
+    serverDraft.preDeloadSetsByBlockUid !== undefined
+      ? {
+          preDeloadSetsByBlockUid:
+            metaWinner.preDeloadSetsByBlockUid !== undefined
+              ? metaWinner.preDeloadSetsByBlockUid
+              : incomingDraft.preDeloadSetsByBlockUid ?? serverDraft.preDeloadSetsByBlockUid,
+        }
+      : {}),
     climbingPlan: incomingDraft.climbingPlan ?? serverDraft.climbingPlan ?? null,
     tacticalBriefing: incomingDraft.tacticalBriefing ?? serverDraft.tacticalBriefing ?? null,
     restAlertSec:

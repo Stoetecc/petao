@@ -98,14 +98,14 @@ export function RoutineEditorCard({
           value={rtName}
           onChange={(e) => onRtNameChange(e.target.value)}
           placeholder={t('routines.namePlaceholder')}
-          className="rounded-xl bg-zinc-950 border border-zinc-800 px-3 py-2 text-xs text-zinc-100"
+          className="rounded-xl bg-zinc-950 border border-zinc-800 px-3 py-2 text-base sm:text-xs text-zinc-100"
         />
         <input
           type="text"
           value={rtDesc}
           onChange={(e) => onRtDescChange(e.target.value)}
           placeholder={t('routines.descPlaceholder')}
-          className="rounded-xl bg-zinc-950 border border-zinc-800 px-3 py-2 text-xs text-zinc-200"
+          className="rounded-xl bg-zinc-950 border border-zinc-800 px-3 py-2 text-base sm:text-xs text-zinc-200"
         />
         <input
           type="color"
@@ -158,7 +158,7 @@ export function RoutineEditorCard({
                       )
                     )
                   }
-                  className="mt-0.5 rounded-lg bg-zinc-900 border border-zinc-800 px-2 py-1 text-xs text-zinc-100"
+                  className="mt-0.5 rounded-lg bg-zinc-900 border border-zinc-800 px-2 py-1 text-base sm:text-xs text-zinc-100"
                 />
               </label>
               <label className="flex flex-col text-[10px] text-zinc-500">
@@ -189,7 +189,7 @@ export function RoutineEditorCard({
                       )
                     )
                   }
-                  className="mt-0.5 rounded-lg bg-zinc-900 border border-zinc-800 px-2 py-1 text-xs text-zinc-100"
+                  className="mt-0.5 rounded-lg bg-zinc-900 border border-zinc-800 px-2 py-1 text-base sm:text-xs text-zinc-100"
                 />
               </label>
               <label className="flex flex-col text-[10px] text-zinc-500">
@@ -207,7 +207,7 @@ export function RoutineEditorCard({
                     )
                   }
                   placeholder="—"
-                  className="mt-0.5 rounded-lg bg-zinc-900 border border-zinc-800 px-2 py-1 text-xs text-zinc-100"
+                  className="mt-0.5 rounded-lg bg-zinc-900 border border-zinc-800 px-2 py-1 text-base sm:text-xs text-zinc-100"
                 />
               </label>
               <div className="flex items-center gap-1 justify-end">
@@ -268,7 +268,7 @@ export function RoutineEditorCard({
               onChange={(e) => onPickerSearchChange(e.target.value)}
               placeholder={t('routines.pickerPlaceholder')}
               aria-label={t('routines.pickerPlaceholder')}
-              className="w-full rounded-lg bg-zinc-900 border border-zinc-800 pl-8 pr-2.5 py-1.5 text-xs text-zinc-200"
+              className="w-full rounded-lg bg-zinc-900 border border-zinc-800 pl-8 pr-2.5 py-1.5 text-base sm:text-xs text-zinc-200"
             />
           </div>
         </div>

@@ -1,8 +1,14 @@
 # Petao
 
+[![CI](https://github.com/Stoetecc/petao/actions/workflows/ci.yml/badge.svg)](https://github.com/Stoetecc/petao/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/Stoetecc/petao?color=10b981)](https://github.com/Stoetecc/petao/releases/latest)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Node 22](https://img.shields.io/badge/Node.js-22_LTS-339933?logo=node.js&logoColor=white)](Dockerfile)
+[![Docker](https://img.shields.io/badge/Docker-amd64_%7C_arm64-2496ED?logo=docker&logoColor=white)](docker-compose.yml)
+
 Self-hosted, offline-first PWA (plus native Wear OS companion app) for **strength**, **indoor climbing**, and **GPS cardio** tracking, body composition, biometric health telemetry, and **local-LLM physiological coaching**.
 
-> **Languages:** Full **English & Spanish (`EN` / `ES`)** UI with independent regional date/time preferences. · [Leer en español](README.es.md) · [Manual de usuario completo (ES)](docs/GUIA_USUARIO.md)
+> **Languages:** Full **English & Spanish (`EN` / `ES`)** UI with independent regional date/time preferences. · [Leer en español](README.es.md) · [Manual de usuario completo (ES)](docs/GUIA_USUARIO.md) · [Changelog](CHANGELOG.md)
 
 ![Petao — Train Dashboard](docs/guia/02-entrenar-desktop.png)
 

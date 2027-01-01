@@ -1,3 +1,5 @@
+import { getLocalizedMuscleGroupLabel } from '../../../shared/domain-i18n.js';
+import type { AppLocale } from '../../../shared/i18n.js';
 import { round1 } from '../../../shared/math.js';
 import { MUSCLE_GROUP_LABELS, STRENGTH_MUSCLE_GROUPS } from '../../../shared/muscle-taxonomy.js';
 import type {
@@ -38,7 +40,9 @@ export function computeMuscleFreshness(params: {
   todayIso: string;
   nowEpochSec: number;
   workouts: WorkoutLogRow[];
+  locale?: AppLocale;
 }): CoachMuscleFreshnessDTO[] {
+  const en = params.locale === 'en';
   const window7Start = shiftDateIso(params.todayIso, -6);
   const climbingCutoffIso = shiftDateIso(params.todayIso, -2);
 
@@ -167,7 +171,7 @@ export function computeMuscleFreshness(params: {
 
     return {
       muscleGroup: mg,
-      label: MUSCLE_LABELS[mg] ?? mg,
+      label: en ? getLocalizedMuscleGroupLabel(mg, 'en') : (MUSCLE_LABELS[mg] ?? mg),
       effectiveSets7d: sets7d,
       lastTrainedDateIso: last?.dateIso ?? null,
       hoursSinceLast,

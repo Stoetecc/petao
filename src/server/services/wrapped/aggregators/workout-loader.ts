@@ -1,10 +1,10 @@
 import type Database from 'better-sqlite3';
+import { normalizeClimbingColors, normalizeManualClimbingGrade } from '../../../../shared/climbing.js';
 import {
-  formatClimbingRouteLabel,
-  formatClimbingRouteShortBadge,
-  normalizeClimbingColors,
-  normalizeManualClimbingGrade,
-} from '../../../../shared/climbing.js';
+  formatLocalizedClimbingRouteLabel,
+  formatLocalizedClimbingRouteShortBadge,
+} from '../../../../shared/domain-i18n.js';
+import type { AppLocale } from '../../../../shared/i18n.js';
 import {
   inferExerciseClassification,
   isValidMuscleSubgroup,
@@ -71,7 +71,8 @@ export interface LoadedWrappedRoute {
 export function loadWrappedWorkoutsWithDetails(
   sqlite: Database.Database,
   yearStart: string,
-  yearEnd: string
+  yearEnd: string,
+  locale: AppLocale = 'es'
 ): {
   workoutRows: LoadedWrappedWorkoutRow[];
   setsByWorkout: Map<number, LoadedWrappedSet[]>;
@@ -249,8 +250,8 @@ export function loadWrappedWorkoutsWithDetails(
         colors,
         manualGrade,
         gradeScore: r.grade_score,
-        displayLabel: formatClimbingRouteLabel({ colors, manualGrade }),
-        shortBadge: formatClimbingRouteShortBadge({ colors, manualGrade }),
+        displayLabel: formatLocalizedClimbingRouteLabel({ colors, manualGrade }, locale),
+        shortBadge: formatLocalizedClimbingRouteShortBadge({ colors, manualGrade }, locale),
         attempts: r.attempts,
         isCompleted: r.is_completed === 1,
         isPr: r.is_pr === 1,
@@ -270,10 +271,15 @@ export function computeWrappedYearOverYear(
     totalWorkouts: number;
     totalHours: number;
     volumeTons: number;
+    cutoffMmDd?: string | null;
   }
 ): AnnualWrappedPayloadDTO['overview']['yearOverYear'] {
-  const { year, totalWorkouts, totalHours, volumeTons } = params;
+  const { year, totalWorkouts, totalHours, volumeTons, cutoffMmDd = null } = params;
   const prevYear = year - 1;
+  const prevStart = `${prevYear}-01-01`;
+  const isYtd = Boolean(cutoffMmDd && /^\d{2}-\d{2}$/.test(cutoffMmDd) && cutoffMmDd < '12-31');
+  const prevEnd = isYtd ? `${prevYear}-${cutoffMmDd}` : `${prevYear}-12-31`;
+
   const prevWorkoutRows = sqlite
     .prepare(
       `SELECT w.id, w.name, w.source, w.exercise_type, w.duration_minutes,
@@ -281,7 +287,7 @@ export function computeWrappedYearOverYear(
        FROM fitness_workouts w
        WHERE w.date_iso >= ? AND w.date_iso <= ?`
     )
-    .all(`${prevYear}-01-01`, `${prevYear}-12-31`) as Array<{
+    .all(prevStart, prevEnd) as Array<{
     id: number;
     name: string;
     source: string;
@@ -307,7 +313,7 @@ export function computeWrappedYearOverYear(
     const placeholders = slice.map(() => '?').join(',');
     const prevSets = sqlite
       .prepare(
-        `SELECT s.weight_kg, s.reps, e.load_mode, COALESCE(s.equipment, e.equipment) AS eff_equipment
+        `SELECT s.weight_kg, s.reps, e.name AS exercise_name, e.load_mode, COALESCE(s.equipment, e.equipment) AS eff_equipment
          FROM fitness_workout_sets s
          JOIN fitness_exercises e ON e.id = s.exercise_id
          WHERE s.workout_id IN (${placeholders}) AND s.is_completed = 1 AND s.set_type != 'warmup'`
@@ -315,6 +321,7 @@ export function computeWrappedYearOverYear(
       .all(...slice) as Array<{
       weight_kg: number;
       reps: number;
+      exercise_name: string;
       load_mode: string;
       eff_equipment: string | null;
     }>;
@@ -323,7 +330,8 @@ export function computeWrappedYearOverYear(
         (ps.load_mode || 'weight') as ExerciseLoadMode,
         round1(ps.weight_kg),
         ps.reps,
-        ps.eff_equipment as ExerciseEquipment | null
+        ps.eff_equipment as ExerciseEquipment | null,
+        ps.exercise_name
       );
     }
   }
@@ -332,12 +340,17 @@ export function computeWrappedYearOverYear(
     prevValidWorkouts.reduce((acc, pw) => acc + Math.max(0, pw.duration_minutes), 0) / 60
   );
   const prevVolumeTons = round1(prevVolumeKg / 1000);
+  const workoutsDelta = totalWorkouts - prevWorkoutsCount;
   return {
     prevYear,
-    workoutsDelta: totalWorkouts - prevWorkoutsCount,
-    workoutsDeltaPct: Math.round(((totalWorkouts - prevWorkoutsCount) / prevWorkoutsCount) * 100),
+    workoutsDelta,
+    // Evita porcentajes grotescos (+900%) cuando el año previo tuvo muy poca muestra
+    workoutsDeltaPct:
+      prevWorkoutsCount >= 8 ? Math.round((workoutsDelta / prevWorkoutsCount) * 100) : null,
     volumeTonsDelta:
       volumeTons > 0 || prevVolumeTons > 0 ? round1(volumeTons - prevVolumeTons) : null,
     totalHoursDelta: round1(totalHours - prevTotalHours),
+    isYtdComparison: isYtd,
+    cutoffMmDd: isYtd ? cutoffMmDd : null,
   };
 }

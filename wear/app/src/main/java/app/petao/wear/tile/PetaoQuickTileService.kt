@@ -17,6 +17,7 @@ import androidx.wear.tiles.RequestBuilders
 import androidx.wear.tiles.TileBuilders
 import androidx.wear.tiles.TileService
 import app.petao.wear.MainActivity
+import app.petao.wear.R
 import app.petao.wear.data.LocalWorkoutStore
 import app.petao.wear.model.WorkoutDomainLogic
 import com.google.common.util.concurrent.Futures
@@ -34,14 +35,18 @@ class PetaoQuickTileService : TileService() {
         val state = LocalWorkoutStore(applicationContext).load()
         val draft = state.localDraft
         val firstRoutine = state.cachedRoutines.firstOrNull()?.name
+        val isEn = WorkoutDomainLogic.isEnglishLocale()
         val hasActive = draft != null
         val titleText = if (hasActive) {
-            draft!!.name.ifBlank { if (draft.sessionKind == "indoor_climbing") "Escalada" else "Entreno activo" }
+            draft!!.name.ifBlank {
+                if (draft.sessionKind == "indoor_climbing") getString(R.string.common_climbing)
+                else getString(R.string.common_active_workout)
+            }
         } else {
-            "Petao"
+            getString(R.string.app_name)
         }
-        val subtitleText = WorkoutDomainLogic.formatTileSubtitle(draft, firstRoutine)
-        val chipLabel = if (hasActive) "Volver" else "Entrenar"
+        val subtitleText = WorkoutDomainLogic.formatTileSubtitle(draft, firstRoutine, isEnglish = isEn)
+        val chipLabel = if (hasActive) getString(R.string.tile_chip_resume) else getString(R.string.tile_chip_train)
         val accentColor = if (hasActive) 0xFF34D399.toInt() else 0xFFF59E0B.toInt()
 
         val launchClickable = ModifiersBuilders.Clickable.Builder()
@@ -79,7 +84,7 @@ class PetaoQuickTileService : TileService() {
 
         val layout = PrimaryLayout.Builder(requestParams.deviceConfiguration)
             .setPrimaryLabelTextContent(
-                Text.Builder(this, if (hasActive) "EN CURSO" else "GIMNASIO")
+                Text.Builder(this, if (hasActive) getString(R.string.tile_status_active) else getString(R.string.tile_status_idle))
                     .setTypography(Typography.TYPOGRAPHY_CAPTION2)
                     .setColor(argb(accentColor))
                     .build()

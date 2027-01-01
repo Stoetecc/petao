@@ -69,6 +69,7 @@ export interface AggregatedExerciseInWorkout {
   bestLoadLabel: string | null;
   estimated1RmKg: number | null;
   rirAdjusted1RmKg: number | null;
+  hasExplicitRir: boolean;
   capacityScore: number | null;
   volumeKg: number | null;
   avgRir: number | null;
@@ -122,7 +123,9 @@ export function summarizeWorkout(w: WorkoutLogRow): ComputedWorkoutSummary {
   const effective = completed.filter((s) => s.setType !== 'warmup');
   const volumeKg = round1(
     effective.reduce(
-      (acc, s) => acc + computeEffectiveSetVolumeKg(s.loadMode, s.weightKg, s.reps, s.equipment),
+      (acc, s) =>
+        acc +
+        computeEffectiveSetVolumeKg(s.loadMode, s.weightKg, s.reps, s.equipment, s.exerciseName),
       0
     )
   );
@@ -196,7 +199,13 @@ export function summarizeWorkout(w: WorkoutLogRow): ComputedWorkoutSummary {
           bestWeight = round1(s.weightKg);
         }
         if (s.loadMode === 'weight') {
-          exVolume += computeEffectiveSetVolumeKg(s.loadMode, s.weightKg, s.reps, s.equipment);
+          exVolume += computeEffectiveSetVolumeKg(
+            s.loadMode,
+            s.weightKg,
+            s.reps,
+            s.equipment,
+            s.exerciseName
+          );
           const est = computeEstimated1Rm(s.weightKg, s.reps);
           if (est > best1Rm) best1Rm = est;
           const adj = computeRirAdjustedEstimated1Rm(s.weightKg, s.reps, effectiveRir);
@@ -233,6 +242,9 @@ export function summarizeWorkout(w: WorkoutLogRow): ComputedWorkoutSummary {
       bestLoadLabel: first.loadMode === 'options' ? bestLoadLabel : null,
       estimated1RmKg: first.loadMode === 'weight' ? round1(best1Rm) : null,
       rirAdjusted1RmKg: first.loadMode === 'weight' ? round1(bestRirAdj1Rm) : null,
+      hasExplicitRir: sets.some(
+        (s) => s.setType === 'failure' || (s.rir != null && Number.isFinite(s.rir))
+      ),
       capacityScore: bestCapacity > 0 ? round1(bestCapacity) : null,
       volumeKg: first.loadMode === 'weight' ? round1(exVolume) : null,
       avgRir: exRirs.length > 0 ? round1(mean(exRirs)!) : null,

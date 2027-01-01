@@ -207,53 +207,100 @@ export interface AnnualWrappedNarrativeDTO {
   model?: string | null;
 }
 
-export interface AnnualWrappedRpgStatsDTO {
-  str: number;
-  dex: number;
-  con: number;
-  sta: number;
-  wis: number;
-  brd: number;
+export type AnnualWrappedMovementPatternId = 'push' | 'pull' | 'knee' | 'hinge' | 'core';
+
+export type AnnualWrappedAthleticTier = 'base' | 'consolidado' | 'avanzado' | 'elite';
+
+export interface AnnualWrappedAthleticRadarDTO {
+  consistency: number;
+  strength: number;
+  endurance: number;
+  progression: number;
+  recovery: number;
+  versatility: number;
 }
 
-export interface AnnualWrappedCharacterCardDTO {
+export interface AnnualWrappedAthleticPillarDTO {
+  title: string;
+  detail: string;
+}
+
+export interface AnnualWrappedAnecdotesDTO {
+  laziestMonth: { month: string; workouts: number } | null;
+  longestSession: { name: string; dateIso: string; minutes: number; preWorkout: boolean } | null;
+  shortestSession: { name: string; dateIso: string; minutes: number } | null;
+  prsList: string[];
+  topExercises: Array<{ name: string; setsCount: number; volumeKg: number }>;
+  fullMuscleMap: Array<{ label: string; effectiveSets: number }>;
+  discomfortZones: Array<{ zoneId: string; label: string; daysCount: number }>;
+  sleepExtremes: {
+    shortestSleep: { dateIso: string; hours: number; bedtime: string | null } | null;
+    latestBedtime: { dateIso: string; bedtime: string; sleepHours: number | null } | null;
+    nightsUnder6h: number;
+    worstHrvNight: {
+      dateIso: string;
+      hrvMs: number;
+      sleepHours: number | null;
+      restingHrBpm: number | null;
+    } | null;
+    bestHrvNight: AnnualWrappedPayloadDTO['health']['bestRecoveryNight'];
+  };
+  workoutNotes: Array<{ dateIso: string; workout: string; note: string }>;
+  checkinNotes: Array<{ dateIso: string; energy: number | null; stress: number | null; note: string }>;
+}
+
+export interface AnnualWrappedAthleticProfileDTO {
   promptVersion?: number;
   source: 'llm' | 'deterministic';
   model?: string | null;
-  characterClass: string;
+  tier: AnnualWrappedAthleticTier;
+  disciplineTag: string;
   title: string;
-  rarity: 'comun' | 'raro' | 'epico' | 'legendario';
-  battleCry: string;
-  weaponName: string;
-  weaponNote: string;
-  relicName: string;
-  relicNote: string;
-  passiveBuffTitle: string;
-  passiveBuffText: string;
-  kryptoniteTitle: string;
-  kryptoniteText: string;
-  epicLore: string;
-  dmRoast: string;
+  motto: string;
+  signatureStrength: AnnualWrappedAthleticPillarDTO;
+  keyHabit: AnnualWrappedAthleticPillarDTO;
+  competitiveEdge: AnnualWrappedAthleticPillarDTO;
+  blindSpot: AnnualWrappedAthleticPillarDTO;
+  seasonChronicle: string;
+  honestAudit: string;
 }
 
 export interface AnnualWrappedPayloadDTO {
   payloadVersion?: number;
+  locale?: 'es' | 'en';
   year: number;
   isPreview: boolean;
+  isUnlocked: boolean;
+  unlockProgress: {
+    workouts: number;
+    targetWorkouts: number;
+    trackedDays: number;
+    targetTrackedDays: number;
+  };
+  frozenSettings?: {
+    weeklyGoal: number;
+    healthModuleEnabled: boolean;
+  };
   generatedAt: number;
   overview: {
     totalWorkouts: number;
     strengthSessions: number;
     climbingSessions: number;
+    cardioSessions: number;
     otherSessions: number;
     activeDays: number;
     totalMinutes: number;
     totalHours: number;
+    strengthMinutes?: number;
+    climbingMinutes?: number;
+    cardioMinutes?: number;
+    timeEquivalenceLabel?: string;
     bestWeeklyStreak: number;
     weeklyGoal: number;
+    firstActiveMonth: number | null;
     favoriteWeekday: string | null;
     favoriteTimeSlot: string | null;
-    peakMonth: { monthLabel: string; workouts: number } | null;
+    peakMonth: { month?: number; monthLabel: string; workouts: number } | null;
     monthlyWorkouts?: Array<{ month: number; label: string; workouts: number }>;
     yearOverYear?: {
       prevYear: number;
@@ -261,6 +308,8 @@ export interface AnnualWrappedPayloadDTO {
       workoutsDeltaPct: number | null;
       volumeTonsDelta: number | null;
       totalHoursDelta: number;
+      isYtdComparison?: boolean;
+      cutoffMmDd?: string | null;
     } | null;
     topRoutine?: { name: string; count: number } | null;
     walkingSessions?: number;
@@ -284,6 +333,8 @@ export interface AnnualWrappedPayloadDTO {
       endE1RmKg: number;
       deltaKg: number;
       deltaPct: number;
+      sessionsCount?: number;
+      isConsolidated?: boolean;
     } | null;
     avgRir?: number | null;
     failureOrDropSets?: number;
@@ -295,6 +346,8 @@ export interface AnnualWrappedPayloadDTO {
   };
   anatomy: {
     totalEffectiveSets: number;
+    sessionsWithSets?: number;
+    totalStrengthSessions?: number;
     topGroups: Array<{
       group: MuscleGroup;
       label: string;
@@ -302,10 +355,17 @@ export interface AnnualWrappedPayloadDTO {
       effectiveSets: number;
       pct: number;
     }>;
+    movementPatterns?: Array<{
+      id: AnnualWrappedMovementPatternId;
+      label: string;
+      effectiveSets: number;
+      pct: number;
+    }>;
     neglectedGroup: {
       group: MuscleGroup;
       label: string;
       effectiveSets: number;
+      protectedByDiscomfort?: boolean;
     } | null;
     topSubgroups?: Array<{
       subgroup: MuscleSubgroup;
@@ -413,12 +473,21 @@ export interface AnnualWrappedPayloadDTO {
     checkinDays: number;
     bestEnergyMonth: { monthLabel: string; avgEnergy: number } | null;
     topTags: Array<{ slug: string; label: string; count: number }>;
-    topCorrelation: { label: string; rho: number; n: number } | null;
+    topCorrelation: { label: string; rho: number; n: number; effectText?: string } | null;
     weightStartKg: number | null;
     weightEndKg: number | null;
     weightDeltaKg: number | null;
+    weightMinEmaKg?: number | null;
+    weightMaxEmaKg?: number | null;
+    weightSpanDays?: number;
+    bodyArcKind?: 'gain' | 'cut' | 'recomp_cycle' | 'stable' | 'insufficient_span' | null;
     avgEnergyScore?: number | null;
     avgStressScore?: number | null;
+    checkinCalendar?: Array<{
+      dateIso: string;
+      energyScore: number | null;
+      stressScore: number | null;
+    }>;
     disciplinedLowEnergyWorkouts?: number;
     topDiscomfort?: { zoneId: string; label: string; daysCount: number } | null;
     bodyFatStartPct?: number | null;
@@ -476,8 +545,9 @@ export interface AnnualWrappedPayloadDTO {
     }>;
     narrative: AnnualWrappedNarrativeDTO;
     coachChatCount?: number;
-    rpgStats?: AnnualWrappedRpgStatsDTO;
-    characterCard?: AnnualWrappedCharacterCardDTO;
+    athleticRadar: AnnualWrappedAthleticRadarDTO;
+    athleticProfile: AnnualWrappedAthleticProfileDTO;
+    anecdotes?: AnnualWrappedAnecdotesDTO;
   };
   poster: {
     title: string;

@@ -339,6 +339,7 @@ export function createExternalV1Routes(
           liveWorkout.startLiveWorkout({
             sessionKind: body.sessionKind,
             routineId: body.routineId ?? null,
+            isDeload: body.isDeload,
             source: body.source,
           }),
           201

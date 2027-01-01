@@ -448,11 +448,14 @@ export async function checkEveningAndRun(
         deps.ntfy.clearOperationalAlertCooldown('coach_auto_failed');
         await deps.ntfy.notifyCoachRunCompleted(run, { isEveningClose: true });
       } else if (run.status === 'error' && deps.ntfy) {
+        const en = cfg.locale === 'en';
         void deps.ntfy
           .notifyOperationalAlert({
             key: 'coach_auto_failed',
-            title: '⚠️ Informe IA nocturno fallido',
-            message: `No se pudo completar el cierre del ${todayIso}. Revisa LM Studio o los logs.`,
+            title: en ? '⚠️ Evening AI report failed' : '⚠️ Informe IA nocturno fallido',
+            message: en
+              ? `Could not complete the closing report for ${todayIso}. Check LM Studio or server logs.`
+              : `No se pudo completar el cierre del ${todayIso}. Revisa LM Studio o los logs.`,
           })
           .catch(() => undefined);
       }
@@ -497,11 +500,14 @@ export async function runDue(
             await deps.ntfy.notifyCoachRunCompleted(run, { isWakeupUpdate });
             if (!deps.sqlite.open) break;
           } else if (opts.notify && run.status === 'error' && deps.ntfy) {
+            const en = cfg.locale === 'en';
             void deps.ntfy
               .notifyOperationalAlert({
                 key: 'coach_auto_failed',
-                title: '⚠️ Informe IA automático fallido',
-                message: `No se pudo completar el informe ${target.period} (${target.rangeStart}).`,
+                title: en ? '⚠️ Automatic AI report failed' : '⚠️ Informe IA automático fallido',
+                message: en
+                  ? `Could not complete the ${target.period} report (${target.rangeStart}).`
+                  : `No se pudo completar el informe ${target.period} (${target.rangeStart}).`,
               })
               .catch(() => undefined);
           }
@@ -511,13 +517,18 @@ export async function runDue(
             err instanceof Error ? err.message : String(err)
           );
           if (opts.notify && deps.ntfy) {
+            const en = cfg.locale === 'en';
             void deps.ntfy
               .notifyOperationalAlert({
                 key: 'coach_auto_failed',
-                title: '⚠️ Informe IA automático fallido',
-                message: `Error ejecutando ${target.period} (${target.rangeStart}): ${
-                  err instanceof Error ? err.message.slice(0, 140) : String(err).slice(0, 140)
-                }`,
+                title: en ? '⚠️ Automatic AI report failed' : '⚠️ Informe IA automático fallido',
+                message: en
+                  ? `Error running ${target.period} (${target.rangeStart}): ${
+                      err instanceof Error ? err.message.slice(0, 140) : String(err).slice(0, 140)
+                    }`
+                  : `Error ejecutando ${target.period} (${target.rangeStart}): ${
+                      err instanceof Error ? err.message.slice(0, 140) : String(err).slice(0, 140)
+                    }`,
               })
               .catch(() => undefined);
           }

@@ -35,11 +35,56 @@ export function buildCsvDocument(headers: string[], rows: unknown[][]): string {
 
 export function exportFullJson(sqlite: Database.Database, settings: SettingsService, timeZone?: string) {
   const cfg = settings.getInternal();
+  const exercises = sqlite
+    .prepare(
+      `SELECT id, name, norm_name, muscle_group, secondary_muscles_json,
+              primary_subgroups_json, secondary_subgroups_json,
+              equipment, load_mode, load_unit, load_options_json,
+              notes, archived, created_at, updated_at
+       FROM fitness_exercises
+       ORDER BY id ASC`
+    )
+    .all() as Array<Record<string, unknown>>;
+
+  const routineRows = sqlite
+    .prepare(
+      `SELECT id, name, description, color, sort_order, archived, created_at, updated_at
+       FROM fitness_routines
+       ORDER BY sort_order ASC, id ASC`
+    )
+    .all() as Array<Record<string, unknown>>;
+
+  const routineItems = sqlite
+    .prepare(
+      `SELECT id, routine_id, exercise_id, sort_order,
+              target_sets, target_reps_min, target_reps_max, notes
+       FROM fitness_routine_items
+       ORDER BY routine_id ASC, sort_order ASC, id ASC`
+    )
+    .all() as Array<Record<string, unknown>>;
+
+  const itemsByRoutine = new Map<number, Array<Record<string, unknown>>>();
+  for (const item of routineItems) {
+    const rid = Number(item.routine_id);
+    const list = itemsByRoutine.get(rid) ?? [];
+    list.push(item);
+    itemsByRoutine.set(rid, list);
+  }
+
+  const routines = routineRows.map((r) => ({
+    ...r,
+    items: itemsByRoutine.get(Number(r.id)) ?? [],
+  }));
+
   const workouts = sqlite
     .prepare(
       `SELECT id, routine_id, name, date_iso, started_at, finished_at, duration_minutes,
-              notes, perceived_difficulty, pre_workout, source, exercise_type,
-              distance_meters, elevation_gain_meters, avg_hr_bpm, calories_kcal
+              notes, perceived_difficulty, pre_workout, is_deload, source, external_id, client_request_id,
+              linked_source, linked_external_id, exercise_type, calories_kcal, avg_hr_bpm,
+              distance_meters, pace_sec_per_km, elevation_gain_meters, steps,
+              active_zone_minutes, has_gps, gps_imported, route_place_label, device_name,
+              max_hr_bpm, cadence_avg_spm, hr_zone_light_sec, hr_zone_moderate_sec,
+              hr_zone_vigorous_sec, hr_zone_peak_sec, created_at, updated_at
        FROM fitness_workouts
        ORDER BY date_iso ASC, started_at ASC, id ASC`
     )
@@ -67,8 +112,8 @@ export function exportFullJson(sqlite: Database.Database, settings: SettingsServ
 
   const bodyMetrics = sqlite
     .prepare(
-      `SELECT id, date_iso, weight_kg, body_fat_pct, muscle_mass_kg,
-              waist_cm, chest_cm, hip_cm, arm_cm, thigh_cm, notes, source
+      `SELECT id, date_iso, measured_at, weight_kg, body_fat_pct, muscle_mass_kg,
+              waist_cm, chest_cm, hip_cm, arm_cm, thigh_cm, notes, source, updated_at
        FROM body_metrics
        ORDER BY date_iso ASC, id ASC`
     )
@@ -79,6 +124,23 @@ export function exportFullJson(sqlite: Database.Database, settings: SettingsServ
       `SELECT date_iso, energy_score, stress_score, tags_json, discomforts_json, notes
        FROM daily_checkins
        ORDER BY date_iso ASC`
+    )
+    .all() as Array<Record<string, unknown>>;
+
+  const tagDefinitions = sqlite
+    .prepare(
+      `SELECT slug, label, category, color, is_builtin, archived, sort_order, created_at, updated_at
+       FROM daily_tag_definitions
+       ORDER BY sort_order ASC, slug ASC`
+    )
+    .all() as Array<Record<string, unknown>>;
+
+  const playbook = sqlite
+    .prepare(
+      `SELECT id, slug, domain, title, summary, rule_json, stats_json, recent_eval_json,
+              confidence, status, hypothesis_id, drift_note, created_at, updated_at
+       FROM coach_playbook
+       ORDER BY id ASC`
     )
     .all() as Array<Record<string, unknown>>;
 
@@ -97,15 +159,19 @@ export function exportFullJson(sqlite: Database.Database, settings: SettingsServ
 
   return {
     app: 'petao',
-    schemaVersion: 1,
+    schemaVersion: 2,
     exportedAt: new Date().toISOString(),
     dateIso: getTodayIsoMadrid(new Date(), timeZone),
     healthModuleEnabled: cfg.healthModuleEnabled,
+    exercises,
+    routines,
     workouts,
     workoutSets: sets,
     climbingRoutes: routes,
     bodyMetrics,
     dailyCheckins,
+    tagDefinitions,
+    playbook,
     healthDailyLogs,
   };
 }
@@ -123,7 +189,7 @@ export function exportCsv(
     const rows = sqlite
       .prepare(
         `SELECT date_iso, name, duration_minutes, source, exercise_type, perceived_difficulty,
-                pre_workout, distance_meters, elevation_gain_meters, avg_hr_bpm, calories_kcal, notes
+                pre_workout, is_deload, distance_meters, elevation_gain_meters, avg_hr_bpm, calories_kcal, notes
          FROM fitness_workouts
          ORDER BY date_iso ASC, started_at ASC, id ASC`
       )
@@ -139,6 +205,7 @@ export function exportCsv(
           'exercise_type',
           'perceived_difficulty',
           'pre_workout',
+          'is_deload',
           'distance_meters',
           'elevation_gain_meters',
           'avg_hr_bpm',
@@ -153,6 +220,7 @@ export function exportCsv(
           r.exercise_type,
           r.perceived_difficulty,
           r.pre_workout,
+          r.is_deload,
           r.distance_meters,
           r.elevation_gain_meters,
           r.avg_hr_bpm,

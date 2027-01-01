@@ -51,6 +51,7 @@ export function computeSubgroupAndRoutineAudit(
     existingNormNames.add(normalizeExerciseName(ex.name));
   }
 
+  const locale = params.locale ?? 'es';
   const coverage = analyzeRoutineCoverage({
     anchorDateIso,
     windowStartIso,
@@ -61,6 +62,7 @@ export function computeSubgroupAndRoutineAudit(
     weeklyWorkoutGoal,
     preset,
     ignoredSet,
+    locale,
   });
 
   const patches = generateRoutinePatches({
@@ -71,6 +73,7 @@ export function computeSubgroupAndRoutineAudit(
     directExercisesBySubgroup: coverage.directExercisesBySubgroup,
     existingNormNames,
     discomforts,
+    locale,
   });
 
   const evolutionSignals = generateEvolutionSignals({
@@ -81,6 +84,7 @@ export function computeSubgroupAndRoutineAudit(
     subgroups: coverage.subgroups,
     climbingSessions28d: coverage.climbingSessions28d,
     strengthSessions28d: coverage.strengthSessions28d,
+    locale,
   });
 
   const auditedSubgroups = coverage.subgroups.filter((s) => s.auditedInPreset && !s.isIgnored);

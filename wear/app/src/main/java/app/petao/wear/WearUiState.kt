@@ -32,16 +32,26 @@ internal data class OngoingSummary(
     val key: String
 )
 
-internal fun buildOngoingSummary(draft: ActiveWorkoutDraft, restAlertSec: Int): OngoingSummary {
+internal fun buildOngoingSummary(
+    draft: ActiveWorkoutDraft,
+    restAlertSec: Int,
+    isEnglish: Boolean = false
+): OngoingSummary {
     val subtitle = if (draft.sessionKind == "indoor_climbing") {
         val done = draft.climbingRoutes.count { it.isCompleted }
-        "$done/${draft.climbingRoutes.size} vías"
+        if (isEnglish) "$done/${draft.climbingRoutes.size} routes" else "$done/${draft.climbingRoutes.size} vías"
     } else {
         val done = draft.blocks.sumOf { b -> b.sets.count { it.isCompleted } }
         val total = draft.blocks.sumOf { it.sets.size }
-        "$done/$total series"
+        if (isEnglish) "$done/$total sets" else "$done/$total series"
     }
-    val title = draft.name.ifBlank { if (draft.sessionKind == "indoor_climbing") "Escalada" else "Entreno" }
+    val title = draft.name.ifBlank {
+        if (draft.sessionKind == "indoor_climbing") {
+            if (isEnglish) "Climbing" else "Escalada"
+        } else {
+            if (isEnglish) "Workout" else "Entreno"
+        }
+    }
     val anchor = WorkoutDomainLogic.findAnchorCompletedAt(draft)
     return OngoingSummary(
         title = title,
@@ -90,6 +100,22 @@ internal fun resolveInitialScreen(state: PersistedAppState): WearScreen = when {
     state.localDraft?.sessionKind == "indoor_climbing" -> WearScreen.ClimbingSession
     state.localDraft != null -> WearScreen.StrengthOverview
     else -> WearScreen.Home
+}
+
+internal fun resolveParentScreen(screen: WearScreen, sessionKind: String?): WearScreen? = when (screen) {
+    is WearScreen.StrengthSet,
+    is WearScreen.EquipmentPicker -> WearScreen.StrengthOverview
+    is WearScreen.ClimbingRouteDetail,
+    is WearScreen.ManualGradePicker -> WearScreen.ClimbingSession
+    is WearScreen.Finish -> if (sessionKind == "indoor_climbing") {
+        WearScreen.ClimbingSession
+    } else {
+        WearScreen.StrengthOverview
+    }
+    WearScreen.Pairing,
+    WearScreen.Home,
+    WearScreen.StrengthOverview,
+    WearScreen.ClimbingSession -> null
 }
 
 internal fun applyCycledRestAlert(cur: PersistedAppState, nowMs: Long): Pair<PersistedAppState, Boolean> {

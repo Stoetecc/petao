@@ -1,14 +1,22 @@
 import {
-  DISCOMFORT_SEVERITY_LABELS,
-  DISCOMFORT_ZONE_BY_ID,
   DEFAULT_TAG_BY_SLUG,
   TAG_CATEGORIES,
 } from '../../shared/checkins.js';
-import { CLIMBING_LEVEL_BY_ID } from '../../shared/climbing.js';
+import {
+  formatLocalizedClimbingRouteLabel as sharedFormatClimbingRouteLabel,
+  formatLocalizedClimbingRouteShortBadge as sharedFormatClimbingRouteShortBadge,
+  getLocalizedBuiltinTagLabel,
+  getLocalizedCardioSubtypeLabel,
+  getLocalizedClimbingColorLabel,
+  getLocalizedClimbingLevelLabel,
+  getLocalizedDiscomfortSeverityLabel,
+  getLocalizedDiscomfortZoneLabel,
+  getLocalizedMuscleGroupLabel,
+  getLocalizedMuscleSubgroupLabel,
+} from '../../shared/domain-i18n.js';
+import { getLocalizedLibraryExercise } from '../../shared/exercise-library-en.js';
 import type { AppLocale } from '../../shared/i18n.js';
 import {
-  MUSCLE_GROUP_LABELS,
-  MUSCLE_SUBGROUP_BY_ID,
   ROUTINE_AUDIT_PRESET_META,
 } from '../../shared/muscle-taxonomy.js';
 import type {
@@ -24,77 +32,22 @@ import type {
 } from '../../shared/types.js';
 import { getLocale } from './index.js';
 
-const MUSCLE_GROUP_LABELS_EN: Record<MuscleGroup, string> = {
-  chest: 'Chest',
-  back: 'Back',
-  shoulders: 'Shoulders',
-  biceps: 'Biceps',
-  triceps: 'Triceps',
-  forearms: 'Forearms',
-  quads: 'Quads',
-  hamstrings: 'Hamstrings',
-  glutes: 'Glutes & Hips',
-  calves: 'Calves & Soleus',
-  core: 'Core',
-  cardio: 'Cardio',
-  full_body: 'Full Body',
-  other: 'Other',
-};
-
 export function getMuscleGroupLabel(group: MuscleGroup, locale: AppLocale = getLocale()): string {
-  return locale === 'en' ? MUSCLE_GROUP_LABELS_EN[group] : MUSCLE_GROUP_LABELS[group];
+  return getLocalizedMuscleGroupLabel(group, locale);
 }
-
-const MUSCLE_SUBGROUP_LABELS_EN: Record<MuscleSubgroup, { label: string; shortLabel: string }> = {
-  chest_upper: { label: 'Upper chest (clavicular)', shortLabel: 'Upper chest' },
-  chest_mid: { label: 'Mid chest (sternocostal)', shortLabel: 'Mid chest' },
-  chest_lower: { label: 'Lower chest (costal)', shortLabel: 'Lower chest' },
-  back_lats: { label: 'Lats (vertical pull)', shortLabel: 'Lats' },
-  back_upper: { label: 'Upper back & rhomboids', shortLabel: 'Upper back' },
-  back_traps: { label: 'Upper traps', shortLabel: 'Upper traps' },
-  back_erectors: { label: 'Spinal erectors (lower back)', shortLabel: 'Erectors' },
-  shoulders_front: { label: 'Anterior deltoid', shortLabel: 'Front delt' },
-  shoulders_side: { label: 'Lateral deltoid', shortLabel: 'Side delt' },
-  shoulders_rear: { label: 'Posterior deltoid', shortLabel: 'Rear delt' },
-  shoulders_rotator_serratus: { label: 'Rotator cuff & serratus', shortLabel: 'Rot. / Serratus' },
-  biceps_long: { label: 'Biceps long head', shortLabel: 'Biceps long' },
-  biceps_short: { label: 'Biceps short head', shortLabel: 'Biceps short' },
-  biceps_brachialis: { label: 'Brachialis & brachioradialis', shortLabel: 'Brachialis' },
-  triceps_long: { label: 'Triceps long head (overhead)', shortLabel: 'Triceps long' },
-  triceps_lateral_medial: { label: 'Triceps lateral & medial', shortLabel: 'Triceps lat/med' },
-  forearms_flexors: { label: 'Wrist flexors & grip', shortLabel: 'Grip flex.' },
-  forearms_extensors: { label: 'Wrist extensors (antagonist)', shortLabel: 'Wrist ext.' },
-  quads_vasti: { label: 'Vasti (squat & press)', shortLabel: 'Quad vasti' },
-  quads_rectus: { label: 'Rectus femoris (leg extension)', shortLabel: 'Rectus fem.' },
-  hamstrings_hinge: { label: 'Hamstrings (hip hinge)', shortLabel: 'Ham. hinge' },
-  hamstrings_curl: { label: 'Hamstrings (knee flexion)', shortLabel: 'Leg curl' },
-  glutes_max: { label: 'Gluteus maximus', shortLabel: 'Glute max' },
-  glutes_med: { label: 'Gluteus medius (abduction)', shortLabel: 'Glute med' },
-  hip_adductors: { label: 'Hip adductors', shortLabel: 'Adductors' },
-  calves_gastrocnemius: { label: 'Gastrocnemius (straight knee)', shortLabel: 'Gastroc.' },
-  calves_soleus: { label: 'Soleus (bent knee)', shortLabel: 'Soleus' },
-  calves_tibialis: { label: 'Tibialis anterior', shortLabel: 'Tibialis' },
-  core_rectus: { label: 'Rectus abdominis (flexion)', shortLabel: 'Abs' },
-  core_anti_extension: { label: 'Deep core (anti-extension)', shortLabel: 'Anti-ext.' },
-  core_obliques: { label: 'Obliques & anti-rotation', shortLabel: 'Obliques' },
-};
 
 export function getMuscleSubgroupLabel(
   id: MuscleSubgroup,
   locale: AppLocale = getLocale()
 ): string {
-  return locale === 'en'
-    ? MUSCLE_SUBGROUP_LABELS_EN[id]?.label ?? id
-    : MUSCLE_SUBGROUP_BY_ID[id]?.label ?? id;
+  return getLocalizedMuscleSubgroupLabel(id, locale).label;
 }
 
 export function getMuscleSubgroupShortLabel(
   id: MuscleSubgroup,
   locale: AppLocale = getLocale()
 ): string {
-  return locale === 'en'
-    ? MUSCLE_SUBGROUP_LABELS_EN[id]?.shortLabel ?? id
-    : MUSCLE_SUBGROUP_BY_ID[id]?.shortLabel ?? id;
+  return getLocalizedMuscleSubgroupLabel(id, locale).shortLabel;
 }
 
 const ROUTINE_AUDIT_PRESET_EN: Record<
@@ -125,74 +78,39 @@ export function getRoutineAuditPresetMeta(
   return locale === 'en' ? ROUTINE_AUDIT_PRESET_EN[id] : ROUTINE_AUDIT_PRESET_META[id];
 }
 
-const CLIMBING_LEVEL_EN: Record<ClimbingColorId, { color: string; level: string }> = {
-  blue: { color: 'Blue', level: 'Start' },
-  green: { color: 'Green', level: 'Beginner' },
-  orange: { color: 'Orange', level: 'Basic' },
-  yellow: { color: 'Yellow', level: 'Intermediate' },
-  purple: { color: 'Purple', level: 'Advanced' },
-  red: { color: 'Red', level: 'Refinement' },
-  black: { color: 'Black', level: 'Competition' },
-};
-
 export function getClimbingColorLabel(
   id: ClimbingColorId,
   locale: AppLocale = getLocale()
 ): string {
-  return locale === 'en'
-    ? CLIMBING_LEVEL_EN[id]?.color ?? id
-    : CLIMBING_LEVEL_BY_ID[id]?.colorEs ?? id;
+  return getLocalizedClimbingColorLabel(id, locale);
 }
 
 export function getClimbingLevelLabel(
   id: ClimbingColorId,
   locale: AppLocale = getLocale()
 ): string {
-  return locale === 'en'
-    ? CLIMBING_LEVEL_EN[id]?.level ?? id
-    : CLIMBING_LEVEL_BY_ID[id]?.levelEs ?? id;
+  return getLocalizedClimbingLevelLabel(id, locale);
 }
-
-const DISCOMFORT_ZONE_EN: Record<DiscomfortZoneId, { label: string; shortLabel: string }> = {
-  fingers_pulleys: { label: 'Fingers / pulleys', shortLabel: 'Fingers' },
-  forearm: { label: 'Forearm', shortLabel: 'Forearm' },
-  wrist: { label: 'Wrist', shortLabel: 'Wrist' },
-  elbow: { label: 'Elbow', shortLabel: 'Elbow' },
-  shoulder: { label: 'Shoulder', shortLabel: 'Shoulder' },
-  lower_back: { label: 'Lower back', shortLabel: 'Lower back' },
-  hip: { label: 'Hip', shortLabel: 'Hip' },
-  knee: { label: 'Knee', shortLabel: 'Knee' },
-};
 
 export function getDiscomfortZoneLabel(
   id: DiscomfortZoneId,
   locale: AppLocale = getLocale()
 ): string {
-  return locale === 'en'
-    ? DISCOMFORT_ZONE_EN[id]?.label ?? id
-    : DISCOMFORT_ZONE_BY_ID[id]?.label ?? id;
+  return getLocalizedDiscomfortZoneLabel(id, locale).label;
 }
 
 export function getDiscomfortZoneShortLabel(
   id: DiscomfortZoneId,
   locale: AppLocale = getLocale()
 ): string {
-  return locale === 'en'
-    ? DISCOMFORT_ZONE_EN[id]?.shortLabel ?? id
-    : DISCOMFORT_ZONE_BY_ID[id]?.shortLabel ?? id;
+  return getLocalizedDiscomfortZoneLabel(id, locale).shortLabel;
 }
-
-const DISCOMFORT_SEVERITY_EN: Record<DiscomfortSeverity, string> = {
-  1: 'Mild',
-  2: 'Moderate',
-  3: 'High',
-};
 
 export function getDiscomfortSeverityLabel(
   severity: DiscomfortSeverity,
   locale: AppLocale = getLocale()
 ): string {
-  return locale === 'en' ? DISCOMFORT_SEVERITY_EN[severity] : DISCOMFORT_SEVERITY_LABELS[severity];
+  return getLocalizedDiscomfortSeverityLabel(severity, locale);
 }
 
 const TAG_CATEGORIES_EN: Record<DailyTagCategory, string> = {
@@ -209,44 +127,14 @@ export function getTagCategoryLabel(
   return locale === 'en' ? TAG_CATEGORIES_EN[category] : TAG_CATEGORIES[category];
 }
 
-const BUILTIN_TAG_LABELS_EN: Record<string, string> = {
-  pre_workout: 'Pre-workout',
-  cafeina_tarde: 'Late caffeine',
-  te_tarde: 'Afternoon tea',
-  alcohol: 'Alcohol',
-  cena_tardia: 'Late dinner',
-  pantallas_tarde: 'Late screens',
-  siesta: 'Nap',
-  enfermo: 'Sick',
-  estres_alto: 'High stress',
-  viaje: 'Travel',
-  calor_extremo: 'Extreme heat',
-  medicacion: 'Medication',
-  creatina: 'Creatine',
-  magnesio: 'Magnesium',
-  hidratacion_baja: 'Low hydration',
-  deficit_calorico: 'Caloric deficit',
-  superavit: 'Surplus',
-  movilidad: 'Mobility',
-};
-
-/**
- * Resuelve el nombre visible de una etiqueta diaria.
- * Si es builtin y mantiene su nombre por defecto en español (no editado por el usuario),
- * se muestra traducida al inglés cuando `locale === 'en'`.
- */
 export function getBuiltinDailyTagLabel(
   slug: string,
   currentLabel: string,
   isBuiltin: boolean,
   locale: AppLocale = getLocale()
 ): string {
-  if (locale === 'en' && isBuiltin) {
-    const defaultDef = DEFAULT_TAG_BY_SLUG[slug];
-    const enLabel = BUILTIN_TAG_LABELS_EN[slug];
-    if (defaultDef && enLabel && currentLabel === defaultDef.label) {
-      return enLabel;
-    }
+  if (isBuiltin && DEFAULT_TAG_BY_SLUG[slug]) {
+    return getLocalizedBuiltinTagLabel(slug, currentLabel, locale);
   }
   return currentLabel;
 }
@@ -343,10 +231,7 @@ export function getLibraryExerciseDisplay(
   item: Pick<ExerciseLibraryItemDTO, 'slug' | 'name' | 'cues'>,
   locale: AppLocale = getLocale()
 ): { name: string; cues: string } {
-  if (locale !== 'en') return { name: item.name, cues: item.cues };
-  // Se conserva el nombre del ejercicio en catálogo para consistencia con la BD,
-  // evitando duplicados; si en el futuro se añade diccionario por slug se leerá aquí.
-  return { name: item.name, cues: item.cues };
+  return getLocalizedLibraryExercise(item, locale);
 }
 
 const READINESS_LABEL_MAP: Record<string, { es: string; en: string }> = {
@@ -417,107 +302,32 @@ export function getInterferenceVerdictLabel(verdict: string, locale: AppLocale =
   return INTERFERENCE_VERDICT_MAP[verdict]?.[locale] ?? verdict;
 }
 
-const MUSCLE_SUBGROUP_HINTS_EN: Record<MuscleSubgroup, string> = {
-  chest_upper: 'Incline press, low-to-high cable flyes',
-  chest_mid: 'Flat bench press, dips & neutral flyes',
-  chest_lower: 'Dips, decline press & high-to-low flyes',
-  back_lats: 'Pull-ups, pulldowns & close-grip pullovers',
-  back_upper: 'Wide chest-supported rows & face pulls',
-  back_traps: 'Shrugs & heavy loaded carries',
-  back_erectors: 'Deadlifts, RDLs & back extensions',
-  shoulders_front: 'Overhead press & front raises',
-  shoulders_side: 'Dumbbell or cable lateral raises',
-  shoulders_rear: 'Reverse flyes & face pulls',
-  shoulders_rotator_serratus: 'External rotations & serratus punches',
-  biceps_long: 'Incline curls & behind-the-back curls',
-  biceps_short: 'Preacher curls & wide-grip curls',
-  biceps_brachialis: 'Hammer curls & reverse curls',
-  triceps_long: 'Overhead extensions & skull crushers',
-  triceps_lateral_medial: 'Cable pushdowns & close-grip press',
-  forearms_flexors: 'Wrist curls, dead hangs & farmer carries',
-  forearms_extensors: 'Reverse wrist curls & finger extensions',
-  quads_vasti: 'Squats, leg press & split squats',
-  quads_rectus: 'Leg extensions & sissy squats',
-  hamstrings_hinge: 'RDLs, good mornings & deadlifts',
-  hamstrings_curl: 'Seated or lying leg curls',
-  glutes_max: 'Hip thrusts, deep squats & lunges',
-  glutes_med: 'Abductions, lateral walks & single-leg work',
-  hip_adductors: 'Adductor machine & Copenhagen planks',
-  calves_gastrocnemius: 'Standing calf raises (straight knee)',
-  calves_soleus: 'Seated calf raises (bent knee)',
-  calves_tibialis: 'Tibialis raises & heel walks',
-  core_rectus: 'Cable crunches & hanging leg raises',
-  core_anti_extension: 'Ab wheel, planks & dead bugs',
-  core_obliques: 'Pallof presses, side planks & woodchops',
-};
-
 export function getMuscleSubgroupFunctionHint(
   id: MuscleSubgroup,
   locale: AppLocale = getLocale()
 ): string {
-  return locale === 'en'
-    ? MUSCLE_SUBGROUP_HINTS_EN[id] ?? ''
-    : MUSCLE_SUBGROUP_BY_ID[id]?.functionHint ?? '';
+  return getLocalizedMuscleSubgroupLabel(id, locale).functionHint;
 }
 
 export function formatLocalizedClimbingRouteLabel(
   route: { colors: ReadonlyArray<ClimbingColorId>; manualGrade?: string | null },
   locale: AppLocale = getLocale()
 ): string {
-  const colorPart = route.colors.map((c) => getClimbingColorLabel(c, locale)).join(' / ');
-  const grade = route.manualGrade?.trim() || '';
-  if (colorPart && grade) return `${colorPart} · ${grade}`;
-  if (colorPart) return colorPart;
-  if (grade) return grade;
-  return locale === 'en' ? 'Unrated' : 'Sin grado';
+  return sharedFormatClimbingRouteLabel(route, locale);
 }
 
 export function formatLocalizedClimbingRouteShortBadge(
   route: { colors: ReadonlyArray<ClimbingColorId>; manualGrade?: string | null },
   locale: AppLocale = getLocale()
 ): string {
-  const grade = route.manualGrade?.trim();
-  if (grade) return grade;
-  if (route.colors.length > 0) {
-    return route.colors.map((c) => getClimbingColorLabel(c, locale)).join('/');
-  }
-  return locale === 'en' ? 'Unrated' : 'Sin grado';
+  return sharedFormatClimbingRouteShortBadge(route, locale);
 }
-
-const CARDIO_SUBTYPE_LABELS_EN: Record<string, string> = {
-  running: 'Running',
-  trail_running: 'Trail running',
-  hiking: 'Hiking',
-  walking: 'Walking',
-  cycling: 'Cycling',
-  indoor_cycling: 'Indoor cycling',
-  swimming: 'Swimming',
-  rowing: 'Rowing',
-  elliptical: 'Elliptical',
-  stairclimber: 'Stair climber',
-  other_cardio: 'Other cardio',
-};
-
-const CARDIO_SUBTYPE_LABELS_ES: Record<string, string> = {
-  running: 'Carrera',
-  trail_running: 'Trail running',
-  hiking: 'Senderismo',
-  walking: 'Caminata',
-  cycling: 'Ciclismo',
-  indoor_cycling: 'Ciclismo indoor',
-  swimming: 'Natación',
-  rowing: 'Remo',
-  elliptical: 'Elíptica',
-  stairclimber: 'Escaladora',
-  other_cardio: 'Otro cardio',
-};
 
 export function getCardioSubtypeLabel(
   subtype: string,
   locale: AppLocale = getLocale()
 ): string {
-  const map = locale === 'en' ? CARDIO_SUBTYPE_LABELS_EN : CARDIO_SUBTYPE_LABELS_ES;
-  return map[subtype] ?? subtype;
+  return getLocalizedCardioSubtypeLabel(subtype, locale);
 }
 
 const CARDIO_BEST_EFFORT_LABELS_EN: Record<string, string> = {
@@ -549,19 +359,23 @@ export function getCardioBestEffortLabel(
 }
 
 const CARDIO_RECORD_LABELS_EN: Record<string, string> = {
-  longest_distance: 'Longest distance',
-  longest_duration: 'Longest session',
-  highest_elevation: 'Most elevation gain',
+  longest_distance: 'Longest route',
+  longest_duration: 'Longest duration',
+  highest_elevation: 'Highest elevation +',
   fastest_pace: 'Fastest pace',
+  fastest_session_pace: 'Fastest avg pace',
+  fastest_km_split: 'Fastest km split',
   best_efficiency: 'Best efficiency',
   max_load: 'Highest aerobic load',
 };
 
 const CARDIO_RECORD_LABELS_ES: Record<string, string> = {
-  longest_distance: 'Mayor distancia',
-  longest_duration: 'Sesión más larga',
-  highest_elevation: 'Mayor desnivel',
+  longest_distance: 'Ruta más larga',
+  longest_duration: 'Mayor duración',
+  highest_elevation: 'Mayor desnivel +',
   fastest_pace: 'Ritmo más rápido',
+  fastest_session_pace: 'Ritmo medio récord',
+  fastest_km_split: 'Km más rápido',
   best_efficiency: 'Mejor eficiencia',
   max_load: 'Mayor carga aeróbica',
 };

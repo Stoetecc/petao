@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: User Guide (ES)
+    url: https://github.com/Stoetecc/petao/blob/main/docs/GUIA_USUARIO.md
+    about: Complete usage walkthrough, setup steps, and screenshots
+  - name: How Petao Works (Formulas & Engine)
+    url: https://github.com/Stoetecc/petao/blob/main/docs/COMO_FUNCIONA_PETAO.md
+    about: Detailed reference of Readiness, ACWR, strength progression, and Coach rules
+  - name: Forking & Adding Sports (AGENTS.md)
+    url: https://github.com/Stoetecc/petao/blob/main/AGENTS.md
+    about: Architecture rules and step-by-step guide to extend Petao in a fork

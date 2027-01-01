@@ -1,8 +1,7 @@
 import type Database from 'better-sqlite3';
-import {
-  formatClimbingRouteLabel,
-  normalizeClimbingColors,
-} from '../../../../shared/climbing.js';
+import { formatLocalizedClimbingRouteLabel } from '../../../../shared/domain-i18n.js';
+import type { AppLocale } from '../../../../shared/i18n.js';
+import { normalizeClimbingColors } from '../../../../shared/climbing.js';
 import { computeRobustWeeklyWeightRateKg } from '../../../../shared/body-metrics.js';
 import type {
   BodyRelativeLiftDTO,
@@ -153,7 +152,8 @@ export function computeRelativePerformance90d(
   todayIso: string,
   refWeight: number | null,
   emaSeries: ReadonlyArray<{ dateIso: string; emaWeightKg: number }>,
-  emaByDate: ReadonlyMap<string, { dateIso: string; emaWeightKg: number }>
+  emaByDate: ReadonlyMap<string, { dateIso: string; emaWeightKg: number }>,
+  locale: AppLocale = 'es'
 ): BodyTelemetryDTO['relativePerformance'] {
   // Relative performance (last 90d strength + climbing)
   const start90 = shiftDateIso(todayIso, -89);
@@ -328,10 +328,10 @@ export function computeRelativePerformance90d(
     } catch {
       bestColors = [];
     }
-    const bestGradeLabel = formatClimbingRouteLabel({
-      colors: bestColors,
-      manualGrade: bestRow.manual_grade,
-    });
+    const bestGradeLabel = formatLocalizedClimbingRouteLabel(
+      { colors: bestColors, manualGrade: bestRow.manual_grade },
+      locale
+    );
 
     const scores = climbingRows.map((r) => r.grade_score).filter((s) => s > 0).sort((a, b) => a - b);
     let consolidatedGradeLabel: string | null = null;
@@ -346,10 +346,10 @@ export function computeRelativePerformance90d(
       } catch {
         cColors = [];
       }
-      consolidatedGradeLabel = formatClimbingRouteLabel({
-        colors: cColors,
-        manualGrade: closestRow.manual_grade,
-      });
+      consolidatedGradeLabel = formatLocalizedClimbingRouteLabel(
+        { colors: cColors, manualGrade: closestRow.manual_grade },
+        locale
+      );
     }
 
     const weightAtBest =

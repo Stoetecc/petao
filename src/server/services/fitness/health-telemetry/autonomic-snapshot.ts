@@ -1,3 +1,4 @@
+import type { AppLocale } from '../../../../shared/i18n.js';
 import type {
   HealthBiometricVectorDTO,
   HealthTelemetryDTO,
@@ -254,12 +255,14 @@ export function createDayMetricsCalculator(
 export function buildAutonomicSnapshot(
   rawLogs: RawHealthLogRow[],
   todayIso: string,
-  computeForDate: (dateIso: string) => DayComputedMetrics
+  computeForDate: (dateIso: string) => DayComputedMetrics,
+  locale: AppLocale = 'es'
 ): {
   referenceDateIso: string | null;
   snap: DayComputedMetrics | null;
   autonomicSnapshot: HealthTelemetryDTO['autonomicSnapshot'];
 } {
+  const en = locale === 'en';
   // Reference snapshot: most recent day with recovery/sleep telemetry up to todayIso
   const snapshotRow = [...rawLogs]
     .filter(
@@ -286,7 +289,13 @@ export function buildAutonomicSnapshot(
   const spo2Z = snap?.spo2Z ?? null;
 
   const triggeredMetrics: string[] = [];
-  if (respZ !== null && respZ >= 2) triggeredMetrics.push(`FR ${round1(snapRow!.respiratory_rate_brpm!)} rpm (z +${respZ})`);
+  if (respZ !== null && respZ >= 2) {
+    triggeredMetrics.push(
+      en
+        ? `RR ${round1(snapRow!.respiratory_rate_brpm!)} brpm (z +${respZ})`
+        : `FR ${round1(snapRow!.respiratory_rate_brpm!)} rpm (z +${respZ})`
+    );
+  }
   if (tempVal !== null && (tempVal >= 0.5 || tempVal <= -0.8)) {
     triggeredMetrics.push(`Temp ${tempVal > 0 ? `+${tempVal}` : tempVal} °C`);
   }
@@ -307,25 +316,30 @@ export function buildAutonomicSnapshot(
   }
 
   let autonomicState: HealthTelemetryDTO['autonomicSnapshot']['autonomicState'] = 'insufficient_data';
-  let autonomicTitle = 'Sin telemetría nocturna suficiente';
-  let autonomicSummary =
-    'Sincroniza Google Health o registra VFC, FC de reposo y sueño para calcular tu estado autonómico.';
+  let autonomicTitle = en ? 'Not enough nocturnal telemetry' : 'Sin telemetría nocturna suficiente';
+  let autonomicSummary = en
+    ? 'Sync Google Health or log HRV, resting HR and sleep to compute your autonomic state.'
+    : 'Sincroniza Google Health o registra VFC, FC de reposo y sueño para calcular tu estado autonómico.';
 
   if (snap && (hrvZ !== null || rhrZ !== null || snap.readiness.score !== null)) {
     if (strainStatus === 'alert') {
       autonomicState = 'systemic_strain';
-      autonomicTitle = 'Tensión sistémica nocturna';
-      autonomicSummary = `Desviación en biosensores nocturnos (${triggeredMetrics.join(' · ')}). Conviene priorizar recuperación y vigilar síntomas.`;
+      autonomicTitle = en ? 'Nocturnal systemic strain' : 'Tensión sistémica nocturna';
+      autonomicSummary = en
+        ? `Deviation in nocturnal biosensors (${triggeredMetrics.join(' · ')}). Prioritize recovery and monitor symptoms.`
+        : `Desviación en biosensores nocturnos (${triggeredMetrics.join(' · ')}). Conviene priorizar recuperación y vigilar síntomas.`;
     } else if ((hrvZ !== null && hrvZ <= -0.9) || (rhrZ !== null && rhrZ >= 0.9)) {
       autonomicState = 'sympathetic_load';
-      autonomicTitle = 'Fatiga simpática acumulada';
-      autonomicSummary =
-        'Predominio simpático respecto a tu base de 30 días (VFC comprimida o FC reposo elevada). Ajusta volumen o intensidad si persiste.';
+      autonomicTitle = en ? 'Accumulated sympathetic fatigue' : 'Fatiga simpática acumulada';
+      autonomicSummary = en
+        ? 'Sympathetic shift vs. your 30-day baseline (suppressed HRV or elevated resting HR). Dial back volume or intensity if it persists.'
+        : 'Predominio simpático respecto a tu base de 30 días (VFC comprimida o FC reposo elevada). Ajusta volumen o intensidad si persiste.';
     } else if ((hrvZ !== null && hrvZ >= 0.6) && (rhrZ === null || rhrZ <= 0.3)) {
       autonomicState = 'supercompensation';
-      autonomicTitle = 'Supercompensación parasimpática';
-      autonomicSummary =
-        'VFC por encima de tu base habitual con pulso basal contenido: ventana favorable para cargas exigentes o intentos de marca.';
+      autonomicTitle = en ? 'Parasympathetic supercompensation' : 'Supercompensación parasimpática';
+      autonomicSummary = en
+        ? 'HRV above your usual baseline with calm resting HR: favorable window for demanding sessions or PR attempts.'
+        : 'VFC por encima de tu base habitual con pulso basal contenido: ventana favorable para cargas exigentes o intentos de marca.';
     } else {
       // Detección de deriva autonómica prolongada (baseline drift 7d vs mediana 90d)
       let driftDetected = false;
@@ -354,26 +368,37 @@ export function buildAutonomicSnapshot(
         const hrv7Avg = snap.hrv7dAvg ?? (mean(hrv7) !== null ? round1(mean(hrv7)!) : null);
         if (hrvMed90 !== null && hrv7Avg !== null && hrv7Avg <= hrvMed90 * 0.88) {
           driftDetected = true;
-          driftParts.push(`VFC 7d ${hrv7Avg} ms vs mediana 90d ${round1(hrvMed90)} ms`);
+          driftParts.push(
+            en
+              ? `7d HRV ${hrv7Avg} ms vs 90d median ${round1(hrvMed90)} ms`
+              : `VFC 7d ${hrv7Avg} ms vs mediana 90d ${round1(hrvMed90)} ms`
+          );
         }
 
         const rhrMed90 = rhr90.length >= 30 && rhr7.length >= 5 ? median(rhr90) : null;
         const rhr7Avg = snap.rhr7dAvg ?? (mean(rhr7) !== null ? round1(mean(rhr7)!) : null);
         if (rhrMed90 !== null && rhr7Avg !== null && rhr7Avg >= rhrMed90 + 4) {
           driftDetected = true;
-          driftParts.push(`FC reposo 7d ${rhr7Avg} bpm vs mediana 90d ${round1(rhrMed90)} bpm`);
+          driftParts.push(
+            en
+              ? `7d resting HR ${rhr7Avg} bpm vs 90d median ${round1(rhrMed90)} bpm`
+              : `FC reposo 7d ${rhr7Avg} bpm vs mediana 90d ${round1(rhrMed90)} bpm`
+          );
         }
       }
 
       if (driftDetected) {
         autonomicState = 'sympathetic_load';
-        autonomicTitle = 'Deriva autonómica prolongada (90d)';
-        autonomicSummary = `Aunque la ventana de 30 días se ha adaptado, tu media de 7 días lleva desplazada respecto a la mediana de 90 días (${driftParts.join(' · ')}). Conviene priorizar recuperación y revisar la carga acumulada.`;
+        autonomicTitle = en ? 'Prolonged autonomic drift (90d)' : 'Deriva autonómica prolongada (90d)';
+        autonomicSummary = en
+          ? `Even though your 30-day window has adapted, your 7-day average has drifted from the 90-day median (${driftParts.join(' · ')}). Prioritize recovery and review accumulated load.`
+          : `Aunque la ventana de 30 días se ha adaptado, tu media de 7 días lleva desplazada respecto a la mediana de 90 días (${driftParts.join(' · ')}). Conviene priorizar recuperación y revisar la carga acumulada.`;
       } else {
         autonomicState = 'balanced';
-        autonomicTitle = 'Homeostasis autonómica estable';
-        autonomicSummary =
-          'Tus biométricos nocturnos oscilan dentro de tu rango basal estable respecto a tus últimos 30 días.';
+        autonomicTitle = en ? 'Stable autonomic homeostasis' : 'Homeostasis autonómica estable';
+        autonomicSummary = en
+          ? 'Your nocturnal biometrics oscillate within your stable baseline range over the past 30 days.'
+          : 'Tus biométricos nocturnos oscilan dentro de tu rango basal estable respecto a tus últimos 30 días.';
       }
     }
   }
@@ -381,7 +406,7 @@ export function buildAutonomicSnapshot(
   const vectors: HealthBiometricVectorDTO[] = [
     {
       key: 'hrv',
-      label: 'VFC nocturna',
+      label: en ? 'Nocturnal HRV' : 'VFC nocturna',
       unit: 'ms',
       current: snapRow?.hrv_ms != null ? round1(snapRow.hrv_ms) : null,
       avg7d: snap?.hrv7dAvg ?? null,
@@ -393,7 +418,7 @@ export function buildAutonomicSnapshot(
     },
     {
       key: 'rhr',
-      label: 'FC reposo',
+      label: en ? 'Resting HR' : 'FC reposo',
       unit: 'bpm',
       current: snapRow?.resting_hr_bpm ?? null,
       avg7d: snap?.rhr7dAvg ?? null,
@@ -405,8 +430,8 @@ export function buildAutonomicSnapshot(
     },
     {
       key: 'respiratory_rate',
-      label: 'Frec. respiratoria',
-      unit: 'rpm',
+      label: en ? 'Respiratory rate' : 'Frec. respiratoria',
+      unit: en ? 'brpm' : 'rpm',
       current: snapRow?.respiratory_rate_brpm != null ? round1(snapRow.respiratory_rate_brpm) : null,
       avg7d: snap?.resp7dAvg ?? null,
       baseline30dMean: snap?.respBaseMean ?? null,
@@ -422,7 +447,7 @@ export function buildAutonomicSnapshot(
     },
     {
       key: 'skin_temp',
-      label: 'Desv. térmica',
+      label: en ? 'Temp. deviation' : 'Desv. térmica',
       unit: '°C',
       current: tempVal,
       avg7d: snap?.temp7dAvg ?? null,
@@ -434,7 +459,7 @@ export function buildAutonomicSnapshot(
     },
     {
       key: 'spo2',
-      label: 'SpO₂ media',
+      label: en ? 'Avg. SpO₂' : 'SpO₂ media',
       unit: '%',
       current: spo2Val,
       avg7d: snap?.spo27dAvg ?? null,
@@ -446,7 +471,7 @@ export function buildAutonomicSnapshot(
     },
     {
       key: 'sleep_debt',
-      label: 'Deuda sueño 7d',
+      label: en ? '7d sleep debt' : 'Deuda sueño 7d',
       unit: 'min',
       current: snap?.sleepDebt7dMin ?? null,
       avg7d: null,
@@ -484,8 +509,12 @@ export function buildAutonomicSnapshot(
           triggeredMetrics.length > 0
             ? triggeredMetrics.join(' · ')
             : strainStatus === 'watch'
-              ? 'Ligera desviación térmica o respiratoria en observación'
-              : 'Biosensores nocturnos estables dentro de rango basal',
+              ? en
+                ? 'Mild thermal or respiratory shift under watch'
+                : 'Ligera desviación térmica o respiratoria en observación'
+              : en
+                ? 'Nocturnal biosensors stable within baseline range'
+                : 'Biosensores nocturnos estables dentro de rango basal',
       },
       vectors,
     },

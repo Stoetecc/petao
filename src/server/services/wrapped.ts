@@ -1,9 +1,10 @@
-export { WrappedService } from './wrapped/service.js';
+export { WrappedService, WrappedProfileRegenUnavailableError, WrappedRerollUnavailableError } from './wrapped/service.js';
 export {
   WRAPPED_PAYLOAD_VERSION,
+  ATHLETIC_PROFILE_PROMPT_VERSION,
   buildDeterministicHeadline,
   computeMedianClock,
-  computeRpgStats,
+  computeAthleticRadar,
   type DeterministicHeadlineInput,
-  type RpgStatsInput,
+  type AthleticRadarInput,
 } from './wrapped/helpers.js';

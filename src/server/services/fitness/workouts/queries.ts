@@ -157,10 +157,14 @@ export function hydrateWorkouts(
     const completedSets = sets.filter((s) => s.isCompleted);
     const completedRoutes = climbingRoutes.filter((r) => r.isCompleted);
     const totalVolumeKg = round1(
-      completedSets.reduce(
-        (acc, s) => acc + computeEffectiveSetVolumeKg(s.loadMode, s.weightKg, s.reps, s.equipment),
-        0
-      )
+      completedSets
+        .filter((s) => s.setType !== 'warmup')
+        .reduce(
+          (acc, s) =>
+            acc +
+            computeEffectiveSetVolumeKg(s.loadMode, s.weightKg, s.reps, s.equipment, s.exerciseName),
+          0
+        )
     );
     const prCount =
       completedSets.filter((s) => s.isPr).length + completedRoutes.filter((r) => r.isPr).length;
@@ -189,6 +193,7 @@ export function hydrateWorkouts(
       notes: w.notes,
       perceivedDifficulty: (w.perceived_difficulty as WorkoutPerceivedDifficulty | null) ?? null,
       preWorkout: w.pre_workout === 1,
+      isDeload: w.is_deload === 1,
       source: w.source,
       externalId: w.external_id,
       linkedSource: w.linked_source,
@@ -280,7 +285,7 @@ export function listWorkouts(
   const workoutRows = ctx.sqlite
     .prepare(
       `SELECT w.id, w.routine_id, r.name AS routine_name, w.name, w.date_iso,
-              w.started_at, w.finished_at, w.duration_minutes, w.notes, w.perceived_difficulty, w.pre_workout, w.source,
+              w.started_at, w.finished_at, w.duration_minutes, w.notes, w.perceived_difficulty, w.pre_workout, w.is_deload, w.source,
               w.external_id, w.linked_source, w.linked_external_id, w.exercise_type,
               w.calories_kcal, w.avg_hr_bpm, w.distance_meters, w.pace_sec_per_km,
               w.elevation_gain_meters, w.steps, w.active_zone_minutes,
@@ -303,7 +308,7 @@ export function getWorkoutById(ctx: FitnessDbContext, id: number): FitnessWorkou
   const row = ctx.sqlite
     .prepare(
       `SELECT w.id, w.routine_id, r.name AS routine_name, w.name, w.date_iso,
-              w.started_at, w.finished_at, w.duration_minutes, w.notes, w.perceived_difficulty, w.pre_workout, w.source,
+              w.started_at, w.finished_at, w.duration_minutes, w.notes, w.perceived_difficulty, w.pre_workout, w.is_deload, w.source,
               w.external_id, w.linked_source, w.linked_external_id, w.exercise_type,
               w.calories_kcal, w.avg_hr_bpm, w.distance_meters, w.pace_sec_per_km,
               w.elevation_gain_meters, w.steps, w.active_zone_minutes,

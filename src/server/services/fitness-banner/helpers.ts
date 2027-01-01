@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3';
+import type { AppLocale } from '../../../shared/i18n.js';
 import type {
   BannerAccent,
   BannerCardDTO,
@@ -36,7 +37,12 @@ import {
   formatClimbingRouteShortBadge,
   normalizeClimbingColors,
 } from '../../../shared/climbing.js';
-import { classifyWorkoutActivity, computeEstimated1Rm, type FitnessService } from '../fitness.js';
+import {
+  classifyWorkoutActivity,
+  computeEffectiveSetVolumeKg,
+  computeEstimated1Rm,
+  type FitnessService,
+} from '../fitness.js';
 import type { SettingsService } from '../settings.js';
 
 
@@ -58,6 +64,12 @@ export interface WorkoutRow {
   source: string;
   exercise_type: string | null;
   name: string;
+  avg_hr_bpm?: number | null;
+  active_zone_minutes?: number | null;
+  hr_zone_light_sec?: number | null;
+  hr_zone_moderate_sec?: number | null;
+  hr_zone_vigorous_sec?: number | null;
+  hr_zone_peak_sec?: number | null;
 }
 
 export interface ClimbingRouteBannerRow {
@@ -83,6 +95,7 @@ export interface SetRow {
   set_type: string;
   weight_kg: number;
   reps: number;
+  rir: number | null;
   is_pr: number;
 }
 
@@ -120,6 +133,7 @@ export interface RoutineLastRow {
 }
 
 export interface BannerContext {
+  locale: AppLocale;
   todayIso: string;
   weekMonday: string;
   dow: number; // 0 = Lun .. 6 = Dom
@@ -155,9 +169,12 @@ export interface WidgetDefinition {
   id: BannerWidgetId;
   title: string;
   description: string;
+  titleEn: string;
+  descriptionEn: string;
   defaultIcon: BannerIconKey;
   defaultAccent: BannerAccent;
   emptyHint: string;
+  emptyHintEn: string;
   build: (ctx: BannerContext) => WidgetResult | null;
 }
 
@@ -217,14 +234,14 @@ export function hashSeed(input: string): number {
   return h >>> 0;
 }
 
-export function placeholderCard(widget: WidgetDefinition): BannerCardDTO {
+export function placeholderCard(widget: WidgetDefinition, locale: AppLocale = 'es'): BannerCardDTO {
   return {
     id: widget.id,
-    title: widget.title,
+    title: locale === 'en' ? widget.titleEn : widget.title,
     icon: widget.defaultIcon,
     accent: widget.defaultAccent,
     value: null,
-    subtitle: widget.emptyHint,
+    subtitle: locale === 'en' ? widget.emptyHintEn : widget.emptyHint,
     severity: 'info',
     reason: null,
   };
@@ -234,7 +251,13 @@ export function computeVolumeBetween(sets: SetRow[], startIso: string, endIso: s
   let sum = 0;
   for (const s of sets) {
     if (s.date_iso >= startIso && s.date_iso <= endIso && s.load_mode === 'weight') {
-      sum += s.weight_kg * (s.equipment === 'dumbbell' ? 2 : 1) * s.reps;
+      sum += computeEffectiveSetVolumeKg(
+        s.load_mode,
+        s.weight_kg,
+        s.reps,
+        s.equipment,
+        s.exercise_name
+      );
     }
   }
   return sum;

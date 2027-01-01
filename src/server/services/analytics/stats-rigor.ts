@@ -388,3 +388,23 @@ export function theilSenSlope(points: ReadonlyArray<{ x: number; y: number }>): 
     estimatedDelta: round4(slope * spanX),
   };
 }
+
+/**
+ * Tamaño del efecto no paramétrico Cliff's delta entre dos muestras (valsA - valsB).
+ * Rango: [-1, 1].
+ */
+export function computeCliffsDelta(
+  valsA: ReadonlyArray<number>,
+  valsB: ReadonlyArray<number>
+): number | null {
+  if (valsA.length === 0 || valsB.length === 0) return null;
+  let greater = 0;
+  let less = 0;
+  for (const a of valsA) {
+    for (const b of valsB) {
+      if (a > b) greater += 1;
+      else if (a < b) less += 1;
+    }
+  }
+  return Math.round(((greater - less) / (valsA.length * valsB.length)) * 100) / 100;
+}

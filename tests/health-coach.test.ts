@@ -1812,4 +1812,269 @@ describe('Health Coach Backend', () => {
       ctx.dbCtx.close();
     }
   });
+
+  it('post-workout debrief incluye dificultadPercibida, notasSesion, ejerciciosClave (assisted) y verificación numérica suave', async () => {
+    const capturedPrompts: string[] = [];
+    const ctx = createCoachTestContext(async (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.endsWith('/chat/completions')) {
+        const body = JSON.parse(String(init?.body ?? '{}')) as {
+          messages?: Array<{ role: string; content?: string }>;
+        };
+        const userMsg = body.messages?.find((m) => m.role === 'user')?.content ?? '';
+        capturedPrompts.push(userMsg);
+      }
+      return new Response(
+        JSON.stringify({
+          choices: [
+            {
+              finish_reason: 'stop',
+              message: {
+                content: JSON.stringify({
+                  headline: 'Buena sesión de tirón',
+                  summary: 'Completaste 2 series con buena técnica.',
+                  highlights: ['Dominadas asistidas sólidas'],
+                  nextTimeFocus: 'Mantener el RIR controlado.',
+                }),
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    });
+
+    try {
+      const ex = ctx.fitness.createExercise({
+        name: 'Dominadas asistidas',
+        muscleGroup: 'back',
+        loadMode: 'assisted',
+      });
+      // Sesión previa dentro de 8 semanas
+      ctx.fitness.createWorkout({
+        name: 'Tirón A',
+        dateIso: '2026-11-20',
+        durationMinutes: 40,
+        sets: [{ exerciseId: ex.id, setNumber: 1, weightKg: 20, reps: 8, rir: 2, isCompleted: true }],
+      });
+      const current = ctx.fitness.createWorkout({
+        name: 'Tirón A',
+        dateIso: '2026-12-05',
+        durationMinutes: 45,
+        perceivedDifficulty: 'hard',
+        notes: 'Hombro derecho cargado',
+        sets: [
+          { exerciseId: ex.id, setNumber: 1, weightKg: 15, reps: 10, rir: 1, isCompleted: true },
+          { exerciseId: ex.id, setNumber: 2, weightKg: 15, reps: 9, rir: 0, isCompleted: true },
+        ],
+      });
+
+      const gen1 = await ctx.healthCoach.generatePostWorkoutDebrief(current.id);
+      expect(gen1?.llmDebrief?.headline).toBe('Buena sesión de tirón');
+      expect(gen1?.llmCached).toBe(false);
+      expect(capturedPrompts[0]).toContain('"dificultadPercibida":"hard"');
+      expect(capturedPrompts[0]).toContain('"notasSesion":"Hombro derecho cargado"');
+      expect(capturedPrompts[0]).toContain('"loadMode":"assisted"');
+      expect(capturedPrompts[0]).toContain('"vs8Semanas"');
+
+      // numberCheck suave persistido en metrics_json
+      const runRow = ctx.dbCtx.sqlite
+        .prepare('SELECT metrics_json FROM coach_runs WHERE id = ?')
+        .get(gen1!.llmRunId!) as { metrics_json: string };
+      expect(JSON.parse(runRow.metrics_json).numberCheck).toBeDefined();
+
+      // Cambiar perceivedDifficulty invalida inputHash -> no devuelve caché
+      ctx.dbCtx.sqlite
+        .prepare(`UPDATE fitness_workouts SET perceived_difficulty = 'easy' WHERE id = ?`)
+        .run(current.id);
+      const afterEdit = ctx.healthCoach.getPostWorkoutDebrief(current.id);
+      expect(afterEdit?.llmCached).toBe(false);
+      expect(afterEdit?.llmDebrief).toBeNull();
+    } finally {
+      ctx.dbCtx.close();
+    }
+  });
+
+  it('inspect_exercise_deep incluye setType, loadMode, loadLabel y medianCycleSec', async () => {
+    const { createInvestigatorToolbox } = await import(
+      '../src/server/services/health-coach/tools.js'
+    );
+    const { EpisodeMemoryService } = await import('../src/server/services/health-coach/memory.js');
+    const ctx = createCoachTestContext();
+    try {
+      const ex = ctx.fitness.createExercise({ name: 'Curl Bíceps', muscleGroup: 'biceps' });
+      const w = ctx.fitness.createWorkout({
+        name: 'Brazos',
+        dateIso: '2026-12-05',
+        durationMinutes: 30,
+        sets: [
+          { exerciseId: ex.id, setNumber: 1, setType: 'normal', weightKg: 12, reps: 10, rir: 2, isCompleted: true },
+          { exerciseId: ex.id, setNumber: 2, setType: 'failure', weightKg: 12, reps: 9, rir: 0, isCompleted: true },
+          { exerciseId: ex.id, setNumber: 3, setType: 'dropset', weightKg: 8, reps: 12, rir: 0, isCompleted: true },
+        ],
+      });
+      // Fijar timestamps completed_at separados 120s y 90s
+      const setRows = ctx.dbCtx.sqlite
+        .prepare('SELECT id FROM fitness_workout_sets WHERE workout_id = ? ORDER BY set_number ASC')
+        .all(w.id) as Array<{ id: number }>;
+      ctx.dbCtx.sqlite.prepare('UPDATE fitness_workout_sets SET completed_at = ? WHERE id = ?').run(1000, setRows[0]!.id);
+      ctx.dbCtx.sqlite.prepare('UPDATE fitness_workout_sets SET completed_at = ? WHERE id = ?').run(1120, setRows[1]!.id);
+      ctx.dbCtx.sqlite.prepare('UPDATE fitness_workout_sets SET completed_at = ? WHERE id = ?').run(1210, setRows[2]!.id);
+
+      const dataset = ctx.healthCoach['loadBaseDataset']('day', '2026-12-05');
+      const analytics = ctx.healthCoach.getAnalytics('day', '2026-12-05');
+      const toolbox = createInvestigatorToolbox({
+        sqlite: ctx.dbCtx.sqlite,
+        rangeEnd: '2026-12-05',
+        goals: dataset.goals,
+        analytics,
+        dayMap: new Map(),
+        dailyLogs: dataset.dailyLogs,
+        bodyMetrics: dataset.bodyMetrics,
+        workouts: dataset.workouts,
+        memory: new EpisodeMemoryService(ctx.dbCtx.sqlite, ctx.healthCoach.getLlmClient(), () => ''),
+        sessionEvidence: new Map(),
+      });
+      const res = await toolbox.execute('inspect_exercise_deep', { exerciseName: 'Curl Bíceps' });
+      const data = res.data as {
+        matches: Array<{
+          medianCycleSec: number | null;
+          sets: Array<{ setType: string; loadMode: string; loadLabel: string | null }>;
+        }>;
+      };
+      expect(data.matches[0]?.medianCycleSec).toBe(105);
+      expect(data.matches[0]?.sets.map((s) => s.setType)).toEqual(['normal', 'failure', 'dropset']);
+      expect(data.matches[0]?.sets[0]?.loadMode).toBe('weight');
+    } finally {
+      ctx.dbCtx.close();
+    }
+  });
+
+  it('routine-advisor envía maxTokens=1600, reasoningEffort=low, descarta parches inválidos/duplicados y usa resumen determinista', async () => {
+    const { generateRoutineAdvisorPlan } = await import(
+      '../src/server/services/health-coach/routine-advisor.js'
+    );
+    const { LlmClient } = await import('../src/server/services/llm-client.js');
+    const capturedBodies: Array<Record<string, unknown>> = [];
+    const llm = new LlmClient(() => 'http://localhost:1234/v1', async (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.endsWith('/chat/completions')) {
+        capturedBodies.push(JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>);
+      }
+      return new Response(
+        JSON.stringify({
+          choices: [
+            {
+              finish_reason: 'stop',
+              message: {
+                content: JSON.stringify({
+                  summary: 'Propuesta del modelo que promete parches.',
+                  rationaleBullets: ['Equilibrar trabajo de gemelos.'],
+                  patches: [
+                    // Inválido: ejercicio ya duplicado en la rutina
+                    {
+                      kind: 'add',
+                      routineId: 1,
+                      targetSubgroup: 'chest_mid',
+                      exerciseId: 10,
+                      librarySlug: null,
+                      replaceRoutineItemId: null,
+                      targetSets: 3,
+                      targetRepsMin: 8,
+                      targetRepsMax: 12,
+                      reason: 'Duplicado',
+                    },
+                    // Inválido: no cubre targetSubgroup
+                    {
+                      kind: 'add',
+                      routineId: 1,
+                      targetSubgroup: 'calves',
+                      exerciseId: 10,
+                      librarySlug: null,
+                      replaceRoutineItemId: null,
+                      targetSets: 3,
+                      targetRepsMin: 12,
+                      targetRepsMax: 15,
+                      reason: 'Subgrupo incorrecto',
+                    },
+                  ],
+                }),
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    });
+
+    const res = await generateRoutineAdvisorPlan({
+      llm,
+      model: 'test-model',
+      audit: {
+        anchorDateIso: '2026-12-05',
+        preset: 'balanced',
+        ignoredSubgroups: [],
+        weeklyWorkoutGoal: 4,
+        climbingSessions28d: 0,
+        strengthSessions28d: 4,
+        evolutionSignals: [],
+        subgroups: [
+          {
+            subgroup: 'calves',
+            label: 'Gemelos',
+            parentGroup: 'legs',
+            auditedInPreset: true,
+            status: 'missing',
+            executedEffectiveWeeklySets: 0,
+            plannedEffectiveWeeklySets: 0,
+            mevWeeklySets: 4,
+            isPriorityAntagonist: false,
+            priorityScore: 90,
+          },
+        ],
+        routineProfiles: [],
+        patches: [],
+      } as never,
+      exercises: [
+        {
+          id: 10,
+          name: 'Press Banca',
+          muscleGroup: 'chest',
+          secondaryMuscles: [],
+          primarySubgroups: ['chest_mid'],
+          secondarySubgroups: [],
+          equipment: 'barbell',
+          loadMode: 'weight',
+          loadUnit: 'kg',
+          archived: false,
+        } as never,
+      ],
+      routines: [
+        {
+          id: 1,
+          name: 'Full Body',
+          color: 'emerald',
+          archived: false,
+          items: [
+            {
+              id: 100,
+              exerciseId: 10,
+              exerciseName: 'Press Banca',
+              muscleGroup: 'chest',
+              primarySubgroups: ['chest_mid'],
+              equipment: 'barbell',
+              targetSets: 3,
+              targetRepsMin: 8,
+              targetRepsMax: 12,
+            },
+          ],
+        } as never,
+      ],
+    });
+
+    expect(capturedBodies[0]?.max_tokens).toBe(1600);
+    expect(capturedBodies[0]?.reasoning_effort).toBe('low');
+    expect(res.patches).toHaveLength(0);
+    expect(res.summary).toContain('Ningún ajuste propuesto superó la validación biomecánica');
+  });
 });

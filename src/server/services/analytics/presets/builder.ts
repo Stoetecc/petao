@@ -1,3 +1,4 @@
+import type { AppLocale } from '../../../../shared/i18n.js';
 import type {
   CoachAnalyticsResponseDTO,
   CoachPeriod,
@@ -68,8 +69,11 @@ export function buildCoachPresetsAnalytics(params: {
   profile?: CoachProfileInput;
   timeZone?: string;
   todayIso?: string;
+  locale?: AppLocale;
 }): CoachAnalyticsResponseDTO {
   const startedMs = Date.now();
+  const locale: AppLocale = params.locale ?? 'es';
+  const en = locale === 'en';
   const window: CoachTrendWindow = params.window ?? '30d';
   const windowDays = window === '90d' ? 90 : 30;
   const range = getPeriodRange(params.period, params.rangeStart);
@@ -223,6 +227,7 @@ export function buildCoachPresetsAnalytics(params: {
     timeZone: params.timeZone,
     sleepGoalMinutes: params.goals.sleepMinutes,
     precomputedDayMap: dayMap90d,
+    locale,
   });
   const conditioned = computeConditionedComparisons({
     dailyLogs: sortedLogs,
@@ -235,6 +240,7 @@ export function buildCoachPresetsAnalytics(params: {
     windowDays: 90,
     timeZone: params.timeZone,
     precomputedDayMap: dayMap90d,
+    locale,
   });
 
   // Assimilation status
@@ -243,21 +249,31 @@ export function buildCoachPresetsAnalytics(params: {
   const rhrZ = baseInput.recovery.restingHrBpm.zScore30d;
   let assimilationStatus: CoachAnalyticsResponseDTO['presets']['assimilation']['status'] =
     'sin_datos';
-  let assimilationSummary = 'Sin suficientes datos recientes para evaluar la asimilación de carga.';
+  let assimilationSummary = en
+    ? 'Not enough recent data to evaluate load assimilation.'
+    : 'Sin suficientes datos recientes para evaluar la asimilación de carga.';
 
   if (baseInput.readiness.score !== null || leadAcwr !== null) {
     if ((leadAcwr !== null && leadAcwr > 1.3) && ((hrvZ !== null && hrvZ <= -1) || (rhrZ !== null && rhrZ >= 1) || (baseInput.readiness.score ?? 100) < 50)) {
       assimilationStatus = 'fatiga_acumulada';
-      assimilationSummary = 'Carga aguda elevada acompañada de caída autonómica; conviene priorizar recuperación.';
+      assimilationSummary = en
+        ? 'High acute load paired with autonomic drop; prioritize recovery.'
+        : 'Carga aguda elevada acompañada de caída autonómica; conviene priorizar recuperación.';
     } else if (leadAcwr !== null && leadAcwr > 1.3) {
       assimilationStatus = 'carga_alta_asimilada';
-      assimilationSummary = 'Pico de carga respecto a tu base de 4 semanas, por ahora tolerado a nivel autonómico.';
+      assimilationSummary = en
+        ? 'Load spike above your 4-week baseline, currently tolerated autonomically.'
+        : 'Pico de carga respecto a tu base de 4 semanas, por ahora tolerado a nivel autonómico.';
     } else if (leadAcwr !== null && leadAcwr < 0.8) {
       assimilationStatus = 'descarga';
-      assimilationSummary = 'Volumen agudo por debajo de tu línea base crónica (fase de descarga o menor actividad).';
+      assimilationSummary = en
+        ? 'Acute volume below your chronic baseline (deload phase or lower activity).'
+        : 'Volumen agudo por debajo de tu línea base crónica (fase de descarga o menor actividad).';
     } else {
       assimilationStatus = 'asimilando';
-      assimilationSummary = 'Equilibrio estable entre estímulo de entrenamiento/actividad y respuesta autonómica.';
+      assimilationSummary = en
+        ? 'Stable balance between training/activity stimulus and autonomic response.'
+        : 'Equilibrio estable entre estímulo de entrenamiento/actividad y respuesta autonómica.';
     }
   }
 
@@ -357,6 +373,7 @@ export function buildCoachPresetsAnalytics(params: {
     routineAuditPreset: params.routineAuditPreset,
     ignoredSubgroups: params.ignoredSubgroups,
     timeZone: params.timeZone,
+    locale,
   });
 
   // Preset 4: Body & Energy
@@ -409,6 +426,7 @@ export function buildCoachPresetsAnalytics(params: {
     rangeEnd: effectiveRangeEnd,
     tagLabels: params.tagLabels,
     weeklyWorkoutGoal: params.weeklyWorkoutGoal,
+    locale,
   });
 
   const partialCorrelations = computePartialCorrelations({
@@ -421,6 +439,7 @@ export function buildCoachPresetsAnalytics(params: {
     timeZone: params.timeZone,
     sleepGoalMinutes: params.goals.sleepMinutes,
     precomputedDayMap: dayMap90d,
+    locale,
   });
   const interactionMatrices = computeInteractionMatrices2x2({
     dailyLogs: sortedLogs,
@@ -438,6 +457,7 @@ export function buildCoachPresetsAnalytics(params: {
     rangeEnd: maxDataDate,
     weeksWindow: 20,
     maxDataDateIso: maxDataDate,
+    locale,
   });
   const bodyPerimeters = computeBodyPerimetersAndEnergy({
     bodyMetrics: sortedBody,
@@ -473,6 +493,7 @@ export function buildCoachPresetsAnalytics(params: {
     assimilationSeries,
     postPeriodWakeup: baseInput.postPeriodWakeup ?? null,
     checkinsSummary,
+    locale,
   });
 
   return {

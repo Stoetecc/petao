@@ -59,6 +59,7 @@ export function ExerciseCatalogSection({
 
   const [exerciseSearch, setExerciseSearch] = useState('');
   const [muscleFilter, setMuscleFilter] = useState<MuscleGroup | 'all'>('all');
+  const [showAllExercises, setShowAllExercises] = useState(false);
   const [editingExercise, setEditingExercise] = useState<FitnessExerciseDTO | null>(null);
   const [showExerciseForm, setShowExerciseForm] = useState(false);
   const [exName, setExName] = useState('');
@@ -219,6 +220,14 @@ export function ExerciseCatalogSection({
     });
   }, [exercises, exerciseSearch, muscleFilter]);
 
+  const hasActiveFilter = exerciseSearch.trim().length > 0 || muscleFilter !== 'all';
+  const CATALOG_INITIAL_LIMIT = 12;
+  const shouldTruncateCatalog =
+    !hasActiveFilter && !showAllExercises && filteredExercises.length > CATALOG_INITIAL_LIMIT;
+  const visibleExercises = shouldTruncateCatalog
+    ? filteredExercises.slice(0, CATALOG_INITIAL_LIMIT)
+    : filteredExercises;
+
   return (
     <section className="rounded-2xl bg-zinc-900/70 border border-zinc-800/80 p-4 sm:p-5 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -306,7 +315,7 @@ export function ExerciseCatalogSection({
             value={exerciseSearch}
             onChange={(e) => setExerciseSearch(e.target.value)}
             placeholder={t('catalog.searchPlaceholder')}
-            className="w-full rounded-xl bg-zinc-950 border border-zinc-800 pl-8 pr-3 py-1.5 text-xs text-zinc-200"
+            className="w-full rounded-xl bg-zinc-950 border border-zinc-800 pl-8 pr-3 py-1.5 text-base sm:text-xs text-zinc-200"
           />
         </div>
         <div className="flex items-center gap-1 overflow-x-auto pb-1 max-w-full min-w-0">
@@ -507,7 +516,7 @@ export function ExerciseCatalogSection({
 
       {/* Exercises Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
-        {filteredExercises.map((ex) => {
+        {visibleExercises.map((ex) => {
           const visual = MUSCLE_GROUP_VISUALS[ex.muscleGroup] ?? MUSCLE_GROUP_VISUALS.other;
           return (
             <div
@@ -647,6 +656,20 @@ export function ExerciseCatalogSection({
           );
         })}
       </div>
+
+      {!hasActiveFilter && filteredExercises.length > CATALOG_INITIAL_LIMIT && (
+        <div className="flex justify-center pt-1">
+          <button
+            type="button"
+            onClick={() => setShowAllExercises((prev) => !prev)}
+            className="px-4 py-2 rounded-xl bg-zinc-950 hover:bg-zinc-900 border border-zinc-800 hover:border-zinc-700 text-xs font-medium text-zinc-300 cursor-pointer transition-colors"
+          >
+            {showAllExercises
+              ? t('catalog.showLess')
+              : t('catalog.showAll', { n: filteredExercises.length })}
+          </button>
+        </div>
+      )}
 
       <ExerciseLibraryPickerModal
         isOpen={showLibrary}

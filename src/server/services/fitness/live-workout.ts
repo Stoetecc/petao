@@ -9,6 +9,7 @@ import {
   parseReps,
   toDraftClimbingPlan,
 } from '../../../shared/live-workout.js';
+import { applyDeloadToStrengthDraft } from '../../../shared/workout-deload.js';
 import type {
   CoachExerciseTargetDTO,
   ExerciseEquipment,
@@ -124,8 +125,7 @@ export class LiveWorkoutService {
     if (!draft || draft.blocks.length === 0) return [];
     const needed = new Set<number>(draft.blocks.map((b) => b.exerciseId));
     return this.fitness
-      .listExercises(true)
-      .filter((ex) => needed.has(ex.id))
+      .listExercises(true, { exerciseIds: [...needed] })
       .map(toExerciseLite);
   }
 
@@ -309,6 +309,7 @@ export class LiveWorkoutService {
   startLiveWorkout(params: {
     sessionKind: 'strength' | 'indoor_climbing';
     routineId?: number | null;
+    isDeload?: boolean;
     source: LiveWorkoutUpdatedBy;
   }): LiveWorkoutStateDTO {
     const todayIso = getTodayIsoMadrid(new Date(), this.timeZone);
@@ -387,8 +388,9 @@ export class LiveWorkoutService {
       }
     }
 
+    const routineExerciseIds = Array.from(new Set(routine.items.map((it) => it.exerciseId)));
     const exerciseMap = new Map<number, FitnessExerciseDTO>(
-      this.fitness.listExercises(true).map((ex) => [ex.id, ex])
+      this.fitness.listExercises(true, { exerciseIds: routineExerciseIds }).map((ex) => [ex.id, ex])
     );
     const targetByExerciseId = new Map<number, CoachExerciseTargetDTO>(
       (briefing?.exerciseTargets ?? []).map((t) => [t.exerciseId, t])
@@ -463,7 +465,11 @@ export class LiveWorkoutService {
       structureUpdatedAtMs: nowMs,
     };
 
-    return this.putState({ draft, source: params.source, forceReplace: true });
+    const finalDraft = params.isDeload
+      ? applyDeloadToStrengthDraft(draft, exerciseMap, nowMs, () => makeLiveUid('blk'))
+      : draft;
+
+    return this.putState({ draft: finalDraft, source: params.source, forceReplace: true });
   }
 
   buildCreateWorkoutInput(
@@ -557,8 +563,9 @@ export class LiveWorkoutService {
       };
     }
 
+    const draftExerciseIds = Array.from(new Set(draft.blocks.map((b) => b.exerciseId)));
     const exerciseMap = new Map<number, FitnessExerciseDTO>(
-      this.fitness.listExercises(true).map((ex) => [ex.id, ex])
+      this.fitness.listExercises(true, { exerciseIds: draftExerciseIds }).map((ex) => [ex.id, ex])
     );
 
     const allCandidateSets: Array<{
@@ -647,6 +654,7 @@ export class LiveWorkoutService {
       notes: draft.notes.trim() || null,
       perceivedDifficulty,
       preWorkout: draft.preWorkout,
+      isDeload: Boolean(draft.isDeload),
       sets: fallbackSets,
     };
   }

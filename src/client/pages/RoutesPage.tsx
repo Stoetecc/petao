@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Route, Settings } from 'lucide-react';
+import { AlertTriangle, Route, Settings, Upload } from 'lucide-react';
 import type {
   CardioActivitySubtype,
   CardioOverviewWindow,
@@ -37,9 +37,55 @@ export function RoutesPage() {
     'distanceKm' | 'aerobicLoadScore' | 'aerobicEfficiencyMetersPerBeat'
   >('distanceKm');
   const [debriefWorkoutId, setDebriefWorkoutId] = useState<number | null>(null);
+  const importInputRef = useRef<HTMLInputElement | null>(null);
 
   const settingsQ = useSettings();
   const healthModuleEnabled = resolveHealthModuleEnabled(settingsQ.data);
+
+  const importTrackMut = useMutation({
+    mutationFn: async (file: File) => {
+      const formData = new FormData();
+      formData.append('file', file);
+      const res = await fetch('/api/fitness/workouts/import-track', {
+        method: 'POST',
+        body: formData,
+        credentials: 'same-origin',
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        duplicate?: boolean;
+        workout?: FitnessWorkoutDTO;
+      };
+      if (!res.ok) {
+        throw new Error(json.error || t('routes.importError'));
+      }
+      return json;
+    },
+    onSuccess: (res) => {
+      void qc.invalidateQueries({ queryKey: ['cardio-overview'] });
+      void qc.invalidateQueries({ queryKey: ['fitness-overview'] });
+      if (res.workout?.id) {
+        const next = new URLSearchParams(searchParams);
+        next.set('workout', String(res.workout.id));
+        setSearchParams(next, { replace: true });
+      }
+      toast.success(
+        res.duplicate
+          ? t('routes.importDuplicate')
+          : t('routes.importSuccess', { name: res.workout?.name ?? '' })
+      );
+    },
+    onError: (err) => {
+      toast.error(err instanceof Error ? err.message : t('routes.importError'));
+    },
+  });
+
+  const handleImportFileChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    importTrackMut.mutate(file);
+  };
 
   const enableHealthMut = useMutation({
     mutationFn: () =>
@@ -65,7 +111,6 @@ export function RoutesPage() {
     queryKey: ['cardio-overview', windowRange],
     queryFn: () =>
       apiFetch<CardioRoutesOverviewDTO>(`/api/fitness/cardio-overview?window=${windowRange}`),
-    enabled: healthModuleEnabled,
     placeholderData: keepPreviousData,
   });
 
@@ -77,7 +122,7 @@ export function RoutesPage() {
   const fallbackWorkoutQ = useQuery({
     queryKey: ['workout-detail-fallback', requestedWorkoutId],
     queryFn: () => apiFetch<FitnessWorkoutDTO>(`/api/fitness/workouts/${requestedWorkoutId}`),
-    enabled: healthModuleEnabled && Boolean(data) && requestedWorkoutId != null && !requestedInWindow,
+    enabled: Boolean(data) && requestedWorkoutId != null && !requestedInWindow,
     staleTime: 60_000,
   });
 
@@ -179,9 +224,20 @@ export function RoutesPage() {
     }
   }, [data, placeFilter]);
 
-  if (settingsQ.data && !settingsQ.data.healthModuleEnabled) {
+  const hiddenImportInput = (
+    <input
+      ref={importInputRef}
+      type="file"
+      accept=".gpx,.tcx,application/gpx+xml,application/xml,text/xml"
+      className="hidden"
+      onChange={handleImportFileChange}
+    />
+  );
+
+  if (settingsQ.data && !settingsQ.data.healthModuleEnabled && allWorkouts.length === 0 && !overviewQ.isLoading) {
     return (
       <div className="space-y-5">
+        {hiddenImportInput}
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-zinc-100 flex items-center gap-2.5">
             <Route className="w-6 h-6 text-teal-400" />
@@ -199,9 +255,18 @@ export function RoutesPage() {
           <div className="flex flex-wrap items-center justify-center gap-2">
             <button
               type="button"
+              disabled={importTrackMut.isPending}
+              onClick={() => importInputRef.current?.click()}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-teal-500 hover:bg-teal-400 disabled:opacity-50 text-zinc-950 font-semibold text-xs cursor-pointer"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              <span>{t('routes.importTrack')}</span>
+            </button>
+            <button
+              type="button"
               disabled={enableHealthMut.isPending}
               onClick={() => enableHealthMut.mutate()}
-              className="px-4 py-2 rounded-xl bg-teal-500 hover:bg-teal-400 disabled:opacity-50 text-zinc-950 font-semibold text-xs cursor-pointer"
+              className="px-4 py-2 rounded-xl border border-teal-500/35 bg-teal-500/10 hover:bg-teal-500/20 disabled:opacity-50 text-teal-200 font-semibold text-xs cursor-pointer"
             >
               {t('routes.enableBtn')}
             </button>
@@ -275,21 +340,24 @@ export function RoutesPage() {
 
   return (
     <div className="space-y-5">
+      {hiddenImportInput}
       {/* Cabecera */}
-      <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-zinc-900/90 border border-zinc-800/80">
-        <Link
-          to="/health"
-          className="px-3 py-1.5 rounded-lg text-xs font-medium text-zinc-400 hover:text-zinc-100"
-        >
-          {t('routes.tabHealth')}
-        </Link>
-        <Link
-          to="/routes"
-          className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-teal-500/20 text-teal-200 border border-teal-500/35"
-        >
-          {t('routes.tabRoutes')}
-        </Link>
-      </div>
+      {healthModuleEnabled && (
+        <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-zinc-900/90 border border-zinc-800/80">
+          <Link
+            to="/health"
+            className="px-3 py-1.5 rounded-lg text-xs font-medium text-zinc-400 hover:text-zinc-100"
+          >
+            {t('routes.tabHealth')}
+          </Link>
+          <Link
+            to="/routes"
+            className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-teal-500/20 text-teal-200 border border-teal-500/35"
+          >
+            {t('routes.tabRoutes')}
+          </Link>
+        </div>
+      )}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -300,21 +368,33 @@ export function RoutesPage() {
           <p className="text-xs text-zinc-400 mt-0.5">{t('routes.subtitle')}</p>
         </div>
 
-        <div className="flex items-center gap-1 rounded-xl bg-zinc-900/80 border border-zinc-800 p-1">
-          {WINDOW_OPTIONS.map((opt) => (
-            <button
-              key={opt.id}
-              type="button"
-              onClick={() => setWindowRange(opt.id)}
-              className={`px-3 py-1 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
-                windowRange === opt.id
-                  ? 'bg-teal-500/20 text-teal-200 border border-teal-500/35'
-                  : 'text-zinc-400 hover:text-zinc-200'
-              }`}
-            >
-              {locale === 'en' ? opt.labelEn : opt.labelEs}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={importTrackMut.isPending}
+            onClick={() => importInputRef.current?.click()}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-teal-500/15 hover:bg-teal-500/25 border border-teal-500/35 text-xs font-medium text-teal-200 cursor-pointer disabled:opacity-50"
+          >
+            <Upload className="w-3.5 h-3.5" />
+            <span>{t('routes.importTrack')}</span>
+          </button>
+
+          <div className="flex items-center gap-1 rounded-xl bg-zinc-900/80 border border-zinc-800 p-1">
+            {WINDOW_OPTIONS.map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setWindowRange(opt.id)}
+                className={`px-3 py-1 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
+                  windowRange === opt.id
+                    ? 'bg-teal-500/20 text-teal-200 border border-teal-500/35'
+                    : 'text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                {locale === 'en' ? opt.labelEn : opt.labelEs}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 

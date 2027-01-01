@@ -106,13 +106,15 @@ describe('Frontera Año Nuevo 2026 -> 2027 (2026-W53) y Flujo Energético 28d', 
   it('checkNewYearTriggerAndNotify actualiza de deterministic a llm el 1 de enero', async () => {
     const ctx = createTestContext();
     try {
-      ctx.fitness.createWorkout({
-        sessionKind: 'strength',
-        name: 'Fuerza 2026',
-        dateIso: '2026-06-15',
-        durationMinutes: 50,
-        sets: [],
-      });
+      for (let i = 1; i <= 5; i += 1) {
+        ctx.fitness.createWorkout({
+          sessionKind: 'strength',
+          name: `Fuerza 2026 #${i}`,
+          dateIso: `2026-06-1${i}`,
+          durationMinutes: 50,
+          sets: [],
+        });
+      }
       const fakeLlm = { chatCompletion: vi.fn().mockRejectedValue(new Error('offline')) };
       const service = new WrappedService(ctx.dbCtx.sqlite, ctx.settings, undefined, fakeLlm as never);
       // Simular snapshot final determinista creado a las 00:15 del 1 de enero
@@ -127,7 +129,7 @@ describe('Frontera Año Nuevo 2026 -> 2027 (2026-W53) y Flujo Energético 28d', 
       const upgradeSpy = vi.spyOn(service, 'getOrGenerateWrapped');
       const res = await service.checkNewYearTriggerAndNotify(new Date('2027-01-01T09:05:00+01:00'));
       expect(res.year).toBe(2026);
-      expect(upgradeSpy).toHaveBeenCalledWith(2026, { useLlm: true });
+      expect(upgradeSpy).toHaveBeenCalledWith(2026, { useLlm: true, priority: 'background', locale: 'es' });
     } finally {
       ctx.dbCtx.sqlite.close();
     }
@@ -276,6 +278,7 @@ describe('Frontera Año Nuevo 2026 -> 2027 (2026-W53) y Flujo Energético 28d', 
   });
 
   it('mantiene estrictamente t2 < t3 < t4 en umbrales de activeCalories con empates (permite nivel 3)', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-06-20T12:00:00+02:00') });
     const ctx = createTestContext();
     try {
       const todayIso = getTodayIsoMadrid(new Date(), ctx.config.timeZone);
@@ -299,6 +302,7 @@ describe('Frontera Año Nuevo 2026 -> 2027 (2026-W53) y Flujo Energético 28d', 
       const level3Day = tel.heatmapDays.find((d) => d.activeCaloriesKcal === 301);
       expect(level3Day?.activeKcalLevel).toBe(3);
     } finally {
+      vi.useRealTimers();
       ctx.dbCtx.sqlite.close();
     }
   });

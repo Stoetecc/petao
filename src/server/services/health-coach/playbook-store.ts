@@ -318,6 +318,7 @@ export function searchEmbeddingDocs(
     limit?: number;
     minScore?: number;
     excludeDateIso?: string;
+    maxDateIso?: string;
     model?: string;
   } = {}
 ): EmbeddingSearchHit[] {
@@ -339,6 +340,10 @@ export function searchEmbeddingDocs(
   if (opts.excludeDateIso) {
     conditions.push('date_iso != ?');
     sqlParams.push(opts.excludeDateIso);
+  }
+  if (opts.maxDateIso) {
+    conditions.push('date_iso <= ?');
+    sqlParams.push(opts.maxDateIso);
   }
   const whereSql = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
   const rows = sqlite

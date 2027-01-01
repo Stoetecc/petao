@@ -229,7 +229,7 @@ export function BodyProfileAndQuickLogBar({
                     setSex(e.target.value as BiologicalSex | '');
                     setIsDirty(true);
                   }}
-                  className="w-full h-9 px-3 rounded-xl bg-zinc-950 border border-zinc-800 text-xs text-zinc-200 focus:outline-none focus:border-cyan-500/60"
+                  className="w-full h-9 px-3 rounded-xl bg-zinc-950 border border-zinc-800 text-base sm:text-xs text-zinc-200 focus:outline-none focus:border-cyan-500/60"
                 >
                   <option value="">{t('body.profile.sexUnspecified')}</option>
                   <option value="male">{t('body.profile.sexMale')}</option>
@@ -252,7 +252,7 @@ export function BodyProfileAndQuickLogBar({
                     setIsDirty(true);
                   }}
                   placeholder="178"
-                  className="w-full h-9 px-3 rounded-xl bg-zinc-950 border border-zinc-800 text-xs text-zinc-200 tabular-nums focus:outline-none focus:border-cyan-500/60"
+                  className="w-full h-9 px-3 rounded-xl bg-zinc-950 border border-zinc-800 text-base sm:text-xs text-zinc-200 tabular-nums focus:outline-none focus:border-cyan-500/60"
                 />
               </div>
 
@@ -270,7 +270,7 @@ export function BodyProfileAndQuickLogBar({
                     setIsDirty(true);
                   }}
                   placeholder="75.0"
-                  className="w-full h-9 px-3 rounded-xl bg-zinc-950 border border-zinc-800 text-xs text-zinc-200 tabular-nums focus:outline-none focus:border-cyan-500/60"
+                  className="w-full h-9 px-3 rounded-xl bg-zinc-950 border border-zinc-800 text-base sm:text-xs text-zinc-200 tabular-nums focus:outline-none focus:border-cyan-500/60"
                 />
               </div>
             </div>

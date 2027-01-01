@@ -21,6 +21,7 @@ import type {
 import { apiFetch } from '../../../lib/api.js';
 import { makeUid } from '../../../lib/fitness-constants.js';
 import { parseClampedIntInput } from '../../../lib/format.js';
+import { ModalDialog } from '../../ModalDialog.js';
 import { useToast } from '../../Toast.js';
 import { MuscleBadge } from '../MuscleBadge.js';
 import { ExerciseSearchButton } from '../ExerciseSearchButton.js';
@@ -491,7 +492,17 @@ export function RoutinesSection({
         )}
       </section>
 
-      {showRoutineModal && (
+      <ModalDialog
+        open={showRoutineModal}
+        onClose={() => setShowRoutineModal(false)}
+        ariaLabel={
+          editingRoutine
+            ? t('routines.modalEditTitle', { name: editingRoutine.name })
+            : t('routines.modalNewTitle')
+        }
+        mobilePlacement="bottom"
+        panelClassName="max-w-3xl mx-auto max-h-[90dvh] overflow-y-auto rounded-2xl bg-zinc-950 border border-orange-500/40 shadow-2xl"
+      >
         <RoutineEditorCard
           editingRoutine={editingRoutine}
           rtName={rtName}
@@ -515,7 +526,7 @@ export function RoutinesSection({
           onClose={() => setShowRoutineModal(false)}
           onSave={() => saveRoutineMut.mutate()}
         />
-      )}
+      </ModalDialog>
     </>
   );
 }

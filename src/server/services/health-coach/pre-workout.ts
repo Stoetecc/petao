@@ -1,4 +1,8 @@
 import type Database from 'better-sqlite3';
+import {
+  getLocalizedDiscomfortZoneLabel,
+  getLocalizedMuscleGroupLabel,
+} from '../../../shared/domain-i18n.js';
 import type { AppLocale } from '../../../shared/i18n.js';
 import { round1, round2, safeJsonParse } from '../../../shared/math.js';
 import {
@@ -31,11 +35,13 @@ import {
 } from '../analytics/index.js';
 import { classifyWorkoutActivity } from '../fitness.js';
 import type { LlmClient } from '../llm-client.js';
+import { localizePlaybookEntry } from './playbook-i18n.js';
 import { listPlaybookEntries } from './playbook-store.js';
 import { filterApplicablePlaybookRulesForSession } from './scientist.js';
 import { formatAthleteIdentity, UNTRUSTED_DATA_GUARD } from './prompts.js';
 import { numberCheck } from './validate.js';
 import { buildClimbingPreWorkoutContext } from './pre-workout-climbing.js';
+import { evaluateDeloadSuggestion } from './deload-advisor.js';
 import {
   buildExerciseTargetsForRoutine,
   computeMuscleFreshness,
@@ -124,6 +130,14 @@ function buildPreWorkoutCompactContext(
             ...(t.recommendedRir != null ? { rirObjetivo: t.recommendedRir } : {}),
           })),
         }),
+    ...(base.deloadSuggestion
+      ? {
+          sugerenciaDescarga: {
+            nivel: base.deloadSuggestion.level,
+            razones: base.deloadSuggestion.reasons,
+          },
+        }
+      : {}),
     reglasPlaybookActivas: base.activePlaybookRules.map((r) => r.statement),
     ...(base.dailyCheckin
       ? {
@@ -264,6 +278,7 @@ export function buildPreWorkoutBriefing(params: {
     todayIso,
     nowEpochSec,
     workouts: boundedWorkouts,
+    locale: params.locale,
   });
   const freshnessByMuscle = new Map(muscleFreshness.map((m) => [m.muscleGroup, m]));
 
@@ -371,7 +386,9 @@ export function buildPreWorkoutBriefing(params: {
     { severity: DiscomfortSeverity; labels: string[] }
   >();
   for (const [mg, sev] of affectedInfo.muscles.entries()) {
-    const labels = (affectedInfo.zonesByMuscle.get(mg) ?? []).map((z) => z.label);
+    const labels = (affectedInfo.zonesByMuscle.get(mg) ?? []).map((z) =>
+      params.locale === 'en' ? getLocalizedDiscomfortZoneLabel(z.zone, 'en').label : z.label
+    );
     discomfortByMuscle.set(mg, { severity: sev, labels });
   }
 
@@ -387,6 +404,7 @@ export function buildPreWorkoutBriefing(params: {
       lastDateByRoutine,
       freshnessByMuscle,
       discomfortByMuscle,
+      locale: params.locale,
     });
 
   const routineMusclesSet = new Set<MuscleGroup>();
@@ -405,8 +423,16 @@ export function buildPreWorkoutBriefing(params: {
       sessionKind === 'indoor_climbing'
         ? def.affectsClimbing
         : def.affectedMuscles.some((mg) => routineMusclesSet.has(mg));
-    const recommendation =
-      severity === 3
+    const en = params.locale === 'en';
+    const recommendation = en
+      ? severity === 3
+        ? affectsSelectedRoutine
+          ? `Preventive deload recommended for ${def.affectedMuscles.map((m) => getLocalizedMuscleGroupLabel(m, 'en')).join(', ')} exercises.`
+          : 'Avoid straining this area even if the main routine focuses on other muscles.'
+        : affectsSelectedRoutine
+          ? 'Keep RIR 2-3 margin and control technique without going to failure.'
+          : 'Monitor discomfort during warm-up.'
+      : severity === 3
         ? affectsSelectedRoutine
           ? `Descarga preventiva recomendada en ejercicios de ${def.affectedMuscles.map((m) => MUSCLE_LABELS[m] ?? m).join(', ')}.`
           : 'Evita forzar esta zona aunque la rutina principal toque otros grupos.'
@@ -416,7 +442,7 @@ export function buildPreWorkoutBriefing(params: {
 
     discomfortAlerts.push({
       zone: zoneId,
-      label: def.label,
+      label: en ? getLocalizedDiscomfortZoneLabel(zoneId, 'en').label : def.label,
       severity,
       dateIso: discomfortSourceIso,
       affectsSelectedRoutine,
@@ -460,6 +486,7 @@ export function buildPreWorkoutBriefing(params: {
     energyScore: todayCheckin?.energyScore ?? null,
     stressScore: todayCheckin?.stressScore ?? null,
     discomfortAlerts,
+    locale: params.locale,
   });
 
   const exerciseTargets =
@@ -473,6 +500,7 @@ export function buildPreWorkoutBriefing(params: {
           systemicRed: traffic.systemicRed,
           freshnessByMuscle,
           discomfortByMuscle,
+          locale: params.locale,
         });
 
   const climbingContext =
@@ -502,7 +530,9 @@ export function buildPreWorkoutBriefing(params: {
   const currentHour = getHourInTz(nowEpochSec, timeZone);
 
   const activePlaybookRules = filterApplicablePlaybookRulesForSession({
-    entries: listPlaybookEntries(sqlite, 'active'),
+    entries: listPlaybookEntries(sqlite, 'active').map((entry) =>
+      params.locale === 'en' ? localizePlaybookEntry(entry, 'en', dataset.tagLabels) : entry
+    ),
     todayIso,
     dayMap: playbookDayMap,
     goals: dataset.goals,
@@ -516,6 +546,21 @@ export function buildPreWorkoutBriefing(params: {
     statement: p.summary,
     effectSize: p.stats?.cliffsDelta ?? null,
   }));
+
+  const deloadSuggestion = evaluateDeloadSuggestion({
+    sessionKind,
+    todayIso,
+    workouts: boundedWorkouts,
+    selectedItems,
+    acwr,
+    trafficLight: traffic.light,
+    hrvZ,
+    hasIllness,
+    recoveringFromIllness,
+    freshnessByMuscle,
+    discomfortByMuscle,
+    locale: params.locale ?? 'es',
+  });
 
   const cacheScope =
     sessionKind === 'indoor_climbing'
@@ -544,6 +589,7 @@ export function buildPreWorkoutBriefing(params: {
     selectedRoutine,
     muscleFreshness,
     exerciseTargets,
+    deloadSuggestion,
     climbingContext,
     dailyCheckin: dailyCheckinDto,
     discomfortAlerts,

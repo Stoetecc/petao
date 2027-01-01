@@ -95,6 +95,22 @@ function accumulateWeightedMuscleSets(
   }
 }
 
+function pickWorkingWeightPair(sets: WorkoutSetRow[]): [WorkoutSetRow, WorkoutSetRow] | null {
+  if (sets.length < 2) return null;
+  const first = sets[0]!;
+  const last = sets[sets.length - 1]!;
+  const within5Pct = (a: number, b: number) =>
+    a === 0 && b === 0 ? true : a > 0 && Math.abs(b - a) / a <= 0.05;
+  if (within5Pct(first.weightKg, last.weightKg)) {
+    return [first, last];
+  }
+  const maxWeight = Math.max(...sets.map((s) => s.weightKg));
+  if (maxWeight <= 0) return null;
+  const topBracket = sets.filter((s) => Math.abs(s.weightKg - maxWeight) / maxWeight <= 0.05);
+  if (topBracket.length < 2) return null;
+  return [topBracket[0]!, topBracket[topBracket.length - 1]!];
+}
+
 export function computeIntraSetFatigue(effSets: WorkoutSetRow[]): {
   repDropPct: number | null;
   rirDrop: number | null;
@@ -114,27 +130,15 @@ export function computeIntraSetFatigue(effSets: WorkoutSetRow[]): {
   for (const rawSets of byExercise.values()) {
     if (rawSets.length < 2) continue;
     const sets = [...rawSets].sort((a, b) => (a.setNumber ?? 0) - (b.setNumber ?? 0));
-    const first = sets[0]!;
-    const last = sets[sets.length - 1]!;
-    const similarWeight =
-      first.weightKg === 0 && last.weightKg === 0
-        ? true
-        : first.weightKg > 0 && Math.abs(last.weightKg - first.weightKg) / first.weightKg <= 0.05;
-    if (similarWeight && first.reps > 0) {
-      repDrops.push(((first.reps - last.reps) / first.reps) * 100);
+    const repPair = pickWorkingWeightPair(sets);
+    if (repPair && repPair[0].reps > 0) {
+      repDrops.push(((repPair[0].reps - repPair[1].reps) / repPair[0].reps) * 100);
     }
 
     const rirSets = sets.filter((s) => s.rir != null && Number.isFinite(s.rir));
-    if (rirSets.length >= 2) {
-      const rFirst = rirSets[0]!;
-      const rLast = rirSets[rirSets.length - 1]!;
-      const rSimilarWeight =
-        rFirst.weightKg === 0 && rLast.weightKg === 0
-          ? true
-          : rFirst.weightKg > 0 && Math.abs(rLast.weightKg - rFirst.weightKg) / rFirst.weightKg <= 0.05;
-      if (rSimilarWeight) {
-        rirDrops.push(rFirst.rir! - rLast.rir!);
-      }
+    const rirPair = pickWorkingWeightPair(rirSets);
+    if (rirPair) {
+      rirDrops.push(rirPair[0].rir! - rirPair[1].rir!);
     }
   }
 
@@ -238,9 +242,15 @@ export function computeWorkoutLoadScore(
           else if (s.muscleGroup === 'shoulders') base = 6.0;
           else if (ISOLATION_MUSCLES.has(s.muscleGroup)) base = 4.8;
         }
+        const effectiveRir =
+          s.setType === 'failure'
+            ? 0
+            : typeof s.rir === 'number' && Number.isFinite(s.rir)
+              ? s.rir
+              : null;
         const rirWeight =
-          typeof s.rir === 'number' && Number.isFinite(s.rir)
-            ? base + (2 - Math.min(4, Math.max(0, s.rir))) * 0.4
+          effectiveRir !== null
+            ? base + (2 - Math.min(4, Math.max(0, effectiveRir))) * 0.4
             : base;
         return acc + rirWeight;
       }, 0);

@@ -23,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -30,6 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.wear.compose.material.Text
+import app.petao.wear.R
 import app.petao.wear.ui.theme.PetaoColors
 
 @Composable
@@ -53,7 +55,7 @@ fun PairingScreen(
             verticalArrangement = Arrangement.Center
         ) {
             Text(
-                text = "URL de Petao",
+                text = stringResource(R.string.pair_url_title),
                 color = PetaoColors.Emerald,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold
@@ -99,7 +101,7 @@ fun PairingScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "Listo",
+                    text = stringResource(R.string.common_done),
                     color = PetaoColors.Black,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold
@@ -113,7 +115,7 @@ fun PairingScreen(
         .removePrefix("https://")
         .removePrefix("http://")
         .trimEnd('/')
-        .ifBlank { "Configurar servidor" }
+        .ifBlank { stringResource(R.string.pair_configure_server) }
 
     Column(
         modifier = Modifier
@@ -124,7 +126,7 @@ fun PairingScreen(
         verticalArrangement = Arrangement.Center
     ) {
         Text(
-            text = "Petao PIN",
+            text = stringResource(R.string.pair_pin_title),
             color = PetaoColors.Emerald,
             fontSize = 13.sp,
             fontWeight = FontWeight.Bold

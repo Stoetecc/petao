@@ -188,6 +188,11 @@ export function WorkoutHistorySection({
                         </span>
                       )}
                       <WorkoutPerceivedDifficultyBadge value={w.perceivedDifficulty} />
+                      {w.isDeload && (
+                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-200 border border-cyan-500/35">
+                          {t('history.deloadBadge')}
+                        </span>
+                      )}
                     </div>
                     <button
                       type="button"

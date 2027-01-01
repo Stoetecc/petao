@@ -200,6 +200,7 @@ export const createWorkoutSchema = z
     notes: z.string().trim().max(2000).optional().nullable(),
     perceivedDifficulty: workoutPerceivedDifficultySchema.optional().nullable(),
     preWorkout: z.boolean().optional().default(false),
+    isDeload: z.boolean().optional().default(false),
     sets: z.array(workoutSetInputSchema).max(300).optional().default([]),
     climbingRoutes: z.array(climbingRouteInputSchema).max(200).optional().default([]),
   })
@@ -227,6 +228,7 @@ export const updateWorkoutSchema = z.object({
   notes: z.string().trim().max(2000).optional().nullable(),
   perceivedDifficulty: workoutPerceivedDifficultySchema.optional().nullable(),
   preWorkout: z.boolean().optional(),
+  isDeload: z.boolean().optional(),
   sets: z.array(workoutSetInputSchema).min(1).max(300).optional(),
   climbingRoutes: z.array(climbingRouteInputSchema).min(1).max(200).optional(),
 });

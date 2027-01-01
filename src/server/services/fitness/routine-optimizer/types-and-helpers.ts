@@ -1,4 +1,5 @@
 import { getLibraryExercisesForSubgroup } from '../../../../shared/exercise-library.js';
+import type { AppLocale } from '../../../../shared/i18n.js';
 import {
   inferExerciseClassification,
   MUSCLE_SUBGROUP_BY_ID,
@@ -54,6 +55,7 @@ export interface ComputeRoutineAuditParams {
   weeklyWorkoutGoal?: number;
   preset?: RoutineAuditPreset;
   ignoredSubgroups?: ReadonlyArray<MuscleSubgroup>;
+  locale?: AppLocale;
 }
 
 const INTRA_GROUP_SYNERGY_WEIGHT = 0.7;

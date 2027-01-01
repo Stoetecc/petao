@@ -92,6 +92,7 @@ export function SubgroupRoutineStudioSection({
     queryKey: ['fitness-routine-audit', selectedPreset],
     queryFn: () =>
       apiFetch<FitnessRoutineAuditDTO>(`/api/fitness/routine-audit?preset=${selectedPreset}`),
+    enabled: isExpanded,
     placeholderData: keepPreviousData,
   });
 
@@ -192,19 +193,9 @@ export function SubgroupRoutineStudioSection({
     return EXERCISE_LIBRARY.filter((it) => it.muscleGroup === libraryFilterGroup);
   }, [libraryFilterGroup]);
 
-  if (auditQ.isLoading && !audit) {
-    return (
-      <section className="rounded-2xl bg-zinc-900/45 border border-zinc-800/70 px-4 py-3 text-xs text-zinc-500">
-        {t('studio.loading')}
-      </section>
-    );
-  }
-
-  if (!audit) return null;
-
-  const evolutionSignals = audit.evolutionSignals ?? [];
+  const evolutionSignals = audit?.evolutionSignals ?? [];
   const warnSignalsCount = evolutionSignals.filter((s) => s.severity === 'warn').length;
-  const ignoredSubgroups = audit.ignoredSubgroups ?? [];
+  const ignoredSubgroups = audit?.ignoredSubgroups ?? [];
 
   if (!isExpanded) {
     const summaryText =
@@ -227,18 +218,20 @@ export function SubgroupRoutineStudioSection({
             <span className="text-xs font-medium text-zinc-300">
               {t('studio.title')}
             </span>
-            {evolutionSignals.length > 0 ? (
-              <span
-                className={`inline-flex items-center px-2 py-0.5 rounded-full border text-[11px] font-medium tabular-nums ${
-                  warnSignalsCount > 0
-                    ? 'bg-amber-500/10 border-amber-500/30 text-amber-300'
-                    : 'bg-zinc-800/80 border-zinc-700 text-zinc-300'
-                }`}
-              >
-                {summaryText}
-              </span>
-            ) : (
-              <span className="text-[11px] text-zinc-500">{summaryText}</span>
+            {audit && (
+              evolutionSignals.length > 0 ? (
+                <span
+                  className={`inline-flex items-center px-2 py-0.5 rounded-full border text-[11px] font-medium tabular-nums ${
+                    warnSignalsCount > 0
+                      ? 'bg-amber-500/10 border-amber-500/30 text-amber-300'
+                      : 'bg-zinc-800/80 border-zinc-700 text-zinc-300'
+                  }`}
+                >
+                  {summaryText}
+                </span>
+              ) : (
+                <span className="text-[11px] text-zinc-500">{summaryText}</span>
+              )
             )}
           </div>
           <span className="inline-flex items-center gap-1 text-xs text-zinc-400 shrink-0">
@@ -249,6 +242,16 @@ export function SubgroupRoutineStudioSection({
       </section>
     );
   }
+
+  if (auditQ.isLoading && !audit) {
+    return (
+      <section className="rounded-2xl bg-zinc-900/45 border border-zinc-800/70 px-4 py-3 text-xs text-zinc-500">
+        {t('studio.loading')}
+      </section>
+    );
+  }
+
+  if (!audit) return null;
 
   const missingInRoutines = audit.subgroups.filter(
     (s) =>

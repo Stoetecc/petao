@@ -47,7 +47,7 @@ export async function aggregateAnnualMusic(
       from: w.startedAt,
       to: end,
       include: ['summary'],
-      topLimit: 10,
+      topLimit: 50,
     });
   }
 
@@ -209,7 +209,7 @@ export async function aggregateAnnualMusic(
       .map((d) => batchRes.get(`besthrv:${d.dateIso}`)?.summary)
       .filter((s): s is NonNullable<typeof s> => Boolean(s && s.scrobbleCount > 0));
     let bestHrvNightMusic: AnnualWrappedPayloadDTO['music']['bestHrvNightMusic'] = null;
-    if (hrvPreSleepSummaries.length > 0) {
+    if (hrvPreSleepSummaries.length >= 2) {
       const bpms = hrvPreSleepSummaries
         .map((s) => s.weightedAcoustics.avgBpm)
         .filter((v): v is number => v !== null);
@@ -219,22 +219,31 @@ export async function aggregateAnnualMusic(
       const calms = hrvPreSleepSummaries
         .map((s) => s.weightedAcoustics.calmShare)
         .filter((v): v is number => v !== null);
-      const moodCounts = new Map<string, number>();
-      for (const s of hrvPreSleepSummaries) {
-        if (s.dominantMood) moodCounts.set(s.dominantMood, (moodCounts.get(s.dominantMood) ?? 0) + 1);
+      const avgBpm = bpms.length > 0 ? Math.round(bpms.reduce((a, b) => a + b, 0) / bpms.length) : null;
+      const avgEnergy =
+        energies.length > 0
+          ? Math.round((energies.reduce((a, b) => a + b, 0) / energies.length) * 100) / 100
+          : null;
+      const calmShare =
+        calms.length > 0
+          ? Math.round((calms.reduce((a, b) => a + b, 0) / calms.length) * 100) / 100
+          : null;
+      const isGenuinelyCalming =
+        (calmShare !== null && calmShare >= 0.4) ||
+        (avgBpm !== null && avgBpm <= 120) ||
+        (avgEnergy !== null && avgEnergy <= 0.65);
+      if (isGenuinelyCalming) {
+        const moodCounts = new Map<string, number>();
+        for (const s of hrvPreSleepSummaries) {
+          if (s.dominantMood) moodCounts.set(s.dominantMood, (moodCounts.get(s.dominantMood) ?? 0) + 1);
+        }
+        bestHrvNightMusic = {
+          avgBpm,
+          avgEnergy,
+          calmShare,
+          dominantMood: [...moodCounts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null,
+        };
       }
-      bestHrvNightMusic = {
-        avgBpm: bpms.length > 0 ? Math.round(bpms.reduce((a, b) => a + b, 0) / bpms.length) : null,
-        avgEnergy:
-          energies.length > 0
-            ? Math.round((energies.reduce((a, b) => a + b, 0) / energies.length) * 100) / 100
-            : null,
-        calmShare:
-          calms.length > 0
-            ? Math.round((calms.reduce((a, b) => a + b, 0) / calms.length) * 100) / 100
-            : null,
-        dominantMood: [...moodCounts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null,
-      };
     }
 
     const totalAnalyzedWorkouts = workoutsWithMusic + silentWorkouts;

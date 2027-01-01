@@ -1,0 +1,107 @@
+<resources>
+    <string name="app_name">Petao</string>
+
+    <!-- Común -->
+    <string name="common_done">Listo</string>
+    <string name="common_back_fmt">‹ %1$s</string>
+    <string name="common_ok">OK</string>
+    <string name="common_no_alert">Sin aviso</string>
+    <string name="common_alert_sec_fmt">Aviso %1$ds</string>
+    <string name="common_discard_draft">Descartar borrador</string>
+    <string name="common_discard_confirm">¿Descartar? Toca de nuevo</string>
+    <string name="common_sets_progress_fmt">%1$d/%2$d series</string>
+    <string name="common_routes_progress_fmt">%1$d/%2$d vías</string>
+    <string name="common_workout">Entreno</string>
+    <string name="common_active_workout">Entreno activo</string>
+    <string name="common_climbing">Escalada</string>
+    <string name="common_indoor_climbing">Escalada indoor</string>
+    <string name="common_exercise">Ejercicio</string>
+    <string name="common_exercise_num_fmt">Ejercicio #%1$d</string>
+    <string name="common_warmup">Calentamiento</string>
+    <string name="common_equipment">Equipamiento</string>
+    <string name="common_deload">DESCARGA</string>
+    <string name="common_ambient_summary_fmt">%1$s · %2$dm</string>
+
+    <!-- Vinculación -->
+    <string name="pair_url_title">URL de Petao</string>
+    <string name="pair_configure_server">Configurar servidor</string>
+    <string name="pair_pin_title">Petao PIN</string>
+    <string name="pair_err_missing_url">Configura la URL del servidor</string>
+    <string name="pair_status_paired">Reloj vinculado</string>
+    <string name="pair_err_invalid_pin">PIN inválido o sin conexión</string>
+
+    <!-- Inicio -->
+    <string name="home_pending_sync_one">1 sesión pendiente de sync</string>
+    <string name="home_pending_sync_many">%1$d sesiones pendientes de sync</string>
+    <string name="home_no_cached_routines">Sin rutinas en caché</string>
+    <string name="home_exercises_count_one">1 ejercicio</string>
+    <string name="home_exercises_count_many">%1$d ejercicios</string>
+    <string name="home_syncing">Sync…</string>
+    <string name="home_refresh">Actualizar</string>
+    <string name="home_unpair">Salir</string>
+    <string name="home_unpair_confirm">¿Salir? Toca de nuevo</string>
+
+    <!-- Fuerza -->
+    <string name="strength_choose_equipment">Elegir equipo</string>
+    <string name="strength_save_workout">✓ Guardar entreno</string>
+    <string name="strength_copy_kg_fmt">Copiar %1$s kg</string>
+    <string name="strength_prev_fmt">Ant: %1$s</string>
+    <string name="strength_bodyweight">Peso corporal</string>
+    <string name="strength_assisted_unit">ay.</string>
+    <string name="strength_step_neg_2_5">-2,5</string>
+    <string name="strength_step_pos_2_5">+2,5</string>
+    <string name="strength_set_done">✓ Hecha</string>
+    <string name="strength_set_ok_fmt">✓ OK S%1$d</string>
+
+    <!-- Escalada -->
+    <string name="climb_header_plan_fmt">Escalada · %1$d/%2$d-%3$d</string>
+    <string name="climb_header_free_fmt">Escalada · %1$d/%2$d</string>
+    <string name="climb_add_attempt_fmt">+1 pegue (%1$d)</string>
+    <string name="climb_top_short">✓ Top</string>
+    <string name="climb_proj_short">○ Proy.</string>
+    <string name="climb_preload_warmups">+ Precargar calentamiento</string>
+    <string name="climb_manual_grade">+ Grado</string>
+    <string name="climb_route_compact_fmt">%1$dp %2$s</string>
+    <string name="climb_save_session">✓ Guardar escalada</string>
+    <string name="climb_attempt_one">%1$d pegue</string>
+    <string name="climb_attempt_many">%1$d pegues</string>
+    <string name="climb_over_max_attempts_fmt">Supera el máx. recomendado (%1$d)</string>
+    <string name="climb_sent_top">✓ Encadenada (Top)</string>
+    <string name="climb_project_attempt">○ Proyecto / Intento</string>
+    <string name="climb_duplicate">+1 Duplicar</string>
+    <string name="climb_delete">Borrar</string>
+    <string name="climb_pick_grade">‹ Elegir grado</string>
+
+    <!-- Guardar -->
+    <string name="finish_title">‹ Guardar sesión</string>
+    <string name="finish_summary_climbing_fmt">%1$d/%2$d vías encadenadas</string>
+    <string name="finish_summary_strength_fmt">%1$d/%2$d series marcadas</string>
+    <string name="finish_include_dirty_fmt">✓ Incluir %1$d editadas</string>
+    <string name="finish_skip_dirty_fmt">Omitir %1$d sin marcar</string>
+    <string name="finish_how_did_it_feel">¿Cómo la sentiste?</string>
+    <string name="finish_saving">Guardando…</string>
+    <string name="finish_confirm">✓ Confirmar y guardar</string>
+
+    <!-- Mensajes ViewModel -->
+    <string name="vm_invalid_session">Sesión inválida · vuelve a vincular</string>
+    <string name="vm_fix_pending_fmt">Corrige el entreno pendiente (%1$d)</string>
+    <string name="vm_pending_synced">Sesión pendiente sincronizada</string>
+    <string name="vm_offline">Sin conexión</string>
+    <string name="vm_sync_error_400">Error de sincronización (400)</string>
+    <string name="vm_started_offline">Iniciado offline</string>
+    <string name="vm_climbing_offline">Escalada offline</string>
+    <string name="vm_workout_saved">¡Entreno guardado!</string>
+    <string name="vm_fix_before_save">Corrige el entreno antes de guardar</string>
+    <string name="vm_saved_offline_fmt">Guardado offline (%1$s)</string>
+    <string name="vm_no_network">sin red</string>
+    <string name="vm_err_need_route">Añade al menos una vía antes de guardar</string>
+    <string name="vm_err_need_set">Añade al menos una serie válida antes de guardar</string>
+
+    <!-- Notificación persistente y Tile -->
+    <string name="ongoing_channel_name">Entrenamiento activo</string>
+    <string name="ongoing_channel_desc">Mantiene Petao accesible en muñeca y avisa al terminar el descanso.</string>
+    <string name="tile_status_active">EN CURSO</string>
+    <string name="tile_status_idle">GIMNASIO</string>
+    <string name="tile_chip_resume">Volver</string>
+    <string name="tile_chip_train">Entrenar</string>
+</resources>

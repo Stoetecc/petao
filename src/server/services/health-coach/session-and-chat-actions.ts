@@ -318,6 +318,7 @@ export async function runChatMessageStreamAction(
     profile,
     timeZone: deps.timeZone,
     todayIso: getTodayIsoMadrid(new Date(), deps.timeZone),
+    locale: locale ?? cfg.locale,
   });
   const dayMap = buildDayFeatureMap({
     dailyLogs,

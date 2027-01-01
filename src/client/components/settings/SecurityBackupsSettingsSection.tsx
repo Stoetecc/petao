@@ -1,9 +1,10 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { DatabaseBackup, Download, Lock, LogOut, ShieldCheck } from 'lucide-react';
+import { DatabaseBackup, Download, Lock, LogOut, RotateCcw, ShieldCheck, Upload } from 'lucide-react';
 import type { BackupFileDTO, SettingsDTO } from '../../../shared/types.js';
 import { useI18n } from '../../i18n/index.js';
 import { apiFetch } from '../../lib/api.js';
+import { invalidateSwApiDataCache } from '../../lib/coach-recovery.js';
 import { resetFitnessViewPreferencesState } from '../fitness/useFitnessOverview.js';
 import { formatBytes, formatRelativeTime } from '../../lib/format.js';
 import { useToast } from '../Toast.js';
@@ -20,6 +21,7 @@ export function SecurityBackupsSettingsSection({ settings }: SecurityBackupsSett
 
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const restoreInputRef = useRef<HTMLInputElement | null>(null);
 
   const backupsQ = useQuery({
     queryKey: ['backups'],
@@ -36,6 +38,74 @@ export function SecurityBackupsSettingsSection({ settings }: SecurityBackupsSett
       toast.error(err instanceof Error ? err.message : t('settings.backupError'));
     },
   });
+
+  const restoreMut = useMutation({
+    mutationFn: (filename: string) =>
+      apiFetch<{ restoredFrom: string; safetyBackup: BackupFileDTO }>(
+        `/api/backups/${encodeURIComponent(filename)}/restore`,
+        { method: 'POST' }
+      ),
+    onSuccess: async (res) => {
+      await invalidateSwApiDataCache();
+      await qc.invalidateQueries();
+      toast.success(
+        t('settings.restoreSuccess', {
+          filename: res.restoredFrom,
+          safety: res.safetyBackup.filename,
+        })
+      );
+    },
+    onError: (err) => {
+      toast.error(err instanceof Error ? err.message : t('settings.restoreError'));
+    },
+  });
+
+  const restoreUploadMut = useMutation({
+    mutationFn: async (file: File) => {
+      const formData = new FormData();
+      formData.append('file', file);
+      const res = await fetch('/api/backups/restore', {
+        method: 'POST',
+        body: formData,
+        credentials: 'same-origin',
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        restoredFrom?: string;
+        safetyBackup?: BackupFileDTO;
+      };
+      if (!res.ok) {
+        throw new Error(json.error || t('settings.restoreError'));
+      }
+      return json;
+    },
+    onSuccess: async (res) => {
+      await invalidateSwApiDataCache();
+      await qc.invalidateQueries();
+      toast.success(
+        t('settings.restoreSuccess', {
+          filename: res.restoredFrom ?? 'upload.db',
+          safety: res.safetyBackup?.filename ?? '',
+        })
+      );
+    },
+    onError: (err) => {
+      toast.error(err instanceof Error ? err.message : t('settings.restoreError'));
+    },
+  });
+
+  const handleRestoreBackup = (filename: string) => {
+    if (!window.confirm(t('settings.restoreConfirm', { filename }))) return;
+    restoreMut.mutate(filename);
+  };
+
+  const handleRestoreFileChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!window.confirm(t('settings.restoreConfirm', { filename: file.name }))) return;
+    restoreUploadMut.mutate(file);
+  };
 
   const changePwdMut = useMutation({
     mutationFn: () =>
@@ -156,14 +226,32 @@ export function SecurityBackupsSettingsSection({ settings }: SecurityBackupsSett
                 </h3>
                 <p className="text-[11px] text-zinc-500">{t('settings.backupsRetention')}</p>
               </div>
-              <button
-                type="button"
-                disabled={createBackupMut.isPending}
-                onClick={() => createBackupMut.mutate()}
-                className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-semibold text-xs cursor-pointer"
-              >
-                {t('settings.createBackup')}
-              </button>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <input
+                  ref={restoreInputRef}
+                  type="file"
+                  accept=".db,.sqlite,.sqlite3"
+                  className="hidden"
+                  onChange={handleRestoreFileChange}
+                />
+                <button
+                  type="button"
+                  disabled={restoreUploadMut.isPending || restoreMut.isPending}
+                  onClick={() => restoreInputRef.current?.click()}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-zinc-700 hover:bg-zinc-800 text-zinc-200 text-xs cursor-pointer disabled:opacity-50"
+                >
+                  <Upload className="w-3 h-3" />
+                  <span>{t('settings.restoreUpload')}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={createBackupMut.isPending}
+                  onClick={() => createBackupMut.mutate()}
+                  className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-semibold text-xs cursor-pointer"
+                >
+                  {t('settings.createBackup')}
+                </button>
+              </div>
             </div>
 
             <div className="space-y-1.5 max-h-56 overflow-y-auto">
@@ -181,13 +269,24 @@ export function SecurityBackupsSettingsSection({ settings }: SecurityBackupsSett
                         {formatBytes(b.sizeBytes)} · {formatRelativeTime(b.createdAt, locale)}
                       </p>
                     </div>
-                    <a
-                      href={`/api/backups/${encodeURIComponent(b.filename)}`}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-zinc-700 hover:bg-zinc-800 text-zinc-200 shrink-0"
-                    >
-                      <Download className="w-3 h-3" />
-                      {t('settings.download')}
-                    </a>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        disabled={restoreMut.isPending || restoreUploadMut.isPending}
+                        onClick={() => handleRestoreBackup(b.filename)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-amber-500/35 bg-amber-500/10 hover:bg-amber-500/20 text-amber-200 cursor-pointer disabled:opacity-50"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        <span>{t('settings.restore')}</span>
+                      </button>
+                      <a
+                        href={`/api/backups/${encodeURIComponent(b.filename)}`}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-zinc-700 hover:bg-zinc-800 text-zinc-200"
+                      >
+                        <Download className="w-3 h-3" />
+                        {t('settings.download')}
+                      </a>
+                    </div>
                   </div>
                 ))
               )}

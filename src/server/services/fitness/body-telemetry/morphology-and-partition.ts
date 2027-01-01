@@ -1,4 +1,5 @@
 import { computePerimeterReference } from '../../../../shared/body-metrics.js';
+import type { AppLocale } from '../../../../shared/i18n.js';
 import type {
   BiologicalSex,
   BodyPerimeterReminderDTO,
@@ -165,8 +166,10 @@ export function buildPerimeterStat(
 export function computeTissuePartitionForWindow(
   series: BodyTelemetrySeriesPointDTO[],
   windowKey: BodyTelemetryWindow,
-  todayIso: string
+  todayIso: string,
+  locale: AppLocale = 'es'
 ): BodyTissuePartitionWindowDTO {
+  const en = locale === 'en';
   const windowDaysMap: Record<BodyTelemetryWindow, number> = {
     '30d': 30,
     '90d': 90,
@@ -196,9 +199,10 @@ export function computeTissuePartitionForWindow(
       deltaFfmi: null,
       leanSharePct: null,
       phase: 'insufficient_data',
-      title: 'Sin composición suficiente en la ventana',
-      summary:
-        'Registra al menos dos mediciones con peso y % de grasa en este periodo para calcular la partición entre masa magra y grasa.',
+      title: en ? 'Not enough composition data in window' : 'Sin composición suficiente en la ventana',
+      summary: en
+        ? 'Log at least two weigh-ins with body weight and body fat % in this period to estimate lean vs. fat tissue partition.'
+        : 'Registra al menos dos mediciones con peso y % de grasa en este periodo para calcular la partición entre masa magra y grasa.',
     };
   }
 
@@ -261,8 +265,10 @@ export function computeTissuePartitionForWindow(
   }
 
   let phase: BodyTissuePartitionWindowDTO['phase'] = 'maintenance';
-  let title = 'Mantenimiento corporal';
-  let summary = `Peso estable (${deltaWeightKg > 0 ? `+${deltaWeightKg}` : deltaWeightKg} kg en ${actualSpan}d) con variaciones mínimas de tejido.`;
+  let title = en ? 'Body weight maintenance' : 'Mantenimiento corporal';
+  let summary = en
+    ? `Stable weight (${deltaWeightKg > 0 ? `+${deltaWeightKg}` : deltaWeightKg} kg over ${actualSpan}d) with minimal tissue shifts.`
+    : `Peso estable (${deltaWeightKg > 0 ? `+${deltaWeightKg}` : deltaWeightKg} kg en ${actualSpan}d) con variaciones mínimas de tejido.`;
 
   if (deltaWeightKg <= -0.4) {
     const absLoss = Math.abs(deltaWeightKg);
@@ -270,30 +276,40 @@ export function computeTissuePartitionForWindow(
     leanSharePct = Math.max(0, Math.min(100, Math.round((-deltaLeanMassKg / absLoss) * 100)));
     if (fatLossShare >= 75 || deltaLeanMassKg >= -0.2) {
       phase = 'muscle_preserving_cut';
-      title = 'Definición preservando músculo';
-      summary = `Bajada de ${deltaWeightKg} kg en ${actualSpan}d con ${fatLossShare}% procedente de tejido graso (${deltaFatMassKg} kg).`;
+      title = en ? 'Muscle-preserving cut' : 'Definición preservando músculo';
+      summary = en
+        ? `Down ${deltaWeightKg} kg over ${actualSpan}d with ${fatLossShare}% coming from fat tissue (${deltaFatMassKg} kg).`
+        : `Bajada de ${deltaWeightKg} kg en ${actualSpan}d con ${fatLossShare}% procedente de tejido graso (${deltaFatMassKg} kg).`;
     } else {
       phase = 'catabolic_cut';
-      title = 'Pérdida con arrastre magro';
-      summary = `Bajada de ${deltaWeightKg} kg en ${actualSpan}d donde el ${leanSharePct}% corresponde a masa magra (${deltaLeanMassKg} kg).`;
+      title = en ? 'Weight loss with lean tissue drop' : 'Pérdida con arrastre magro';
+      summary = en
+        ? `Down ${deltaWeightKg} kg over ${actualSpan}d where ${leanSharePct}% came from lean mass (${deltaLeanMassKg} kg).`
+        : `Bajada de ${deltaWeightKg} kg en ${actualSpan}d donde el ${leanSharePct}% corresponde a masa magra (${deltaLeanMassKg} kg).`;
     }
   } else if (deltaWeightKg >= 0.4) {
     const gainShare = deltaWeightKg > 0 ? (deltaLeanMassKg / deltaWeightKg) * 100 : 0;
     leanSharePct = Math.max(0, Math.min(100, Math.round(gainShare)));
     if (gainShare >= 55) {
       phase = 'clean_bulk';
-      title = 'Superávit limpio';
-      summary = `De +${deltaWeightKg} kg ganados en ${actualSpan}d, un ${leanSharePct}% corresponde a masa magra (+${deltaLeanMassKg} kg).`;
+      title = en ? 'Clean surplus' : 'Superávit limpio';
+      summary = en
+        ? `Of +${deltaWeightKg} kg gained over ${actualSpan}d, ${leanSharePct}% is lean mass (+${deltaLeanMassKg} kg).`
+        : `De +${deltaWeightKg} kg ganados en ${actualSpan}d, un ${leanSharePct}% corresponde a masa magra (+${deltaLeanMassKg} kg).`;
     } else {
       phase = 'hyper_bulk';
-      title = 'Superávit con exceso graso';
+      title = en ? 'Surplus with excess fat gain' : 'Superávit con exceso graso';
       const leanLabel = deltaLeanMassKg >= 0 ? `+${deltaLeanMassKg}` : `${deltaLeanMassKg}`;
-      summary = `Aumento de +${deltaWeightKg} kg en ${actualSpan}d con alta proporción de masa grasa (+${deltaFatMassKg} kg vs ${leanLabel} kg magra).`;
+      summary = en
+        ? `Up +${deltaWeightKg} kg over ${actualSpan}d with a high share of fat mass (+${deltaFatMassKg} kg vs ${leanLabel} kg lean).`
+        : `Aumento de +${deltaWeightKg} kg en ${actualSpan}d con alta proporción de masa grasa (+${deltaFatMassKg} kg vs ${leanLabel} kg magra).`;
     }
   } else if (deltaLeanMassKg >= 0.2 && deltaFatMassKg <= -0.2) {
     phase = 'recomp';
-    title = 'Recomposición corporal';
-    summary = `Ganancia de ${deltaLeanMassKg > 0 ? `+${deltaLeanMassKg}` : deltaLeanMassKg} kg de masa magra y reducción de ${deltaFatMassKg} kg de grasa en ${actualSpan}d.`;
+    title = en ? 'Body recomposition' : 'Recomposición corporal';
+    summary = en
+      ? `Gained ${deltaLeanMassKg > 0 ? `+${deltaLeanMassKg}` : deltaLeanMassKg} kg lean mass and lost ${deltaFatMassKg} kg fat over ${actualSpan}d.`
+      : `Ganancia de ${deltaLeanMassKg > 0 ? `+${deltaLeanMassKg}` : deltaLeanMassKg} kg de masa magra y reducción de ${deltaFatMassKg} kg de grasa en ${actualSpan}d.`;
   }
 
   if (
@@ -308,9 +324,10 @@ export function computeTissuePartitionForWindow(
       deltaFfmi,
       leanSharePct,
       phase: 'insufficient_data',
-      title: 'Ventana corta para partición BIA',
-      summary:
-        'En 30 días la bioimpedancia fluctúa con el agua intracelular y el glucógeno; conviene revisar ventanas de ≥ 90 días para confirmar pérdida magra o exceso graso.',
+      title: en ? 'Window too short for BIA partition' : 'Ventana corta para partición BIA',
+      summary: en
+        ? 'Over 30 days bioimpedance fluctuates with intracellular water and glycogen; review >= 90-day windows to confirm lean loss or excess fat gain.'
+        : 'En 30 días la bioimpedancia fluctúa con el agua intracelular y el glucógeno; conviene revisar ventanas de ≥ 90 días para confirmar pérdida magra o exceso graso.',
     };
   }
 

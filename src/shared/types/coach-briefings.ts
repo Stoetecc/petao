@@ -68,6 +68,12 @@ export interface CoachPreWorkoutClimbingContextDTO {
   guidance: string;
 }
 
+export interface CoachDeloadSuggestionDTO {
+  level: 'recommended' | 'consider';
+  reasons: string[];
+  daysSinceLastDeload: number | null;
+}
+
 export interface CoachPreWorkoutBriefingDTO {
   dateIso: string;
   sessionKind: 'strength' | 'indoor_climbing';
@@ -111,6 +117,7 @@ export interface CoachPreWorkoutBriefingDTO {
   } | null;
   muscleFreshness: CoachMuscleFreshnessDTO[];
   exerciseTargets: CoachExerciseTargetDTO[];
+  deloadSuggestion?: CoachDeloadSuggestionDTO | null;
   climbingContext: CoachPreWorkoutClimbingContextDTO | null;
   dailyCheckin?: DailyCheckinDTO | null;
   discomfortAlerts?: CoachPreWorkoutDiscomfortAlertDTO[];
@@ -162,6 +169,7 @@ export interface CoachPostWorkoutDebriefDTO {
   durationMinutes: number;
   activityKind?: WorkoutActivityKind;
   perceivedDifficulty?: WorkoutPerceivedDifficulty | null;
+  isDeload?: boolean;
   totalSets: number;
   totalVolumeKg: number;
   prCount: number;

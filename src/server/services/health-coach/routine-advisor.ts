@@ -225,12 +225,16 @@ export async function generateRoutineAdvisorPlan(
     user: userPrompt,
     schemaName: 'petao_routine_advisor_v1',
     jsonSchema: ROUTINE_ADVISOR_JSON_SCHEMA,
+    maxTokens: 1600,
+    reasoningEffort: 'low',
     validate: (raw) => rawAdvisorOutputSchema.parse(raw),
   });
 
   // Deterministic server-side validation & hydration of all IDs/names/colors
   const validatedPatches: RoutinePatchProposalDTO[] = [];
   const usedSwapItemIds = new Set<number>();
+  const addedExerciseIdsByRoutine = new Map<number, Set<number>>();
+  const addedLibrarySlugsByRoutine = new Map<number, Set<string>>();
 
   const ignoredSet = new Set<MuscleSubgroup>(params.audit.ignoredSubgroups ?? []);
 
@@ -268,13 +272,43 @@ export async function generateRoutineAdvisorPlan(
       const libEx =
         !userEx && raw.librarySlug ? EXERCISE_LIBRARY_BY_SLUG[raw.librarySlug] ?? null : null;
       if (userEx) {
+        const coversSubgroup =
+          userEx.primarySubgroups.includes(targetSubgroup) ||
+          userEx.secondarySubgroups.includes(targetSubgroup);
+        if (!coversSubgroup) continue;
+        const alreadyInRoutine = routine.items.some((it) => it.exerciseId === userEx.id);
+        const alreadyAdded = addedExerciseIdsByRoutine.get(routine.id)?.has(userEx.id) ?? false;
+        if (alreadyInRoutine || alreadyAdded) continue;
         resolvedExerciseId = userEx.id;
         exerciseName = userEx.name;
         equipment = userEx.equipment;
+        let setForRoutine = addedExerciseIdsByRoutine.get(routine.id);
+        if (!setForRoutine) {
+          setForRoutine = new Set<number>();
+          addedExerciseIdsByRoutine.set(routine.id, setForRoutine);
+        }
+        setForRoutine.add(userEx.id);
       } else if (libEx) {
+        const libSecondary = (libEx.secondarySubgroups ?? []) as readonly MuscleSubgroup[];
+        const coversSubgroup =
+          libEx.primarySubgroups.includes(targetSubgroup) ||
+          libSecondary.includes(targetSubgroup);
+        if (!coversSubgroup) continue;
+        const normalizedLibName = libEx.name.trim().toLowerCase();
+        const alreadyInRoutineByName = routine.items.some(
+          (it) => it.exerciseName.trim().toLowerCase() === normalizedLibName
+        );
+        const alreadyAddedSlug = addedLibrarySlugsByRoutine.get(routine.id)?.has(libEx.slug) ?? false;
+        if (alreadyInRoutineByName || alreadyAddedSlug) continue;
         resolvedLibrarySlug = libEx.slug;
         exerciseName = libEx.name;
         equipment = libEx.equipment;
+        let setForRoutine = addedLibrarySlugsByRoutine.get(routine.id);
+        if (!setForRoutine) {
+          setForRoutine = new Set<string>();
+          addedLibrarySlugsByRoutine.set(routine.id, setForRoutine);
+        }
+        setForRoutine.add(libEx.slug);
       } else {
         continue;
       }
@@ -322,8 +356,13 @@ export async function generateRoutineAdvisorPlan(
     });
   }
 
+  const fallbackSummary =
+    params.locale === 'en'
+      ? 'No actionable routine patches passed validation (either no deficit needed changes or suggested exercises did not match the target subgroup / duplicated existing items).'
+      : 'Ningún ajuste propuesto superó la validación biomecánica (sin cambios necesarios o ejercicios sugeridos no válidos/duplicados para el subgrupo objetivo).';
+
   return {
-    summary: res.data.summary,
+    summary: validatedPatches.length > 0 ? res.data.summary : fallbackSummary,
     rationaleBullets: res.data.rationaleBullets,
     patches: validatedPatches,
     model: res.model,

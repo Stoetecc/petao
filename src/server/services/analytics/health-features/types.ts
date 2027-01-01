@@ -126,6 +126,7 @@ export interface WorkoutSetRow {
   rir: number | null;
   isCompleted: boolean;
   isPr: boolean;
+  completedAt?: number | null;
 }
 
 export interface ClimbingRouteLogRow {
@@ -150,6 +151,7 @@ export interface WorkoutLogRow {
   routineId?: number | null;
   routineName: string | null;
   preWorkout: boolean;
+  isDeload?: boolean;
   perceivedDifficulty?: WorkoutPerceivedDifficulty | null;
   notes?: string | null;
   source?: string;

@@ -530,5 +530,47 @@
     "category": "Cardio",
     "description": "Total meters climbed (+m) and descended (−m) across the session profile, distinct from peak altitude.",
     "howToRead": "For the same distance, greater positive elevation drives up aerobic load and cardiac drift; Petao adds +0.08 pts per climbed meter."
+  },
+  "wrapped_consistency": {
+    "id": "wrapped_consistency",
+    "title": "Consistency",
+    "category": "Athletic Profile",
+    "description": "Measures your training regularity across your active weeks of the year: share of weeks meeting your weekly workout goal, longest streak of goal-meeting weeks, total active days, and sessions completed even on low perceived-energy days.",
+    "howToRead": "15–99 scale computed over your active span of the year (no penalty if you started mid-season). 70–84 signals a very solid habit; ≥85 reflects near-unbroken discipline."
+  },
+  "wrapped_strength": {
+    "id": "wrapped_strength",
+    "title": "Strength",
+    "category": "Athletic Profile",
+    "description": "Reflects your cumulative neuromuscular and mechanical work over the year: strength sessions, total tonnage, effective sets (excluding warm-ups), and personal records (PRs). If you climb without lifting weights, it evaluates wall-specific strength via sessions, sent routes, and flash rate.",
+    "howToRead": "15–99 scale that does not penalize unpracticed sports. Blends frequency, effective volume, and intensity; ≥70 indicates very consistent annual strength or pulling load."
+  },
+  "wrapped_endurance": {
+    "id": "wrapped_endurance",
+    "title": "Endurance (Aerobic Engine)",
+    "category": "Athletic Profile",
+    "description": "Evaluates your sustained work capacity and cardiovascular base ('aerobic engine'): total training hours plus distance, elevation gain, and cardio/GPS sessions. With Health enabled it adds daily step kilometers and active minutes; without a wearable it balances via logged walks and weekly streak.",
+    "howToRead": "15–99 scale. Grows with total training hours as well as running, cycling, walking, or daily aerobic activity; ≥75 reflects a strong annual engine and work capacity."
+  },
+  "wrapped_progression": {
+    "id": "wrapped_progression",
+    "title": "Progression",
+    "category": "Athletic Profile",
+    "description": "Quantifies how much you improved relative to your own starting point this year: largest percentage gain in estimated 1RM (weighting consolidated progressions with ≥6 sessions and ≥28 days higher), strength and climbing PRs, aerobic efficiency gain (m/beat), and year-over-year workout growth.",
+    "howToRead": "15–99 scale. Unlike Strength or Endurance (which measure cumulative volume), Progression rewards relative improvement: ~45–60 is normal during maintenance or consolidation phases; ≥70 signals a clear jump in marks or efficiency."
+  },
+  "wrapped_recovery": {
+    "id": "wrapped_recovery",
+    "title": "Recovery & Autoregulation",
+    "category": "Athletic Profile",
+    "description": "Measures physiological rest and fatigue management. With Health enabled (≥7 days), it blends average nocturnal HRV, deep + REM sleep share, logged sleep nights, resting HR, and check-ins. Without a wearable, it evaluates autoregulation via daily check-ins, average RIR control (optimal 1–3.5), logged perceived difficulty, and weekly continuity.",
+    "howToRead": "15–99 scale adapted to your active modules (never penalizes not wearing a watch). ≥75 indicates solid sleep/autonomic support or consistent effort autoregulation."
+  },
+  "wrapped_versatility": {
+    "id": "wrapped_versatility",
+    "title": "Versatility",
+    "category": "Athletic Profile",
+    "description": "Measures how complete and varied your motor repertoire is across the year: coverage of the 5 functional movement patterns (Push, Pull, Knee, Hip, and Core), mix of active disciplines (strength, climbing, cardio, and walking), and variety of distinct exercises trained.",
+    "howToRead": "15–99 scale. Lower scores point to narrow specialization or neglected patterns; ≥80 reflects balance across all 5 movement patterns paired with exercise variety and multi-sport practice."
   }
 }

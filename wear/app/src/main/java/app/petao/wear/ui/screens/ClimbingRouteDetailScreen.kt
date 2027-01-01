@@ -18,12 +18,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.material.Text
+import app.petao.wear.R
 import app.petao.wear.model.DraftClimbingRoute
 import app.petao.wear.model.NaturalClimbLevels
 import app.petao.wear.model.WorkoutDomainLogic
@@ -38,6 +40,7 @@ fun ClimbingRouteDetailScreen(
     onDuplicate: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val isEn = WorkoutDomainLogic.isEnglishLocale()
     ScalingLazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -47,7 +50,7 @@ fun ClimbingRouteDetailScreen(
     ) {
         item {
             Text(
-                text = "‹ ${WorkoutDomainLogic.formatClimbingRouteTitle(route)}",
+                text = stringResource(R.string.common_back_fmt, WorkoutDomainLogic.formatClimbingRouteTitle(route, isEnglish = isEn)),
                 color = PetaoColors.Amber,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
@@ -87,7 +90,11 @@ fun ClimbingRouteDetailScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "${route.attempts} ${if (route.attempts == 1) "pegue" else "pegues"}",
+                            text = if (route.attempts == 1) {
+                                stringResource(R.string.climb_attempt_one, route.attempts)
+                            } else {
+                                stringResource(R.string.climb_attempt_many, route.attempts)
+                            },
                             color = PetaoColors.TextPrimary,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold
@@ -107,7 +114,7 @@ fun ClimbingRouteDetailScreen(
                 }
                 if (recommendedMaxAttempts != null && route.attempts > recommendedMaxAttempts) {
                     Text(
-                        text = "Supera el máx. recomendado ($recommendedMaxAttempts)",
+                        text = stringResource(R.string.climb_over_max_attempts_fmt, recommendedMaxAttempts),
                         color = PetaoColors.Amber,
                         fontSize = 9.sp
                     )
@@ -138,7 +145,7 @@ fun ClimbingRouteDetailScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = if (route.isCompleted) "✓ Encadenada (Top)" else "○ Proyecto / Intento",
+                    text = if (route.isCompleted) stringResource(R.string.climb_sent_top) else stringResource(R.string.climb_project_attempt),
                     color = if (route.isCompleted) PetaoColors.Emerald else PetaoColors.TextPrimary,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold
@@ -185,7 +192,7 @@ fun ClimbingRouteDetailScreen(
                                 .background(Color(lvl.hex))
                         )
                         Text(
-                            text = lvl.colorEs,
+                            text = lvl.colorName(isEn),
                             color = PetaoColors.TextPrimary,
                             fontSize = 10.sp
                         )
@@ -208,7 +215,7 @@ fun ClimbingRouteDetailScreen(
                         .padding(vertical = 8.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(text = "+1 Duplicar", color = PetaoColors.TextPrimary, fontSize = 11.sp)
+                    Text(text = stringResource(R.string.climb_duplicate), color = PetaoColors.TextPrimary, fontSize = 11.sp)
                 }
                 Box(
                     modifier = Modifier
@@ -220,7 +227,7 @@ fun ClimbingRouteDetailScreen(
                         .padding(vertical = 8.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(text = "Borrar", color = PetaoColors.Rose, fontSize = 11.sp)
+                    Text(text = stringResource(R.string.climb_delete), color = PetaoColors.Rose, fontSize = 11.sp)
                 }
             }
         }
@@ -241,7 +248,7 @@ fun ManualGradePickerScreen(
     ) {
         item {
             Text(
-                text = "‹ Elegir grado",
+                text = stringResource(R.string.climb_pick_grade),
                 color = PetaoColors.Amber,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,

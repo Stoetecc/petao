@@ -1,4 +1,6 @@
 import type Database from 'better-sqlite3';
+import { getLocalizedCardioSubtypeLabel } from '../../../../shared/domain-i18n.js';
+import type { AppLocale } from '../../../../shared/i18n.js';
 import { mean, round2 } from '../../../../shared/math.js';
 import type {
   CardioActivitySubtype,
@@ -32,7 +34,8 @@ import {
 export function computeAerobicEfficiencyTrend(
   items: ReadonlyArray<CardioRouteSessionItemDTO>,
   todayIso: string,
-  window: CardioOverviewWindow
+  window: CardioOverviewWindow,
+  locale: AppLocale = 'es'
 ): CardioAerobicEfficiencyTrendDTO | null {
   // Prefer dominant homogeneous on-foot subtype, never mixing cycling with foot sessions
   const minDateIso = window === 'all' ? shiftDateIso(todayIso, -83) : null;
@@ -68,7 +71,8 @@ export function computeAerobicEfficiencyTrend(
 
     return {
       subtype,
-      subtypeLabel: CARDIO_SUBTYPE_LABELS[subtype],
+      subtypeLabel:
+        locale === 'en' ? getLocalizedCardioSubtypeLabel(subtype, 'en') : CARDIO_SUBTYPE_LABELS[subtype],
       qualifyingSessionsCount: qualifying.length,
       earlySessionsCount: early.length,
       recentSessionsCount: recent.length,
@@ -131,8 +135,10 @@ export function computeCardioPlaces(
 
 export function computeCardioRecords(
   allItems: ReadonlyArray<CardioRouteSessionItemDTO>,
-  windowIdSet: ReadonlySet<number>
+  windowIdSet: ReadonlySet<number>,
+  locale: AppLocale = 'es'
 ): CardioPersonalRecordDTO[] {
+  const en = locale === 'en';
   const records: CardioPersonalRecordDTO[] = [];
   const withDist = allItems.filter((w) => (w.distanceMeters ?? 0) >= 250);
   if (withDist.length > 0) {
@@ -141,7 +147,7 @@ export function computeCardioRecords(
     );
     records.push({
       id: 'longest_distance',
-      label: 'Ruta más larga',
+      label: en ? 'Longest route' : 'Ruta más larga',
       valueLabel: `${((best.distanceMeters ?? 0) / 1000).toFixed(2)} km`,
       subLabel: `${best.durationMinutes} min${best.avgHrBpm ? ` · ${best.avgHrBpm} bpm` : ''}`,
       workoutId: best.id,
@@ -158,7 +164,7 @@ export function computeCardioRecords(
     );
     records.push({
       id: 'highest_elevation',
-      label: 'Mayor desnivel +',
+      label: en ? 'Highest elevation +' : 'Mayor desnivel +',
       valueLabel: `+${Math.round(best.elevationGainMeters ?? 0)} m`,
       subLabel:
         best.distanceMeters != null && best.distanceMeters > 0
@@ -182,7 +188,7 @@ export function computeCardioRecords(
     );
     records.push({
       id: 'fastest_session_pace',
-      label: 'Ritmo medio récord',
+      label: en ? 'Fastest avg pace' : 'Ritmo medio récord',
       valueLabel: formatPaceMmSs(best.paceSecPerKm!),
       subLabel: `${best.subtypeLabel} · ${((best.distanceMeters ?? 0) / 1000).toFixed(2)} km`,
       workoutId: best.id,
@@ -201,7 +207,7 @@ export function computeCardioRecords(
     );
     records.push({
       id: 'fastest_km_split',
-      label: 'Km más rápido',
+      label: en ? 'Fastest km split' : 'Km más rápido',
       valueLabel: formatPaceMmSs(best.bestSplitPaceSecPerKm!),
       subLabel: best.subtypeLabel,
       workoutId: best.id,
@@ -215,7 +221,7 @@ export function computeCardioRecords(
     const best = allItems.reduce((a, b) => (b.durationMinutes > a.durationMinutes ? b : a));
     records.push({
       id: 'longest_duration',
-      label: 'Mayor duración',
+      label: en ? 'Longest duration' : 'Mayor duración',
       valueLabel: formatDurationHm(best.durationMinutes),
       subLabel:
         best.distanceMeters != null && best.distanceMeters > 0
@@ -388,14 +394,15 @@ export function computeCardioBestEfforts(
 
   if (missingSummaryEffortIds.length > 0) {
     const placeholders = missingSummaryEffortIds.map(() => '?').join(',');
-    const seriesRows = sqlite
-      .prepare(
-        `SELECT workout_id, series_json
-         FROM fitness_workout_telemetry
-         WHERE workout_id IN (${placeholders})`
-      )
-      .all(...missingSummaryEffortIds) as Array<{ workout_id: number; series_json: string }>;
-    for (const sr of seriesRows) {
+    const stmt = sqlite.prepare(
+      `SELECT workout_id, series_json
+       FROM fitness_workout_telemetry
+       WHERE workout_id IN (${placeholders})`
+    );
+    for (const sr of stmt.iterate(...missingSummaryEffortIds) as Iterable<{
+      workout_id: number;
+      series_json: string;
+    }>) {
       const item = itemById.get(sr.workout_id);
       if (!item) continue;
       try {

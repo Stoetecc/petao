@@ -1,8 +1,14 @@
 # Petao
 
+[![CI](https://github.com/Stoetecc/petao/actions/workflows/ci.yml/badge.svg)](https://github.com/Stoetecc/petao/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/Stoetecc/petao?color=10b981)](https://github.com/Stoetecc/petao/releases/latest)
+[![Licencia: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Node 22](https://img.shields.io/badge/Node.js-22_LTS-339933?logo=node.js&logoColor=white)](Dockerfile)
+[![Docker](https://img.shields.io/badge/Docker-amd64_%7C_arm64-2496ED?logo=docker&logoColor=white)](docker-compose.yml)
+
 PWA *offline-first* autoalojada (con app nativa opcional para **Wear OS**) dedicada al registro de **fuerza**, **escalada indoor** y **cardio/rutas GPS**, composición corporal, telemetría biométrica de salud y **Coach fisiológico con LLM local**.
 
-> **Idiomas:** Interfaz completa en **español e inglés (`ES` / `EN`)** con formato regional independiente de fecha y hora. · [Read in English](README.md) · [Guía de usuario completa](docs/GUIA_USUARIO.md)
+> **Idiomas:** Interfaz completa en **español e inglés (`ES` / `EN`)** con formato regional independiente de fecha y hora. · [Read in English](README.md) · [Guía de usuario completa](docs/GUIA_USUARIO.md) · [Changelog](CHANGELOG.md)
 
 ![Petao — Panel de Entrenar](docs/guia/02-entrenar-desktop.png)
 
