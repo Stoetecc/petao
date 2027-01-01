@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - release-check
   pull_request:
     branches:
       - main
