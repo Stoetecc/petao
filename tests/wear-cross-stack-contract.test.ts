@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createPetaoApp, type PetaoContext } from '../src/server/app.js';
 import { mulberry32 } from '../src/server/services/analytics/stats-rigor.js';
 import { getTodayIsoMadrid } from '../src/server/utils/time.js';
@@ -526,6 +526,9 @@ function buildDifferentialVectors(): { mergeVectors: MergeVector[]; pureVectors:
 
 describe('contrato cruzado Backend TS ↔ Wear OS Kotlin', () => {
   it('verifica el golden JSON determinista y los esquemas Zod en sentido Wear → Backend', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-30T12:00:00Z'));
+    try {
     const ctx = createTestContext();
     const todayIso = getTodayIsoMadrid(new Date(), 'Europe/Madrid');
 
@@ -871,5 +874,8 @@ describe('contrato cruzado Backend TS ↔ Wear OS Kotlin', () => {
 
     const committed = JSON.parse(fs.readFileSync(GOLDEN_PATH, 'utf8'));
     expect(canonicalPayload).toEqual(committed);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
