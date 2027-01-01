@@ -10,11 +10,15 @@ Self-hosted, offline-first PWA (plus native Wear OS companion app) for **strengt
 
 > **Languages:** Full **English & Spanish (`EN` / `ES`)** UI with independent regional date/time preferences. · [Leer en español](README.es.md) · [Manual de usuario completo (ES)](docs/GUIA_USUARIO.md) · [Changelog](CHANGELOG.md)
 
-![Petao — Train Dashboard](docs/guia/02-entrenar-desktop.png)
+> **Applied AI & Agentic Engineering Showcase:** Petao is a **~182,000-LOC** production system (TypeScript, React 19 PWA, SQLite WAL, native Kotlin Wear OS app, and a **12-tool local-LLM physiological coach**) architected, specified, verified, and shipped by one builder (**Stoetecc**) **100% through orchestrated AI coding agents** (`254` squash-merged PRs up to `#319` in 23 days — zero hand-written source code).
+> - **[Case Study: Building Petao with AI Coding Agents](docs/BUILDING_WITH_AGENTS.md)** — dual-forge worktree workflow, context engineering (`AGENTS.md` / `CONTEXT.md`), and 5 real agent failure modes closed with deterministic CI gates.
+> - **[LLM Evals & Monte Carlo Benchmarks](docs/EVALS_AND_BENCHMARKS.md)** — zero-PII multi-model benchmarks on 12 GB consumer VRAM (`129/129` `numberCheck` grounding, live surgical repair trace, `digest` vs `full` KV-cache ablation, and `0/30` null-tag FDR calibration).
 
-| Routes & GPS Telemetry (`/routes`) | Biometric Readiness (`/health`) | Local-LLM Coach (`/coach`) |
+![Petao — Train Dashboard](docs/assets/train-desktop-en.png)
+
+| Routes & GPS Telemetry (`/routes`) | Biometric Readiness (`/health`) | Verified Local-LLM Coach (`/coach`) |
 |---|---|---|
-| ![Routes & Cardio](docs/guia/06-rutas-cardio.png) | ![Health & Recovery](docs/guia/08-salud.png) | ![AI Coach](docs/guia/09-coach.png) |
+| ![Routes & Cardio](docs/assets/routes-cardio-en.png) | ![Health & Recovery](docs/assets/health-readiness-en.png) | ![AI Coach](docs/assets/coach-verified-report-en.png) |
 
 ---
 
@@ -60,6 +64,33 @@ flowchart LR
 - **Timezone-Safe Day Cutoffs**: Sleep windows, daily check-ins, and workouts strictly respect `TZ` (`Europe/Madrid` by default) via [`src/server/utils/time.ts`](src/server/utils/time.ts) — never raw UTC slices.
 - **Offline-First Gym Reliability**: Vite-generated precache manifest, Stale-While-Revalidate API cache in [`public/sw.js`](public/sw.js), and an atomic offline workout submission queue ([`src/client/lib/offline-workout-queue.ts`](src/client/lib/offline-workout-queue.ts)).
 - **Coach Benchmark Harness**: `npm run coach:bench` evaluates agentic vs. single-pass coaching strategies across historical datasets, measuring numeric verification pass rates, latency, and token usage.
+
+---
+
+## AI Engineering & Verification Pipeline
+
+Rather than stuffing raw JSON into a cloud LLM and trusting its arithmetic, Petao runs a **verified agentic pipeline** tuned for consumer **12 GB VRAM** hardware:
+
+```mermaid
+flowchart LR
+  DB["SQLite WAL<br/>(90-day Feature Map)"] --> Inv["1. Investigator Loop<br/>(12 typed read tools)"]
+  Inv --> San["2. Note Sanitizer<br/>(strips &lt;think&gt; &amp; stray JSON)"]
+  San --> Synth["3. Structured Synthesis<br/>(JSON Schema)"]
+  Synth --> Ver["4. Deterministic Verifier<br/>(numberCheck + evidenceRefs<br/>+ 5-gram loop guard)"]
+  Ver -->|"pass"| Out["Verified Report<br/>(SSE + Cache)"]
+  Ver -->|"issues"| Rep["5. Surgical Repair<br/>(targeted error feedback)"]
+  Rep --> Ver
+```
+
+| Evaluation Highlight (Zero-PII Synthetic Harness) | Result | Source |
+|---|---:|---|
+| **`numberCheck` numeric grounding** (`gemma-4-12b-qat`, 4 archetypes / 6 total runs) | **83/83** (**129/129** total, `100%`) | [`docs/EVALS_AND_BENCHMARKS.md`](docs/EVALS_AND_BENCHMARKS.md) |
+| **Citation fidelity** (`verifiedRefs` / invalid in final output) | **35 / 0** (51 / 0 total) | [`docs/EVALS_AND_BENCHMARKS.md`](docs/EVALS_AND_BENCHMARKS.md) |
+| **Context-engineering ablation** (`digest` + tools vs `full` dump, case `2026-09-11`) | **-25.5% latency**, **+67% citations** | [`docs/EVALS_AND_BENCHMARKS.md`](docs/EVALS_AND_BENCHMARKS.md) |
+| **Monte Carlo null-hypothesis FDR** (`MC1` tags / `MC2` water-masked plateau days) | **0/30** (`0.0%`) / **0/1,725 days** (`0.0%`) | [`docs/EVALS_AND_BENCHMARKS.md`](docs/EVALS_AND_BENCHMARKS.md) |
+| **Cross-stack & i18n CI gates** (Vitest · Kotlin JUnit · golden sync · AST i18n) | **681** TS · **18** KT · **35** vectors · **2,457** keys | [`docs/BUILDING_WITH_AGENTS.md`](docs/BUILDING_WITH_AGENTS.md) |
+
+> Open limitations surfaced by the same harness (including `MC3_volume_curve_flat_fpr` at `2/20` and `12 GB VRAM` MoE offload behavior) are documented transparently in [`docs/EVALS_AND_BENCHMARKS.md`](docs/EVALS_AND_BENCHMARKS.md).
 
 ---
 
@@ -132,4 +163,4 @@ npm run test:e2e    # Playwright E2E offline PWA / SW / CSP suite against produc
 
 ## License
 
-[MIT](LICENSE) © 2026 Petao Contributors
+[MIT](LICENSE) © 2026–2027 Stoetecc (@Stoetecc)

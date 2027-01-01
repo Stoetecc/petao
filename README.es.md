@@ -10,6 +10,10 @@ PWA *offline-first* autoalojada (con app nativa opcional para **Wear OS**) dedic
 
 > **Idiomas:** Interfaz completa en **español e inglés (`ES` / `EN`)** con formato regional independiente de fecha y hora. · [Read in English](README.md) · [Guía de usuario completa](docs/GUIA_USUARIO.md) · [Changelog](CHANGELOG.md)
 
+> **Caso de estudio de Ingeniería de IA y Agentes:** Petao es un sistema de producción de **~182.000 líneas de código** (TypeScript, PWA React 19, SQLite WAL, app nativa Wear OS en Kotlin y **Coach fisiológico agéntico con 12 herramientas sobre LLM local**) diseñado, especificado, verificado y desplegado por una sola persona (**Stoetecc**) **al 100 % mediante agentes de IA orquestados** (`254` PRs en `main` hasta `#319` en 23 días, cero código fuente escrito a mano).
+> - **[Caso de estudio (EN): Cómo se construyó Petao con agentes de IA](docs/BUILDING_WITH_AGENTS.md)** — flujo dual de worktrees/PRs, ingeniería de contexto (`AGENTS.md` / `CONTEXT.md`) y 5 modos reales de fallo cerrados con *gates* deterministas en CI.
+> - **[Evaluaciones LLM y Benchmarks Monte Carlo (EN)](docs/EVALS_AND_BENCHMARKS.md)** — benchmarks sin datos personales sobre GPU local de `12 GB VRAM` (`129/129` en `numberCheck`, traza real de reparación quirúrgica, ablación `digest` vs `full` y calibración FDR `0/30`).
+
 ![Petao — Panel de Entrenar](docs/guia/02-entrenar-desktop.png)
 
 | Rutas y Telemetría GPS (`/routes`) | Readiness Biométrico (`/health`) | Coach IA Local (`/coach`) |
@@ -60,6 +64,33 @@ flowchart LR
 - **Cortes de día conscientes de zona horaria**: sueño, check-ins y entrenamientos respetan siempre `TZ` (`Europe/Madrid` por defecto) vía [`src/server/utils/time.ts`](src/server/utils/time.ts), sin cortes UTC crudos.
 - **Fiabilidad Offline-First en gimnasio**: manifiesto de precache generado desde Vite, caché *Stale-While-Revalidate* en [`public/sw.js`](public/sw.js) y cola persistente atómica de sesiones sin cobertura ([`src/client/lib/offline-workout-queue.ts`](src/client/lib/offline-workout-queue.ts)).
 - **Banco de pruebas del Coach**: `npm run coach:bench` evalúa estrategias de coaching sobre rangos históricos midiendo exactitud numérica, latencia y consumo de tokens.
+
+---
+
+## Ingeniería de IA y Pipeline de Verificación
+
+En lugar de volcar JSON crudo a un LLM en la nube y fiarse de su aritmética, Petao ejecuta un **pipeline agéntico verificado** ajustado a hardware doméstico de **12 GB de VRAM**:
+
+```mermaid
+flowchart LR
+  DB["SQLite WAL<br/>(Mapa 90 días)"] --> Inv["1. Bucle Investigador<br/>(12 herramientas tipadas)"]
+  Inv --> San["2. Sanitizador<br/>(limpia &lt;think&gt; y JSON)"]
+  San --> Synth["3. Síntesis Estructurada<br/>(JSON Schema)"]
+  Synth --> Ver["4. Verificador Determinista<br/>(numberCheck + evidenceRefs<br/>+ detector 5-gramas)"]
+  Ver -->|"ok"| Out["Informe Verificado<br/>(SSE + Caché)"]
+  Ver -->|"fallos"| Rep["5. Reparación Quirúrgica<br/>(feedback focalizado)"]
+  Rep --> Ver
+```
+
+| Métrica de Evaluación (Arnés sintético sin datos personales) | Resultado | Referencia |
+|---|---:|---|
+| **Exactitud numérica `numberCheck`** (`gemma-4-12b-qat`, 4 arquetipos / 6 runs totales) | **83/83** (**129/129** total, `100 %`) | [`docs/EVALS_AND_BENCHMARKS.md`](docs/EVALS_AND_BENCHMARKS.md) |
+| **Fidelidad de citas** (`verifiedRefs` / inválidas en salida final) | **35 / 0** (51 / 0 total) | [`docs/EVALS_AND_BENCHMARKS.md`](docs/EVALS_AND_BENCHMARKS.md) |
+| **Ablación de contexto** (`digest` + herramientas vs `full`, caso `2026-09-11`) | **-25,5 % latencia**, **+67 % citas** | [`docs/EVALS_AND_BENCHMARKS.md`](docs/EVALS_AND_BENCHMARKS.md) |
+| **Calibración Monte Carlo nula** (`MC1` tags / `MC2` días con meseta por agua) | **0/30** (`0,0 %`) / **0/1.725 días** (`0,0 %`) | [`docs/EVALS_AND_BENCHMARKS.md`](docs/EVALS_AND_BENCHMARKS.md) |
+| **Gates CI y contratos cruzados** (Vitest · Kotlin · vectores · AST i18n) | **681** TS · **18** KT · **35** vectores · **2.457** claves | [`docs/BUILDING_WITH_AGENTS.md`](docs/BUILDING_WITH_AGENTS.md) |
+
+> Las limitaciones abiertas detectadas por el mismo arnés (incluyendo `MC3_volume_curve_flat_fpr` en `2/20` y el límite de VRAM de modelos MoE en `12 GB`) están documentadas con total transparencia en [`docs/EVALS_AND_BENCHMARKS.md`](docs/EVALS_AND_BENCHMARKS.md).
 
 ---
 
@@ -132,4 +163,4 @@ npm run test:e2e    # Suite E2E Playwright (PWA offline, Service Worker y CSP so
 
 ## Licencia
 
-[MIT](LICENSE) © 2026 Petao Contributors
+[MIT](LICENSE) © 2026–2027 Stoetecc (@Stoetecc)

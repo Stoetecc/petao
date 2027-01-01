@@ -3,6 +3,7 @@
 Índice de orientación rápida (L1) para trabajar en **Petao** sin recorrer todo el árbol. El código es siempre la fuente de verdad; este mapa apunta a dónde mirar y qué se ve afectado al cambiar cada pieza.
 
 > **Comportamiento interno en lenguaje natural**: para consultar reglas exactas, umbrales, casos borde y qué ve el Coach IA sin recorrer el código, ver [`docs/COMO_FUNCIONA_PETAO.md`](COMO_FUNCIONA_PETAO.md).
+> **Caso de estudio agéntico y benchmarks**: [`docs/BUILDING_WITH_AGENTS.md`](BUILDING_WITH_AGENTS.md) (flujo con agentes, guardrails y modos de fallo), [`docs/EVALS_AND_BENCHMARKS.md`](EVALS_AND_BENCHMARKS.md) (evals multi-modelo del Coach IA y calibración Monte Carlo) y capturas EN en `docs/assets/`.
 
 ---
 

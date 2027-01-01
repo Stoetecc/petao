@@ -3,7 +3,27 @@
   "version": "1.5.2",
   "private": true,
   "license": "MIT",
-  "description": "Petao - Entrenamiento, salud biométrica y análisis fisiológico autoalojado",
+  "description": "Self-hosted offline-first PWA & Wear OS companion for strength, climbing, GPS cardio, biometric readiness, and verified local-LLM physiological coaching",
+  "author": "Stoetecc (@Stoetecc)",
+  "homepage": "https://github.com/Stoetecc/petao",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Stoetecc/petao.git"
+  },
+  "keywords": [
+    "agentic-ai",
+    "local-llm",
+    "llm-evaluation",
+    "tool-calling",
+    "context-engineering",
+    "hallucination-detection",
+    "offline-first",
+    "pwa",
+    "wear-os",
+    "self-hosted",
+    "physiological-analytics",
+    "typescript"
+  ],
   "type": "module",
   "scripts": {
     "dev": "concurrently -k \"tsx watch src/server/index.ts\" \"vite\"",
